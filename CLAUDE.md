@@ -1,6 +1,6 @@
 # Renuix — household supplies tracker
 
-Tracks the consumables in a home: rooms, a nested path to every part (closet › nightstand › filter › cartridge), exact part names with replacement history, wear with coefficients, reminders derived from it, adding by QR code. One pnpm workspace: `apps/mobile` the iOS and Android app (Expo, React Native, Expo Router), `packages/core` the pure domain layer every app imports. A web dashboard (`apps/web`) and the backend (`infra/`) come later. The product spec is the Renuix PRD; its requirement IDs (`R-TREE-3`, `R-REM-2`…) are stable and issues cite them.
+Tracks the consumables in a home: rooms, a nested path to every part (closet › nightstand › filter › cartridge), exact part names with replacement history, wear with coefficients, reminders derived from it, adding by QR code. One pnpm workspace: `apps/mobile` the iOS and Android app (Expo, React Native, Expo Router), `packages/core` the pure domain layer every app imports. A web dashboard (`apps/web`) and the backend (`infra/`) come later. The product spec is the Renuix PRD, `docs/PRD.md`; its requirement IDs (`R-TREE-3`, `R-REM-2`…) are stable and issues cite them.
 
 ## Commands
 - `pnpm mobile` — the Expo dev server, port 8081. The owner usually has one running: check the port and attach before starting another.
@@ -35,7 +35,7 @@ Every acceptance criterion ticked · a behaviour change has a test, a bug fix st
 
 ## Documentation
 - This file stays under 100 lines: rules, not memory. Details live behind the pointers below.
-- `README.md` what and how to run · `docs/DECISIONS.md` why, current state only · `docs/reference/` external facts code cannot carry · `docs/specs/` live design specs.
+- `README.md` what and how to run · `docs/PRD.md` what the product does and in which release · `docs/DECISIONS.md` why, current state only · `docs/reference/` external facts code cannot carry · `docs/specs/` live design specs.
 - Decisions are rewritten in place; the history is `git log`. Delete dead documentation, never archive it. A figure lives in a test or not at all; documentation carries no dates and no measurements.
 - A comment says why in one or two lines. Cite decisions by topic heading.
 - New UI gets a brief (`[BRIEF]` in the issue title), a design session, a spec section in `docs/specs/`, then code.
