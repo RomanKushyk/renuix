@@ -166,8 +166,8 @@ const PARKED = {
 // A gate is judged by its last run: a stage that fixed a failure and re-ran it may report both.
 const gateKey = (name) =>
   name
-    .replace(/s*(.*)s*$/, '')
-    .replace(/^pnpms+/, '')
+    .replace(/\s*\(.*\)\s*$/, '')
+    .replace(/^pnpm\s+/, '')
     .trim();
 const red = (gates) =>
   [...new Map(gates.map((g) => [gateKey(g.name), g])).values()]
