@@ -35,7 +35,7 @@ Current state only, one topic per section: what is decided, why, and what stays 
 **Rejected.** Jira or ticket keys: one person, no board beyond GitHub's. · A `Backlog` milestone: it holds exactly the issues nobody has ordered. · A pick-order file in the repository. · Skipping the plan for a diff that fits one sentence.
 
 ## Review, gates, tests
-**Decision.** `/code-review` runs on the whole branch diff before every squash-merge, documentation included; findings are fixed, or declined in the squash commit body with the reason. One round is the norm and three is the cap. The gates are `lint` (ESLint with `eslint-config-expo`), `typecheck`, `test` (Vitest in `packages/core`) and `format:check` (Prettier, which skips Markdown on purpose). UI is checked on the running app: Expo web at 360 and 768, and a simulator when the change is native.
+**Decision.** `/code-review` runs on the whole branch diff before every squash-merge, documentation included; findings are fixed, or declined in the squash commit body with the reason. One round is the norm and three is the cap. The gates are `lint` (ESLint with `eslint-config-expo`), `typecheck`, `test` (Vitest in `packages/core`) and `format:check` (Prettier, which skips Markdown on purpose). CI (`.github/workflows/ci.yml`) runs the four on every push to `dev` and `main`, never on a pull request. UI is checked on the running app: Expo web at 360 and 768, and a simulator when the change is native.
 **Why.** A gate whose verdict moves with whether an agent happens to be running is not a gate. Prettier re-pads every Markdown table cell, so a one-word edit would rewrite a whole block of prose.
 **Rejected.** Exempting a one-line docs branch: "too small to review" drifts to the size of whatever the author is holding.
 

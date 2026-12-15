@@ -1,0 +1,43 @@
+name: CI
+
+# After the squash-merge, not on the pull request: the gates run locally before every merge
+# [Review, gates, tests], and this proves they hold on a clean checkout of what landed.
+on:
+  push:
+    branches: [dev, main]
+    # Skips only when EVERY changed file matches: Prettier and every gate skip Markdown.
+    paths-ignore:
+      - '**/*.md'
+  workflow_dispatch:
+
+# Per branch, and queued rather than cancelled, so a merge landing mid-run still gets a verdict.
+concurrency:
+  group: ci-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The job runs dependency code and pushes nothing, so the checkout keeps no credential.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - name: Enable pnpm via corepack
+        run: corepack enable # honors packageManager
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm format:check
