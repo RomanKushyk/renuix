@@ -1,0 +1,6 @@
+# Markdown is hand-formatted prose: prettier re-pads every table cell, so a
+# one-word edit would rewrite the whole block.
+*.md
+pnpm-lock.yaml
+# Expo-generated asset manifests keep the shape Expo writes.
+apps/mobile/assets/
