@@ -1,6 +1,7 @@
 {
   "name": "renuix",
   "private": true,
+  "type": "module",
   "packageManager": "pnpm@10.28.0",
   "engines": {
     "node": ">=22"
@@ -8,12 +9,16 @@
   "scripts": {
     "mobile": "pnpm --filter @renuix/mobile start",
     "lint": "pnpm -r lint",
-    "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test",
+    "typecheck": "tsc --noEmit && pnpm -r typecheck",
+    "test": "vitest run && pnpm -r test",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
   "devDependencies": {
-    "prettier": "^3.10.3"
+    "@types/node": "^26.6.12",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
   }
 }

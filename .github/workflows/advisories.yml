@@ -1,0 +1,49 @@
+name: Advisories
+
+# Dependabot opens no pull request for a transitive pnpm advisory its parent's range admits a fix
+# for, nor an alert for a SHA-pinned action: `pnpm audit` and the Advisory Database file them.
+on:
+  schedule:
+    # Off the hour: GitHub documents its start as a high-load time that can delay or drop a run.
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Print the issue instead of opening it
+        type: boolean
+        default: false
+
+# One run at a time, so a dispatch beside the schedule cannot open the issue twice.
+concurrency:
+  group: advisories
+  cancel-in-progress: false
+
+# Read-only at the top level; the issue grant is the job's.
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - name: Enable pnpm via corepack
+        run: corepack enable # honors packageManager
+
+      - name: Audit the lockfile and the action pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: node scripts/advisories.ts
