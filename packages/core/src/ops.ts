@@ -1,0 +1,179 @@
+// The op vocabulary of `POST /mutations` and the phone's queue, and the one `apply` both run
+// (Op model and merge). Keys, never prose: a refused op names the rule it broke.
+import * as z from 'zod';
+
+import { NodeSchema, ReplacementSchema, type Replacement, type TreeNode } from './entities';
+import { StampSchema, type Stamp } from './hlc';
+import { checkNesting, type NodeKind } from './nesting';
+
+const Id = ReplacementSchema.shape.id;
+// Field name to value; `null` clears an optional field. The merged entity is validated in `apply`.
+const Fields = z.record(z.string(), z.unknown());
+const base = { id: Id, stamp: StampSchema };
+
+export const OpSchema = z.discriminatedUnion('op', [
+  z.strictObject({ ...base, op: z.literal('node.create'), node: NodeSchema }),
+  z.strictObject({ ...base, op: z.literal('node.update'), nodeId: Id, fields: Fields }),
+  z.strictObject({
+    ...base,
+    op: z.literal('node.move'),
+    nodeId: Id,
+    parentId: Id,
+    sortKey: z.string().min(1).optional(),
+  }),
+  z.strictObject({ ...base, op: z.literal('node.delete'), nodeId: Id }),
+  z.strictObject({ ...base, op: z.literal('replacement.log'), replacement: ReplacementSchema }),
+  z.strictObject({ ...base, op: z.literal('replacement.edit'), replacementId: Id, fields: Fields }),
+  z.strictObject({ ...base, op: z.literal('replacement.delete'), replacementId: Id }),
+]);
+
+export type Op = z.infer<typeof OpSchema>;
+
+/** A stored record: its fields, whether it is deleted, and the stamp that last wrote each. */
+export interface Entry<T> {
+  readonly value: T;
+  readonly deleted: boolean;
+  readonly stamps: Readonly<Record<string, Stamp>>;
+}
+
+/** One home's records. Deleted ones stay, so a late edit or a replay cannot bring them back. */
+export interface HomeState {
+  readonly homeId: string;
+  readonly nodes: Readonly<Record<string, Entry<TreeNode>>>;
+  readonly replacements: Readonly<Record<string, Entry<Replacement>>>;
+}
+
+export type ApplyResult = { ok: true; state: HomeState } | { ok: false; error: string };
+
+export function emptyHome(homeId: string): HomeState {
+  return { homeId: Id.parse(homeId), nodes: {}, replacements: {} };
+}
+
+const DELETED = 'deleted';
+// Identity and place in the tree: an update never writes them. A move writes the parent and the
+// sort key together, since a sort key orders one parent's children; a reorder is a move.
+const FIXED = new Set(['id', 'kind', 'parentId', 'sortKey', 'consumableId']);
+const writable = (schema: z.ZodObject) =>
+  new Set(Object.keys(schema.shape).filter((k) => !FIXED.has(k)));
+const [ContainerSchema, ConsumableSchema] = NodeSchema.options;
+const CONTAINER_FIELDS = writable(ContainerSchema);
+const CONSUMABLE_FIELDS = writable(ConsumableSchema);
+const REPLACEMENT_FIELDS = writable(ReplacementSchema);
+
+const get = <T>(records: Readonly<Record<string, T>>, id: string): T | undefined =>
+  Object.hasOwn(records, id) ? records[id] : undefined;
+
+const refuse = (error: string): ApplyResult => ({ ok: false, error });
+
+// The id field is written only by the op that created the record, so its stamp names that op.
+const created = (state: HomeState, entry: Entry<unknown>, stamp: Stamp): ApplyResult =>
+  entry.stamps.id === stamp ? { ok: true, state } : refuse('op.idTaken');
+
+/** Each field takes the op's value only when the op's stamp is later than the field's own. */
+function write<T>(entry: Entry<T> | undefined, fields: Record<string, unknown>, stamp: Stamp) {
+  const value: Record<string, unknown> = { ...entry?.value };
+  const stamps: Record<string, Stamp> = { ...entry?.stamps };
+  let deleted = entry?.deleted ?? false;
+  for (const [key, v] of Object.entries(fields)) {
+    const current = stamps[key];
+    if (current !== undefined && stamp <= current) continue;
+    stamps[key] = stamp;
+    if (key === DELETED) deleted = v === true;
+    else if (v === null) delete value[key];
+    else value[key] = v;
+  }
+  return { value, deleted, stamps };
+}
+
+/** A domain rule's key when one failed, else a generic one: Zod's own messages are never shown. */
+function validated<T>(schema: z.ZodType<T>, value: unknown): { data: T } | { error: string } {
+  const parsed = schema.safeParse(value);
+  if (parsed.success) return { data: parsed.data };
+  const rule = parsed.error.issues.find((i) => i.code === 'custom');
+  return { error: rule?.message ?? 'op.invalidEntity' };
+}
+
+function parentError(state: HomeState, parentId: string, kind: NodeKind): string | null {
+  if (parentId === state.homeId) return checkNesting('home', kind);
+  const parent = get(state.nodes, parentId);
+  if (!parent || parent.deleted) return 'op.parentNotFound';
+  return checkNesting(parent.value.kind, kind);
+}
+
+function putNode(state: HomeState, entry: ReturnType<typeof write>): ApplyResult {
+  const checked = validated(NodeSchema, entry.value);
+  if ('error' in checked) return refuse(checked.error);
+  const node = { ...entry, value: checked.data };
+  return { ok: true, state: { ...state, nodes: { ...state.nodes, [node.value.id]: node } } };
+}
+
+function putReplacement(state: HomeState, entry: ReturnType<typeof write>): ApplyResult {
+  const checked = validated(ReplacementSchema, entry.value);
+  if ('error' in checked) return refuse(checked.error);
+  const replacement = { ...entry, value: checked.data };
+  const replacements = { ...state.replacements, [replacement.value.id]: replacement };
+  return { ok: true, state: { ...state, replacements } };
+}
+
+const onlyWritable = (fields: Record<string, unknown>, allowed: Set<string>) =>
+  Object.keys(fields).every((key) => allowed.has(key));
+
+/** The state after `op`, or the key of the rule it breaks; `state` is never changed. */
+export function apply(state: HomeState, op: Op): ApplyResult {
+  switch (op.op) {
+    case 'node.create': {
+      const existing = get(state.nodes, op.node.id);
+      if (existing) return created(state, existing, op.stamp);
+      // A parent id equal to the home's means the home, so no node may take it.
+      if (op.node.id === state.homeId) return refuse('op.idTaken');
+      const error = parentError(state, op.node.parentId, op.node.kind);
+      if (error) return refuse(error);
+      return putNode(state, write(undefined, { ...op.node, [DELETED]: false }, op.stamp));
+    }
+    case 'node.update': {
+      const node = get(state.nodes, op.nodeId);
+      if (!node) return refuse('op.targetNotFound');
+      const allowed = node.value.kind === 'consumable' ? CONSUMABLE_FIELDS : CONTAINER_FIELDS;
+      if (!onlyWritable(op.fields, allowed)) return refuse('op.fieldNotWritable');
+      return putNode(state, write(node, op.fields, op.stamp));
+    }
+    case 'node.move': {
+      const node = get(state.nodes, op.nodeId);
+      if (!node) return refuse('op.targetNotFound');
+      const current = node.stamps.parentId;
+      // A replay or an older move changes nothing; a sort key belongs to the parent it came with.
+      if (current !== undefined && op.stamp <= current) return { ok: true, state };
+      const error = parentError(state, op.parentId, node.value.kind);
+      if (error) return refuse(error);
+      const fields = { parentId: op.parentId, sortKey: op.sortKey ?? null };
+      return putNode(state, write(node, fields, op.stamp));
+    }
+    case 'node.delete': {
+      const node = get(state.nodes, op.nodeId);
+      if (!node) return refuse('op.targetNotFound');
+      return putNode(state, write(node, { [DELETED]: true }, op.stamp));
+    }
+    case 'replacement.log': {
+      const existing = get(state.replacements, op.replacement.id);
+      if (existing) return created(state, existing, op.stamp);
+      const target = get(state.nodes, op.replacement.consumableId);
+      if (!target || target.deleted || target.value.kind !== 'consumable')
+        return refuse('op.targetNotFound');
+      return putReplacement(
+        state,
+        write(undefined, { ...op.replacement, [DELETED]: false }, op.stamp),
+      );
+    }
+    case 'replacement.edit': {
+      const replacement = get(state.replacements, op.replacementId);
+      if (!replacement) return refuse('op.targetNotFound');
+      if (!onlyWritable(op.fields, REPLACEMENT_FIELDS)) return refuse('op.fieldNotWritable');
+      return putReplacement(state, write(replacement, op.fields, op.stamp));
+    }
+    case 'replacement.delete': {
+      const replacement = get(state.replacements, op.replacementId);
+      if (!replacement) return refuse('op.targetNotFound');
+      return putReplacement(state, write(replacement, { [DELETED]: true }, op.stamp));
+    }
+  }
+}
