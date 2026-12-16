@@ -9,3 +9,6 @@ export const PATH_SEPARATOR = ' › ';
 export function formatItemPath(path: ItemPath): string {
   return path.join(PATH_SEPARATOR);
 }
+
+export * from './entities';
+export * from './nesting';

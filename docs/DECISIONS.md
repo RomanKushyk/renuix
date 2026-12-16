@@ -8,9 +8,9 @@ Current state only, one topic per section: what is decided, why, and what stays 
 **Rejected.** Swift and Kotlin apps: three codebases with the web, for one person. · Capacitor around a web app: native scanning, notifications and lists feel second-hand. · A fork of Quirenote: its domain is bonds and funds; patterns are ported one at a time, not inherited.
 
 ## Core is pure
-**Decision.** `packages/core` holds the domain — the item tree, wear, reminders, history — as plain TypeScript: no React, React Native, Expo or network import, and it returns data and keys, never user-facing prose. Apps translate keys and render.
-**Why.** The same rules must hold on the phone, on the web and on the server; a pure package is tested in Node with Vitest, in milliseconds, with no simulator.
-**Rejected.** Domain logic in screens or hooks: it cannot be shared or tested without rendering.
+**Decision.** `packages/core` holds the domain — the item tree, wear, reminders, history — as plain TypeScript: no React, React Native, Expo or network import, and it returns data and keys, never user-facing prose. Apps translate keys and render. Entities are Zod schemas (regular `zod`, not `zod/mini`) and their types are inferred from them, so the client, the API and the tests share one definition. A failed domain rule carries its key as the issue message (`interval.unitNotSupported`); any other failure is identified by Zod's issue `code` and `path`, and Zod's English message is never shown.
+**Why.** The same rules must hold on the phone, on the web and on the server; a pure package is tested in Node with Vitest, in milliseconds, with no simulator. Zod's own guidance keeps `zod/mini` for uncommonly strict bundle budgets, and the app ships as a binary.
+**Rejected.** Domain logic in screens or hooks: it cannot be shared or tested without rendering. · A global Zod error map (`z.config`): it writes a `globalThis` setting that every Zod user in the app would inherit.
 
 ## Derived, not stored
 **Decision.** Wear, due dates and reminders are computed from stored facts — when a part was installed, its expected life, its coefficients, its replacement history — and never stored as figures of their own. A reminder is the derived due date crossing a threshold; local notifications are scheduled from it and rescheduled when the facts change.
