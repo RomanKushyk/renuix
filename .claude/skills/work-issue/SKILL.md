@@ -50,7 +50,7 @@ A named issue is the pick when it is a resume, or `Ready` and in the lowest open
 
 `gh issue view N --json body --jq .body > "$SCRATCH/N.md"` and read that file; a pasted sample is bytes, never retyped. Relations come from the `facts` line, or, for an issue outside the lowest milestone, from the same GraphQL fields (`blockedBy`, `subIssues`, `parent`) read for that one issue. Then the readiness check, one line per item:
 
-- **Criteria** present and each verifiable by a named test or a UI check at a named width.
+- **Criteria** present and each verifiable by a named test or a UI check at a named width; for a `[BRIEF]`, a named `docs/specs/` section and the owner's sign-off on it.
 - **Not blocked**: no open blocker; an epic with open sub-issues is not worked, one of them is.
 - **Size**: one branch and one squash commit, every criterion tickable before the merge. Too big is a split, which rewrites the issue and creates another — `triage-issue`'s write, so the finding proposes the slices and the run ends.
 - **Milestone**: the lowest open version, or a due observation.
@@ -69,7 +69,7 @@ A resume, or a confirmed branch: read `git log origin/dev..<branch>` and its dif
 
 ## Step 4: Explore, research, ask once, plan, get approval
 
-1. **Explore.** Where each criterion lands and what depends on it: the screen's route in `apps/mobile/src/app/`, the `docs/DECISIONS.md` topics that bind the area, the tests that pin it. A wide search goes through `Explore` subagents so the main context stays for the work. A `[BRIEF]` issue goes through its design session and a new or amended section of `docs/specs/` before code.
+1. **Explore.** Where each criterion lands and what depends on it: the screen's route in `apps/mobile/src/app/`, the `docs/PRD.md` requirements the issue cites, the `docs/DECISIONS.md` topics that bind the area, the tests that pin it. A wide search goes through `Explore` subagents so the main context stays for the work. A `[BRIEF]` issue's plan items are its design session and a new or amended section of `docs/specs/`, both run at Step 6.
 2. **Research the open choices.** For each one, before the question round: one search or documentation read outside this repository (`WebSearch`, `WebFetch`, `context7`, the installed package's source), then the plan's `Research` line records the choice, the source opened and what it says, or the search run and that it found no practice. A measurement of this repo's data is evidence for a premise, never that line's source. A choice without that line is not asked and not made.
 3. **One `AskUserQuestion` round**: every readiness gap, the tree question, every open choice with its evidence. Nothing is assumed on silence.
 4. **Write the plan** in the file plan mode names:
@@ -99,7 +99,7 @@ A resume checks its branch out and rebases on `origin/dev` (local `dev` was only
 
 ## Step 6: Failing test first, then the change
 
-The failing test is committed alone, its red output shown. Then the change, surgical: every changed line traces to a plan item, existing patterns are followed, and a refactoring is proposed out loud or not done. A requirement that forks mid-way is one more question with researched options, not a guess. A comment says why in one or two lines; history, dates and measurements come out of the comments you touch. `docs/DECISIONS.md` is rewritten in place when a decision changed, `README.md` when how to run or build changed.
+A `[BRIEF]` issue has no code: this step is its design session (`run-design-session`) and the signed `docs/specs/` section. Otherwise the failing test is committed alone, its red output shown. Then the change, surgical: every changed line traces to a plan item, existing patterns are followed, and a refactoring is proposed out loud or not done. A requirement that forks mid-way is one more question with researched options, not a guess. A comment says why in one or two lines; history, dates and measurements come out of the comments you touch. `docs/DECISIONS.md` is rewritten in place when a decision changed, `README.md` when how to run or build changed.
 
 ## Step 7: Gates and evidence
 

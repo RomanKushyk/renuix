@@ -129,7 +129,7 @@ bash "$SKILL/board.sh" in-progress                     # empty
 GH_CONFIG_DIR="$HOME/.quirenote/gh-config" gh run list --branch dev --limit 5
 ```
 
-and for each merged issue, `gh issue view N --json state,body`: closed, boxes ticked. Then one table: issue, outcome (merged with its sha and review rounds · parked with the reason and the branch · stopped at its stage, and when the resume is armed or why it is not · not started), and what is left for the owner — a board move the permission layer refused (`claimed: false`, `cardMoved: false`), a parked branch to resume with `work-issue`, a stop that waits on the owner, a red deploy. A parked issue whose reason is the review cap still owes its root-cause comment's substance: write it from the journal's findings.
+and for each merged issue, `gh issue view N --json state,body`: closed, boxes ticked. Then one table: issue, outcome (merged with its sha and review rounds · parked with the reason and the branch · stopped at its stage, and when the resume is armed or why it is not · not started), and what is left for the owner — a board move the permission layer refused (`claimed: false`, `cardMoved: false`), a parked branch to resume with `work-issue`, a stop that waits on the owner, a red CI run. A parked issue whose reason is the review cap still owes its root-cause comment's substance: write it from the journal's findings.
 
 ## Tuning
 
