@@ -94,6 +94,8 @@ export const ReplacementSchema = z.object({
   date: IsoDate,
   // What was fitted, copied at the time so a later edit of the consumable leaves history intact.
   product: ConsumableSchema.pick({ brand: true, productName: true, partNumber: true }),
+  // Whether this change used one of the consumable's spares (R-ITEM-6); a setup date does not.
+  tookSpare: z.boolean().optional(),
   price: z.object({ amountMinor: z.number().int().nonnegative(), currency: Currency }).optional(),
   doneBy: Id.optional(),
   note: z.string().optional(),

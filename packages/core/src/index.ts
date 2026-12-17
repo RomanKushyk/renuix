@@ -16,3 +16,4 @@ export * from './hlc';
 export * from './ops';
 export * from './tree';
 export * from './wear';
+export * from './replacements';

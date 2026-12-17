@@ -1,0 +1,283 @@
+import { describe, expect, it } from 'vitest';
+
+import type { Consumable } from './entities';
+import { send, startClock, type Clock } from './hlc';
+import { OpSchema, apply, emptyHome, type HomeState, type Op } from './ops';
+import {
+  hasNoSpare,
+  history,
+  lastReplacedOn,
+  replaced,
+  spares,
+  undoReplaced,
+} from './replacements';
+import { wear } from './wear';
+
+const id = (n: number) => `0193e1a2-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
+const HOME = id(0);
+const KITCHEN = id(1);
+const SHELF = id(2);
+const FILTER = id(3);
+const UNTRACKED = id(4);
+const EMPTY = id(5);
+const USER = id(0x100);
+const LOG = id(0xa);
+const LOG_2 = id(0xb);
+const PRIOR = id(0xc);
+const TODAY = '2026-12-17';
+const T = Date.parse('2026-12-17T10:00:00.000Z');
+
+let opCount = 0;
+const opId = () => `0193e1a2-0000-7000-9000-${String(++opCount).padStart(12, '0')}`;
+
+function device(node: string) {
+  let clock: Clock = startClock(node);
+  const next = (now: number) => {
+    const sent = send(clock, now);
+    clock = sent.clock;
+    return sent.stamp;
+  };
+  return {
+    op: (now: number, body: Record<string, unknown>): Op =>
+      OpSchema.parse({ id: opId(), stamp: next(now), ...body }),
+    // The id and stamp a builder in `replacements.ts` takes.
+    stamped: (now: number) => ({ id: opId(), stamp: next(now) }),
+  };
+}
+
+const phone = device('00000000000000A1');
+// Two devices whose clocks start level: a test that compares their ops takes a fresh pair.
+const freshPair = () => [device('00000000000000C3'), device('00000000000000D4')] as const;
+
+function run(state: HomeState, ...ops: Op[]): HomeState {
+  return ops.reduce((s, op) => {
+    const result = apply(s, OpSchema.parse(op));
+    if (!result.ok) throw new Error(`refused: ${result.error}`);
+    return result.state;
+  }, state);
+}
+
+const node = (nodeId: string, kind: string, parentId: string, name: string, extra = {}) =>
+  phone.op(T, { op: 'node.create', node: { id: nodeId, kind, parentId, name, ...extra } });
+const consumable = (nodeId: string, extra = {}) =>
+  node(nodeId, 'consumable', SHELF, 'Water filter cartridge', {
+    interval: { value: 180, unit: 'days' },
+    ...extra,
+  });
+
+/** Kitchen › Shelf › a Brita filter with two spares, one with no stock count, one with none left. */
+const seeded = run(
+  emptyHome(HOME),
+  node(KITCHEN, 'room', HOME, 'Kitchen'),
+  node(SHELF, 'place', KITCHEN, 'Shelf'),
+  consumable(FILTER, {
+    brand: 'Brita',
+    productName: 'Maxtra Pro',
+    partNumber: 'MXP-1',
+    spareStock: 2,
+  }),
+  consumable(UNTRACKED),
+  consumable(EMPTY, { spareStock: 0 }),
+);
+
+const filterOf = (state: HomeState): Consumable => {
+  const entry = state.nodes[FILTER];
+  if (entry?.value.kind !== 'consumable') throw new Error('the filter is not a consumable');
+  return entry.value;
+};
+
+/** Logs Replaced on `consumableId` as the phone would: built from `state`, stamped at `now`. */
+const replacedOn = (
+  state: HomeState,
+  now: number,
+  consumableId: string,
+  extra: { replacementId?: string; date?: string; takeSpare?: boolean } = {},
+) =>
+  replaced(state, {
+    ...phone.stamped(now),
+    replacementId: LOG,
+    consumableId,
+    doneBy: USER,
+    date: TODAY,
+    ...extra,
+  });
+
+describe('replaced: one tap logs today, the last product and the user (R-REPL-1, R-ITEM-6)', () => {
+  it('logs today, the consumable as it is now and the user, and takes one spare', () => {
+    const after = run(seeded, replacedOn(seeded, T + 1000, FILTER));
+    const [entry] = history(after, FILTER);
+    expect(entry?.date).toBe(TODAY);
+    expect(entry?.doneBy).toBe(USER);
+    expect(entry?.product).toEqual({
+      brand: 'Brita',
+      productName: 'Maxtra Pro',
+      partNumber: 'MXP-1',
+    });
+    expect(entry?.tookSpare).toBe(true);
+    expect(spares(seeded, FILTER)).toBe(2);
+    expect(spares(after, FILTER)).toBe(1);
+  });
+
+  it('copies the product of the last replacement, not the consumable fields', () => {
+    const withPrior = run(
+      seeded,
+      phone.op(T + 1000, {
+        op: 'replacement.log',
+        replacement: {
+          id: PRIOR,
+          consumableId: FILTER,
+          date: '2026-10-01',
+          product: { brand: 'Aquaphor', productName: 'B100-5' },
+        },
+      }),
+    );
+    const after = run(withPrior, replacedOn(withPrior, T + 2000, FILTER, { replacementId: LOG_2 }));
+    expect(history(after, FILTER)[0]?.product).toEqual({
+      brand: 'Aquaphor',
+      productName: 'B100-5',
+    });
+  });
+
+  it('keeps both spares taken by two devices that logged Replaced offline', () => {
+    const [a, b] = freshPair();
+    const logA = replaced(seeded, {
+      ...a.stamped(T + 1000),
+      replacementId: LOG,
+      consumableId: FILTER,
+      doneBy: USER,
+      date: TODAY,
+    });
+    const logB = replaced(seeded, {
+      ...b.stamped(T + 1000),
+      replacementId: LOG_2,
+      consumableId: FILTER,
+      doneBy: USER,
+      date: TODAY,
+    });
+    expect(spares(run(seeded, logA, logB), FILTER)).toBe(0);
+    expect(spares(run(seeded, logB, logA), FILTER)).toBe(0);
+  });
+});
+
+describe('undo restores the state before, spares included (R-REPL-2)', () => {
+  const log = replacedOn(seeded, T + 1000, FILTER);
+  const logged = run(seeded, log);
+  const after = run(logged, undoReplaced(log, phone.stamped(T + 2000)));
+
+  it('puts back the history, the last date, the spares and the nodes', () => {
+    expect(spares(logged, FILTER)).toBe(1);
+    expect(history(after, FILTER)).toEqual(history(seeded, FILTER));
+    expect(lastReplacedOn(after, FILTER)).toBe(lastReplacedOn(seeded, FILTER));
+    expect(spares(after, FILTER)).toBe(spares(seeded, FILTER));
+    expect(spares(after, FILTER)).toBe(2);
+    expect(after.nodes).toEqual(seeded.nodes);
+  });
+
+  it('marks the entry deleted instead of erasing it, so a late replay cannot bring it back', () => {
+    expect(after.replacements[LOG]?.deleted).toBe(true);
+    const replayed = run(after, log);
+    expect(history(replayed, FILTER)).toEqual(history(seeded, FILTER));
+    expect(spares(replayed, FILTER)).toBe(2);
+  });
+});
+
+describe('a backdated replacement drives wear from its day (R-REPL-5)', () => {
+  const backdated = run(seeded, replacedOn(seeded, T + 1000, FILTER, { date: '2026-11-01' }));
+
+  it('measures wear from the backdated day', () => {
+    const since = lastReplacedOn(backdated, FILTER);
+    expect(since).toBe('2026-11-01');
+    const result = wear(filterOf(backdated), [], since, TODAY);
+    // 30 days of November and 16 of December make 46 days; 180 days after 1 November is 30 April.
+    expect(result.share).toBeCloseTo(46 / 180);
+    expect(result.dueOn).toBe('2027-04-30');
+  });
+
+  it('keeps the newest date as the last one when an older one is logged later', () => {
+    const older = run(
+      backdated,
+      replacedOn(backdated, T + 2000, FILTER, { replacementId: LOG_2, date: '2026-10-01' }),
+    );
+    expect(lastReplacedOn(older, FILTER)).toBe('2026-11-01');
+    expect(history(older, FILTER).map((entry) => entry.date)).toEqual(['2026-11-01', '2026-10-01']);
+  });
+
+  it('sets the last-replaced date of setup without taking a spare', () => {
+    const setup = run(
+      seeded,
+      replacedOn(seeded, T + 1000, FILTER, { date: '2026-11-01', takeSpare: false }),
+    );
+    expect(history(setup, FILTER)[0]?.tookSpare).toBe(false);
+    expect(lastReplacedOn(setup, FILTER)).toBe('2026-11-01');
+    expect(spares(setup, FILTER)).toBe(2);
+  });
+});
+
+describe('editing a replacement keeps one entry (R-REPL-3)', () => {
+  it('changes the price in place', () => {
+    const logged = run(seeded, replacedOn(seeded, T + 1000, FILTER));
+    const edited = run(
+      logged,
+      phone.op(T + 2000, {
+        op: 'replacement.edit',
+        replacementId: LOG,
+        fields: { price: { amountMinor: 45000, currency: 'UAH' } },
+      }),
+    );
+    expect(history(edited, FILTER)).toHaveLength(1);
+    expect(history(edited, FILTER)[0]?.price).toEqual({ amountMinor: 45000, currency: 'UAH' });
+    expect(Object.keys(edited.replacements)).toHaveLength(1);
+  });
+});
+
+describe('history is read for a live consumable only (R-REPL-4)', () => {
+  it('lists nothing once the consumable is deleted', () => {
+    const logged = run(seeded, replacedOn(seeded, T + 1000, FILTER));
+    const gone = run(logged, phone.op(T + 2000, { op: 'node.delete', nodeId: SHELF }));
+    expect(history(gone, FILTER)).toEqual([]);
+    expect(lastReplacedOn(gone, FILTER)).toBeUndefined();
+  });
+
+  it('raises no spare warning for a deleted consumable', () => {
+    const gone = run(seeded, phone.op(T + 1000, { op: 'node.delete', nodeId: SHELF }));
+    expect(spares(gone, EMPTY)).toBeUndefined();
+    expect(hasNoSpare(gone, EMPTY)).toBe(false);
+  });
+});
+
+describe('no spare for the next change (R-ITEM-6)', () => {
+  it('flags a consumable whose last spare was taken', () => {
+    const oneLeft = run(
+      seeded,
+      phone.op(T + 1000, { op: 'node.update', nodeId: FILTER, fields: { spareStock: 1 } }),
+    );
+    expect(hasNoSpare(oneLeft, FILTER)).toBe(false);
+    const after = run(oneLeft, replacedOn(oneLeft, T + 2000, FILTER));
+    expect(spares(after, FILTER)).toBe(0);
+    expect(hasNoSpare(after, FILTER)).toBe(true);
+  });
+
+  it('flags a consumable counted at zero and takes no spare it does not have', () => {
+    expect(hasNoSpare(seeded, EMPTY)).toBe(true);
+    const after = run(seeded, replacedOn(seeded, T + 1000, EMPTY));
+    expect(history(after, EMPTY)[0]?.tookSpare).toBe(false);
+    expect(spares(after, EMPTY)).toBe(0);
+  });
+
+  it('raises no warning for a consumable whose stock is not tracked', () => {
+    expect(spares(seeded, UNTRACKED)).toBeUndefined();
+    expect(hasNoSpare(seeded, UNTRACKED)).toBe(false);
+    const after = run(seeded, replacedOn(seeded, T + 1000, UNTRACKED));
+    expect(spares(after, UNTRACKED)).toBeUndefined();
+    expect(hasNoSpare(after, UNTRACKED)).toBe(false);
+  });
+
+  it('counts from a new stock count made after a replacement', () => {
+    const logged = run(seeded, replacedOn(seeded, T + 1000, FILTER));
+    const recounted = run(
+      logged,
+      phone.op(T + 2000, { op: 'node.update', nodeId: FILTER, fields: { spareStock: 3 } }),
+    );
+    expect(spares(recounted, FILTER)).toBe(3);
+  });
+});
