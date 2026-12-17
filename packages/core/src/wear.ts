@@ -25,6 +25,8 @@ export interface Wear {
   readonly share?: number;
   /** ISO date of the first day wear reaches 100%. Absent with no data. */
   readonly dueOn?: string;
+  /** ISO date of the first day the status reads overdue (wear above 100%). Absent with no data. */
+  readonly overdueOn?: string;
 }
 
 const DUE_SOON_FROM = 0.8;
@@ -70,5 +72,12 @@ export function wear(
   const start = epochDay(since);
   const share = (epochDay(today) - start) / interval.days;
   const status = share > 1 ? 'overdue' : share >= DUE_SOON_FROM ? 'dueSoon' : 'ok';
-  return { interval, status, share, dueOn: isoDate(start + Math.ceil(interval.days)) };
+  return {
+    interval,
+    status,
+    share,
+    dueOn: isoDate(start + Math.ceil(interval.days)),
+    // Elapsed days are whole, so the first one above `interval.days` is the next whole day.
+    overdueOn: isoDate(start + Math.floor(interval.days) + 1),
+  };
 }

@@ -97,6 +97,7 @@ describe('wear status (R-ITEM-5)', () => {
     expect(result.status).toBe('noData');
     expect(result).not.toHaveProperty('share');
     expect(result).not.toHaveProperty('dueOn');
+    expect(result).not.toHaveProperty('overdueOn');
   });
 });
 
@@ -110,5 +111,22 @@ describe('due date', () => {
     expect(wear(consumable(100), [tenPercentLonger], '2027-01-01', '2027-01-01').dueOn).toBe(
       dayAfterNewYear(110),
     );
+  });
+
+  it('reads overdue from the day after dueOn for a whole-day interval', () => {
+    const since = '2027-01-01';
+    const result = wear(consumable(100), [], since, since);
+    expect(result.dueOn).toBe(dayAfterNewYear(100));
+    expect(result.overdueOn).toBe(dayAfterNewYear(101));
+    expect(wear(consumable(100), [], since, dayAfterNewYear(100)).status).toBe('dueSoon');
+    expect(wear(consumable(100), [], since, dayAfterNewYear(101)).status).toBe('overdue');
+  });
+
+  it('reads overdue on dueOn itself for a decimal interval', () => {
+    const since = '2027-01-01';
+    const result = wear(filter, coefficients, since, since);
+    expect(result.dueOn).toBe('2027-04-12');
+    expect(result.overdueOn).toBe('2027-04-12');
+    expect(wear(filter, coefficients, since, '2027-04-12').status).toBe('overdue');
   });
 });
