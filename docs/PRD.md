@@ -408,6 +408,7 @@ Reminders need no server in v1: the phone computes due dates with `packages/core
 | API | API Gateway HTTP API + Lambda; reads by resource, writes as typed ops on `POST /mutations` | Op-based write model, repository module |
 | Auth | Cognito Essentials behind an auth relay; passkeys, Google, Apple | Auth relay |
 | Data | Aurora DSQL (Drizzle schema, SQL migrations); S3 for photos | Schema and migration tooling |
+| Region | Europe (Stockholm) `eu-north-1` for every regional resource, so data stays in the EEA; only the Cognito domain's certificate and alert notifications sit in `us-east-1` (`docs/DECISIONS.md`, *Backend region*) | Region |
 | Billing | Store billing on mobile; store server notifications to a Lambda that sets the plan | New |
 | Web address | renuix.com (main); renuix.app as an optional redirect |  |
 
@@ -456,7 +457,6 @@ Each needs Roman's decision before the phase named; the recommendation is the de
 - [ ] **Label formats** (phase 2): which A4 sheet sizes and which thermal label printers to support first.
 - [ ] **Waitlist gate** (phase 3): what waitlist size justifies the store launch?
 - [ ] **Analytics provider**: a privacy-first, EU-hosted tool; which one?
-- [ ] **AWS region and data residency**: an EU region, such as Frankfurt? *Recommend yes.*
 - [ ] **Brand identity**: a Quirenote sibling look, or Renuix's own mark and palette? Needs a design session before the first screen.
 - [ ] **Affiliate buy links** with Ukrainian retailers: terms not yet checked.
 - [ ] **Legal**: who publishes in the stores (individual or FOP), privacy policy and terms.
@@ -474,6 +474,7 @@ Each needs Roman's decision before the phase named; the recommendation is the de
 | Dec 2026 | Rooms UX modelled on the Ajax Systems app |
 | Dec 2026 | Main flow is three taps; the app brings the item to the user |
 | Dec 2026 | Pricing proposal: Free (1 home, 25 items), Plus $1.99/mo or $14.99/yr, Family $24.99/yr |
+| 17.12.2026 | Backend region **Europe (Stockholm) `eu-north-1`**: every regional AWS resource there; data stays in the EEA |
 
 ## Sources
 
