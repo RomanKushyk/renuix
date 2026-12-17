@@ -14,3 +14,4 @@ export * from './entities';
 export * from './nesting';
 export * from './hlc';
 export * from './ops';
+export * from './tree';

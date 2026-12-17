@@ -66,6 +66,10 @@ const seeded = run(
       product: { brand: 'Brita' },
     },
   }),
+  phone(T, {
+    op: 'label.create',
+    label: { token: 'sink', nodeId: SINK, printedOn: '2026-06-01' },
+  }),
 );
 
 describe('apply: a replay changes nothing (R-NFR-2)', () => {
@@ -105,6 +109,14 @@ describe('apply: a replay changes nothing (R-NFR-2)', () => {
       }),
     ],
     ['replacement.delete', phone(later, { op: 'replacement.delete', replacementId: LOG_A })],
+    [
+      'label.create',
+      phone(later, {
+        op: 'label.create',
+        label: { token: 'filter', nodeId: FILTER, printedOn: '2026-12-16' },
+      }),
+    ],
+    ['label.point', phone(later, { op: 'label.point', token: 'sink', nodeId: HALL })],
   ];
 
   it.each(ops)('%s applied twice equals applied once', (_, op) => {
@@ -270,11 +282,10 @@ describe('apply: refusals carry keys', () => {
     );
   });
 
-  it('refuses a parent that does not exist or is deleted', () => {
-    const gone = run(seeded, phone(T + 1000, { op: 'node.delete', nodeId: HALL }));
-    const move = phone(T + 2000, { op: 'node.move', nodeId: SINK, parentId: HALL });
-    const result = apply(gone, move);
-    expect(result.ok ? null : result.error).toBe('op.parentNotFound');
+  it('refuses a parent that does not exist', () => {
+    const missing = '0193e1a2-0000-7000-8000-0000000000dc';
+    const move = phone(T + 1000, { op: 'node.move', nodeId: SINK, parentId: missing });
+    expect(refused(move)).toBe('op.parentNotFound');
   });
 
   it('refuses an op on a node that does not exist', () => {

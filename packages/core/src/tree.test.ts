@@ -1,0 +1,289 @@
+import { describe, expect, it } from 'vitest';
+
+import { send, startClock, type Clock } from './hlc';
+import { OpSchema, apply, emptyHome, type HomeState, type Op } from './ops';
+import { children, isLive } from './tree';
+
+const id = (n: number) => `0193e1a2-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
+const HOME = id(0);
+const KITCHEN = id(1);
+const HALL = id(2);
+const SINK = id(3);
+const PURIFIER = id(4);
+const STAGE = id(5);
+const FILTER_A = id(6);
+const FILTER_B = id(7);
+const LOG_A = id(0xa);
+const LOG_B = id(0xb);
+const T = Date.parse('2026-12-17T10:00:00.000Z');
+
+let opCount = 0;
+const opId = () => `0193e1a2-0000-7000-9000-${String(++opCount).padStart(12, '0')}`;
+
+function device(node: string) {
+  let clock: Clock = startClock(node);
+  return (now: number, body: Record<string, unknown>): Op => {
+    const next = send(clock, now);
+    clock = next.clock;
+    return OpSchema.parse({ id: opId(), stamp: next.stamp, ...body });
+  };
+}
+
+const phone = device('00000000000000A1');
+const tablet = device('00000000000000B2');
+// Fixtures built while tests are collected move the shared clocks on; a test whose result
+// depends on which of its own ops is later takes devices with fresh clocks.
+const freshPair = () => [device('00000000000000C3'), device('00000000000000D4')] as const;
+
+function run(state: HomeState, ...ops: Op[]): HomeState {
+  return ops.reduce((s, op) => {
+    const result = apply(s, op);
+    if (!result.ok) throw new Error(`refused: ${result.error}`);
+    return result.state;
+  }, state);
+}
+
+const refusal = (state: HomeState, op: Op) => {
+  const result = apply(state, op);
+  return result.ok ? null : result.error;
+};
+
+const node = (nodeId: string, kind: string, parentId: string, name: string, extra = {}) =>
+  phone(T, { op: 'node.create', node: { id: nodeId, kind, parentId, name, ...extra } });
+const filter = (nodeId: string, name: string) =>
+  node(nodeId, 'consumable', PURIFIER, name, { interval: { value: 90, unit: 'days' } });
+const log = (logId: string, consumableId: string) =>
+  phone(T, {
+    op: 'replacement.log',
+    replacement: { id: logId, consumableId, date: '2026-06-01', product: {} },
+  });
+const label = (token: string, nodeId: string) =>
+  phone(T, { op: 'label.create', label: { token, nodeId, printedOn: '2026-06-01' } });
+
+/** Kitchen › Sink › Purifier › (Stage, Filter A, Filter B), a Hall, two logs and three labels. */
+const seeded = run(
+  emptyHome(HOME),
+  node(KITCHEN, 'room', HOME, 'Kitchen'),
+  node(HALL, 'room', HOME, 'Hall'),
+  node(SINK, 'place', KITCHEN, 'Sink'),
+  node(PURIFIER, 'device', SINK, 'Purifier'),
+  node(STAGE, 'part', PURIFIER, 'Stage 2'),
+  filter(FILTER_A, 'Sediment'),
+  filter(FILTER_B, 'Carbon'),
+  log(LOG_A, FILTER_A),
+  log(LOG_B, FILTER_B),
+  label('purifier', PURIFIER),
+  label('sediment', FILTER_A),
+  label('carbon', FILTER_B),
+);
+
+const ids = (state: HomeState, parentId: string) => children(state, parentId).map((n) => n.id);
+const move = (now: number, nodeId: string, parentId: string, sortKey?: string) =>
+  phone(now, { op: 'node.move', nodeId, parentId, ...(sortKey && { sortKey }) });
+
+describe('a subtree move keeps history and labels (R-TREE-6)', () => {
+  it('moves a device with two consumables under another room', () => {
+    const moved = run(seeded, move(T + 1000, PURIFIER, HALL));
+    expect(ids(moved, HALL)).toEqual([PURIFIER]);
+    expect(ids(moved, SINK)).toEqual([]);
+    expect(ids(moved, PURIFIER)).toEqual([STAGE, FILTER_A, FILTER_B]);
+    expect(moved.replacements[LOG_A]?.value.consumableId).toBe(FILTER_A);
+    expect(moved.replacements[LOG_B]?.value.consumableId).toBe(FILTER_B);
+    expect(moved.labels.purifier?.value.nodeId).toBe(PURIFIER);
+    expect(moved.labels.sediment?.value.nodeId).toBe(FILTER_A);
+    expect(moved.labels.carbon?.value.nodeId).toBe(FILTER_B);
+    for (const nodeId of [PURIFIER, FILTER_A, FILTER_B]) expect(isLive(moved, nodeId)).toBe(true);
+  });
+});
+
+describe('a move never makes a node its own ancestor (R-TREE-1)', () => {
+  it('refuses a move under the node itself', () => {
+    expect(refusal(seeded, move(T + 1000, SINK, SINK))).toBe('nesting.ownParent');
+  });
+
+  it.each([
+    ['its child', SINK, PURIFIER],
+    ['its grandchild', SINK, STAGE],
+    ['its great-grandchild, for a room', KITCHEN, STAGE],
+  ])('refuses a move under %s', (_, nodeId, parentId) => {
+    expect(refusal(seeded, move(T + 1000, nodeId, parentId))).toBe('nesting.ownDescendant');
+  });
+
+  it('refuses a move under its own descendant inside a deleted subtree', () => {
+    const gone = run(seeded, phone(T + 1000, { op: 'node.delete', nodeId: KITCHEN }));
+    expect(refusal(gone, move(T + 2000, SINK, PURIFIER))).toBe('nesting.ownDescendant');
+  });
+
+  it('refuses the second of two crossing moves, whichever arrives first', () => {
+    const shelf = id(0xfb);
+    const withShelf = run(seeded, node(shelf, 'place', HALL, 'Shelf'));
+    const [p, t] = freshPair();
+    const sinkUnderShelf = p(T + 60_000, { op: 'node.move', nodeId: SINK, parentId: shelf });
+    const shelfUnderSink = t(T + 60_000, { op: 'node.move', nodeId: shelf, parentId: SINK });
+    expect(refusal(run(withShelf, sinkUnderShelf), shelfUnderSink)).toBe('nesting.ownDescendant');
+    expect(refusal(run(withShelf, shelfUnderSink), sinkUnderShelf)).toBe('nesting.ownDescendant');
+  });
+
+  it('stops walking a stored loop that apply never built', () => {
+    const sink = seeded.nodes[SINK]!;
+    const looped: HomeState = {
+      ...seeded,
+      nodes: { ...seeded.nodes, [SINK]: { ...sink, value: { ...sink.value, parentId: STAGE } } },
+    };
+    expect(isLive(looped, STAGE)).toBe(false);
+    expect(isLive(run(looped, node(id(0xfa), 'place', STAGE, 'Tray')), id(0xfa))).toBe(false);
+    expect(isLive(run(looped, move(T + 1000, SINK, HALL)), STAGE)).toBe(true);
+  });
+});
+
+describe('siblings keep an explicit order (R-TREE-1)', () => {
+  const BATH = id(8);
+  const rooms = run(
+    emptyHome(HOME),
+    // Bath is stored first but has the largest id, so a tie read in storage order would fail.
+    node(BATH, 'room', HOME, 'Bath', { sortKey: 'a2' }),
+    node(KITCHEN, 'room', HOME, 'Kitchen', { sortKey: 'a0' }),
+    node(HALL, 'room', HOME, 'Hall', { sortKey: 'a1' }),
+  );
+
+  it('reads siblings back in the order the moves gave them', () => {
+    expect(ids(rooms, HOME)).toEqual([KITCHEN, HALL, BATH]);
+    const reordered = run(
+      rooms,
+      move(T + 1000, BATH, HOME, 'Zz'),
+      move(T + 2000, KITCHEN, HOME, 'a3'),
+    );
+    expect(ids(reordered, HOME)).toEqual([BATH, HALL, KITCHEN]);
+  });
+
+  it('breaks a tie by id and puts siblings without a key last', () => {
+    const tied = run(rooms, move(T + 1000, BATH, HOME, 'a0'), move(T + 2000, HALL, HOME));
+    expect(ids(tied, HOME)).toEqual([KITCHEN, BATH, HALL]);
+  });
+});
+
+describe('only a room sits directly under a home (R-TREE-1)', () => {
+  it.each(['place', 'device', 'part', 'consumable'])('refuses creating a %s there', (kind) => {
+    const op = node(id(0xff), kind, HOME, 'Loose', {
+      ...(kind === 'consumable' && { interval: { value: 30, unit: 'days' } }),
+    });
+    expect(refusal(seeded, op)).toBe('nesting.itemNeedsRoom');
+  });
+
+  it.each([SINK, PURIFIER, STAGE, FILTER_A])('refuses moving %s there', (nodeId) => {
+    expect(refusal(seeded, move(T + 1000, nodeId, HOME))).toBe('nesting.itemNeedsRoom');
+  });
+
+  it('accepts a room there', () => {
+    expect(ids(run(seeded, node(id(0xfe), 'room', HOME, 'Bath')), HOME)).toContain(id(0xfe));
+  });
+});
+
+describe('a deleted subtree leaves nothing live pointing into it (R-TREE-1)', () => {
+  const SUBTREE = [KITCHEN, SINK, PURIFIER, STAGE, FILTER_A, FILTER_B];
+  const del = phone(T + 1000, { op: 'node.delete', nodeId: KITCHEN });
+  const hallLabel = label('hall', HALL);
+  const gone = run(seeded, hallLabel, del);
+
+  /** Each replacement's and label's target, and whether the record resolves to a live node. */
+  const targets = (state: HomeState) => [
+    ...Object.values(state.replacements).map(
+      (r) => [r.value.consumableId, !r.deleted && isLive(state, r.value.consumableId)] as const,
+    ),
+    ...Object.values(state.labels).map(
+      (l) => [l.value.nodeId, !l.deleted && isLive(state, l.value.nodeId)] as const,
+    ),
+  ];
+
+  it('leaves every node, replacement and label inside it dead, and the rest live', () => {
+    for (const nodeId of SUBTREE) expect(isLive(gone, nodeId)).toBe(false);
+    expect(ids(gone, HOME)).toEqual([HALL]);
+    expect(targets(gone)).toHaveLength(6);
+    for (const [target, live] of targets(gone)) expect(live).toBe(!SUBTREE.includes(target));
+  });
+
+  // Refusing these would make an offline write's fate depend on whether it reached the server
+  // before the delete; kept, they return with the subtree (Op model and merge).
+  it.each([
+    [
+      'a node created under it',
+      node(id(0xfd), 'place', SINK, 'Shelf'),
+      (s: HomeState) => s.nodes[id(0xfd)]?.value.id,
+    ],
+    [
+      'a log on a consumable in it',
+      log(id(0xc), FILTER_A),
+      (s: HomeState) => s.replacements[id(0xc)]?.value.consumableId,
+    ],
+    [
+      'a label on a node in it',
+      label('stage', STAGE),
+      (s: HomeState) => s.labels.stage?.value.nodeId,
+    ],
+    [
+      'a label re-pointed into it',
+      phone(T + 2000, { op: 'label.point', token: 'hall', nodeId: FILTER_B }),
+      (s: HomeState) => s.labels.hall?.value.nodeId,
+    ],
+  ])('keeps %s, dead with it', (_, op, written) => {
+    const after = run(gone, op);
+    const target = written(after);
+    expect(target).toBeDefined();
+    expect(isLive(after, target!)).toBe(false);
+    for (const [nodeId, live] of targets(after)) if (live) expect(SUBTREE).not.toContain(nodeId);
+  });
+
+  it('keeps a live node moved under it, dead with it', () => {
+    const shelf = id(0xfc);
+    const deleted = run(seeded, node(shelf, 'place', HALL, 'Shelf'), del);
+    expect(isLive(run(deleted, move(T + 2000, shelf, SINK)), shelf)).toBe(false);
+  });
+
+  it('keeps an offline log that arrives after the delete, and brings it back with a rescue', () => {
+    const [p, t] = freshPair();
+    const offline = p(T + 60_000, {
+      op: 'replacement.log',
+      replacement: { id: id(0xd), consumableId: FILTER_A, date: '2026-12-17', product: {} },
+    });
+    const rescue = t(T + 120_000, { op: 'node.move', nodeId: PURIFIER, parentId: HALL });
+    const orders = [
+      [offline, rescue],
+      [rescue, offline],
+    ].map((ops) => run(gone, ...ops));
+    expect(orders[1]).toEqual(orders[0]);
+    expect(orders[0]?.replacements[id(0xd)]?.value.consumableId).toBe(FILTER_A);
+    expect(isLive(orders[0]!, FILTER_A)).toBe(true);
+  });
+
+  it('keeps a device moved out of it by another device, children, history and labels included', () => {
+    const rescue = tablet(T + 2000, { op: 'node.move', nodeId: PURIFIER, parentId: HALL });
+    const after = run(gone, rescue);
+    for (const nodeId of [PURIFIER, STAGE, FILTER_A, FILTER_B]) {
+      expect(isLive(after, nodeId)).toBe(true);
+    }
+    expect(isLive(after, SINK)).toBe(false);
+    expect(ids(after, PURIFIER)).toEqual([STAGE, FILTER_A, FILTER_B]);
+    expect(after.labels.sediment?.value.nodeId).toBe(FILTER_A);
+    expect(run(seeded, hallLabel, rescue, del)).toEqual(after);
+  });
+});
+
+describe('labels are re-pointable (PRD Label)', () => {
+  it('re-points a label to another live node, the later stamp winning in either order', () => {
+    const [p, t] = freshPair();
+    const toHall = p(T + 60_000, { op: 'label.point', token: 'purifier', nodeId: HALL });
+    const toSink = t(T + 120_000, { op: 'label.point', token: 'purifier', nodeId: SINK });
+    const a = run(seeded, toHall, toSink);
+    expect(a).toEqual(run(seeded, toSink, toHall));
+    expect(a.labels.purifier?.value.nodeId).toBe(SINK);
+  });
+
+  it('refuses re-pointing a label that does not exist', () => {
+    const op = phone(T + 1000, { op: 'label.point', token: 'nope', nodeId: HALL });
+    expect(refusal(seeded, op)).toBe('op.targetNotFound');
+  });
+
+  it('refuses a label that reuses a stored token for another node', () => {
+    expect(refusal(seeded, label('purifier', HALL))).toBe('op.idTaken');
+  });
+});

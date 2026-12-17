@@ -2,9 +2,17 @@
 // (Op model and merge). Keys, never prose: a refused op names the rule it broke.
 import * as z from 'zod';
 
-import { NodeSchema, ReplacementSchema, type Replacement, type TreeNode } from './entities';
+import {
+  LabelSchema,
+  NodeSchema,
+  ReplacementSchema,
+  type Label,
+  type Replacement,
+  type TreeNode,
+} from './entities';
 import { StampSchema, type Stamp } from './hlc';
 import { checkNesting, type NodeKind } from './nesting';
+import { isWithin } from './tree';
 
 const Id = ReplacementSchema.shape.id;
 // Field name to value; `null` clears an optional field. The merged entity is validated in `apply`.
@@ -25,6 +33,13 @@ export const OpSchema = z.discriminatedUnion('op', [
   z.strictObject({ ...base, op: z.literal('replacement.log'), replacement: ReplacementSchema }),
   z.strictObject({ ...base, op: z.literal('replacement.edit'), replacementId: Id, fields: Fields }),
   z.strictObject({ ...base, op: z.literal('replacement.delete'), replacementId: Id }),
+  z.strictObject({ ...base, op: z.literal('label.create'), label: LabelSchema }),
+  z.strictObject({
+    ...base,
+    op: z.literal('label.point'),
+    token: LabelSchema.shape.token,
+    nodeId: Id,
+  }),
 ]);
 
 export type Op = z.infer<typeof OpSchema>;
@@ -41,12 +56,14 @@ export interface HomeState {
   readonly homeId: string;
   readonly nodes: Readonly<Record<string, Entry<TreeNode>>>;
   readonly replacements: Readonly<Record<string, Entry<Replacement>>>;
+  /** By token: a printed label keeps its token for life and is re-pointed, never re-created. */
+  readonly labels: Readonly<Record<string, Entry<Label>>>;
 }
 
 export type ApplyResult = { ok: true; state: HomeState } | { ok: false; error: string };
 
 export function emptyHome(homeId: string): HomeState {
-  return { homeId: Id.parse(homeId), nodes: {}, replacements: {} };
+  return { homeId: Id.parse(homeId), nodes: {}, replacements: {}, labels: {} };
 }
 
 const DELETED = 'deleted';
@@ -65,9 +82,9 @@ const get = <T>(records: Readonly<Record<string, T>>, id: string): T | undefined
 
 const refuse = (error: string): ApplyResult => ({ ok: false, error });
 
-// The id field is written only by the op that created the record, so its stamp names that op.
-const created = (state: HomeState, entry: Entry<unknown>, stamp: Stamp): ApplyResult =>
-  entry.stamps.id === stamp ? { ok: true, state } : refuse('op.idTaken');
+// The key field is written only by the op that created the record, so its stamp names that op.
+const created = (state: HomeState, entry: Entry<unknown>, stamp: Stamp, key = 'id'): ApplyResult =>
+  entry.stamps[key] === stamp ? { ok: true, state } : refuse('op.idTaken');
 
 /** Each field takes the op's value only when the op's stamp is later than the field's own. */
 function write<T>(entry: Entry<T> | undefined, fields: Record<string, unknown>, stamp: Stamp) {
@@ -96,7 +113,8 @@ function validated<T>(schema: z.ZodType<T>, value: unknown): { data: T } | { err
 function parentError(state: HomeState, parentId: string, kind: NodeKind): string | null {
   if (parentId === state.homeId) return checkNesting('home', kind);
   const parent = get(state.nodes, parentId);
-  if (!parent || parent.deleted) return 'op.parentNotFound';
+  // A deleted subtree still takes writes: they stay dead with it and return when it does.
+  if (!parent) return 'op.parentNotFound';
   return checkNesting(parent.value.kind, kind);
 }
 
@@ -105,6 +123,13 @@ function putNode(state: HomeState, entry: ReturnType<typeof write>): ApplyResult
   if ('error' in checked) return refuse(checked.error);
   const node = { ...entry, value: checked.data };
   return { ok: true, state: { ...state, nodes: { ...state.nodes, [node.value.id]: node } } };
+}
+
+function putLabel(state: HomeState, entry: ReturnType<typeof write>): ApplyResult {
+  const checked = validated(LabelSchema, entry.value);
+  if ('error' in checked) return refuse(checked.error);
+  const label = { ...entry, value: checked.data };
+  return { ok: true, state: { ...state, labels: { ...state.labels, [label.value.token]: label } } };
 }
 
 function putReplacement(state: HomeState, entry: ReturnType<typeof write>): ApplyResult {
@@ -143,6 +168,8 @@ export function apply(state: HomeState, op: Op): ApplyResult {
       const current = node.stamps.parentId;
       // A replay or an older move changes nothing; a sort key belongs to the parent it came with.
       if (current !== undefined && op.stamp <= current) return { ok: true, state };
+      if (op.parentId === op.nodeId) return refuse('nesting.ownParent');
+      if (isWithin(state, op.parentId, op.nodeId)) return refuse('nesting.ownDescendant');
       const error = parentError(state, op.parentId, node.value.kind);
       if (error) return refuse(error);
       const fields = { parentId: op.parentId, sortKey: op.sortKey ?? null };
@@ -157,8 +184,7 @@ export function apply(state: HomeState, op: Op): ApplyResult {
       const existing = get(state.replacements, op.replacement.id);
       if (existing) return created(state, existing, op.stamp);
       const target = get(state.nodes, op.replacement.consumableId);
-      if (!target || target.deleted || target.value.kind !== 'consumable')
-        return refuse('op.targetNotFound');
+      if (!target || target.value.kind !== 'consumable') return refuse('op.targetNotFound');
       return putReplacement(
         state,
         write(undefined, { ...op.replacement, [DELETED]: false }, op.stamp),
@@ -174,6 +200,21 @@ export function apply(state: HomeState, op: Op): ApplyResult {
       const replacement = get(state.replacements, op.replacementId);
       if (!replacement) return refuse('op.targetNotFound');
       return putReplacement(state, write(replacement, { [DELETED]: true }, op.stamp));
+    }
+    case 'label.create': {
+      const existing = get(state.labels, op.label.token);
+      if (existing) return created(state, existing, op.stamp, 'token');
+      if (!get(state.nodes, op.label.nodeId)) return refuse('op.targetNotFound');
+      return putLabel(state, write(undefined, { ...op.label, [DELETED]: false }, op.stamp));
+    }
+    case 'label.point': {
+      const label = get(state.labels, op.token);
+      if (!label) return refuse('op.targetNotFound');
+      const current = label.stamps.nodeId;
+      // As with a move: an older re-point changes nothing, even when its node is deleted since.
+      if (current !== undefined && op.stamp <= current) return { ok: true, state };
+      if (!get(state.nodes, op.nodeId)) return refuse('op.targetNotFound');
+      return putLabel(state, write(label, { nodeId: op.nodeId }, op.stamp));
     }
   }
 }
