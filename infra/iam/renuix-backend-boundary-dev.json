@@ -1,0 +1,14 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "WriteOwnLogs",
+      "Effect": "Allow",
+      "Action": ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
+      "Resource": [
+        "arn:aws:logs:eu-north-1:*:log-group:/aws/lambda/renuix-backend-dev-*",
+        "arn:aws:logs:eu-north-1:*:log-group:/aws/lambda/renuix-backend-dev-*:log-stream:*"
+      ]
+    }
+  ]
+}

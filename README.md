@@ -15,8 +15,9 @@ pnpm workspace:
 | --- | --- |
 | `apps/mobile` | iOS and Android app, Expo (React Native) with Expo Router |
 | `packages/core` | Pure domain layer shared by every app; no platform imports |
+| `infra` | AWS backend: SAM template, Lambda handlers, deploy roles; setup in `docs/reference/DEPLOYMENT.md` |
 
-A web dashboard (`apps/web`) and the backend (`infra/`) come later.
+A web dashboard (`apps/web`) comes later. The backend deploys from GitHub Actions, never from a development machine.
 
 ## Run
 

@@ -7,3 +7,5 @@ coverage/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+infra/dist/
+infra/.aws-sam/

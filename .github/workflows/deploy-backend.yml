@@ -1,0 +1,139 @@
+name: Deploy backend
+
+# The dev stack, from `dev` alone; production gets its own environment and role when a version
+# is cut. One-time AWS setup: docs/reference/DEPLOYMENT.md.
+on:
+  push:
+    branches: [dev]
+    # The whole of what the bundle can inline, so no dependency change ships without a deploy.
+    paths:
+      - 'infra/**'
+      - 'packages/core/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/**'
+  workflow_dispatch:
+
+# Never two `sam deploy` on one stack, and never interrupt a CloudFormation update in flight.
+concurrency:
+  group: deploy-backend-dev
+  cancel-in-progress: false
+
+# Read-only here; `id-token: write` sits on the one job that assumes a role [Backend shape].
+permissions:
+  contents: read
+
+jobs:
+  # Runs dependency code, so it holds no token: it hands `deploy` the bundle as an artifact.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - name: Enable pnpm via corepack
+        run: corepack enable # honors packageManager
+
+      - run: pnpm install --frozen-lockfile
+
+      # CI runs these on the same push, but this run may finish first: what deploys must have passed.
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm format:check
+
+      # esbuild, not `sam build`: SAM's builders copy CodeUri alone and lose the workspace links.
+      - name: Bundle the handlers
+        working-directory: infra
+        run: |
+          for entry in health; do
+            pnpm exec esbuild "src/$entry.ts" --bundle --platform=node --target=node26 \
+              --format=cjs --sourcemap --outfile="dist/$entry.js"
+          done
+
+      # Typecheck cannot tell that a bundle loads; an ESM one dies on its first require.
+      - name: Smoke-test the bundle
+        run: |
+          mkdir -p /tmp/bundle-check && cp infra/dist/*.js /tmp/bundle-check/
+          cd /tmp/bundle-check
+          node -e "
+            require('./health.js').handler().then((r) => {
+              if (r.statusCode !== 200) throw new Error('health answered ' + r.statusCode);
+              console.log('health bundle loads and answers 200');
+            }).catch((e) => { console.error(e); process.exit(1); });
+          "
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-bundle
+          path: infra/dist/
+          retention-days: 1
+          if-no-files-found: error
+
+  # Holds the token and runs no dependency code: checkout, the bundle, SAM and the AWS CLI.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: backend-bundle
+          path: infra/dist
+
+      - uses: aws-actions/setup-sam@341eee193f458fa5aae5d52c94b0c5cf3a1c5a52 # v3
+        with:
+          use-installer: true
+
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ secrets.AWS_BACKEND_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # The account comes from the session, never from the repo, which is public.
+      - name: Deploy the dev stack
+        working-directory: infra
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          sam deploy \
+            --template-file template.yaml \
+            --stack-name renuix-backend-dev \
+            --parameter-overrides Environment=dev \
+            --role-arn "arn:aws:iam::${account}:role/renuix-backend-cfn-exec-dev" \
+            --s3-bucket "renuix-sam-artifacts-${account}" \
+            --s3-prefix dev \
+            --capabilities CAPABILITY_IAM \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset
+
+      # A green stack can still route nowhere; the health route is the proof it answers.
+      - name: Check the health route
+        run: |
+          url=$(aws cloudformation describe-stacks --stack-name renuix-backend-dev \
+            --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
+          if [ -z "$url" ] || [ "$url" = "None" ]; then
+            echo "::error::renuix-backend-dev answered no ApiUrl output"
+            exit 1
+          fi
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "$url/health"
+          echo
+
+      # What R-NFR-9's check reads: every resource the stack holds.
+      - name: List the stack's resources
+        run: |
+          aws cloudformation list-stack-resources --stack-name renuix-backend-dev \
+            --query 'StackResourceSummaries[].[ResourceType,LogicalResourceId]' --output table

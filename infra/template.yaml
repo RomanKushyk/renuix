@@ -1,0 +1,51 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Renuix backend, one stack per environment (docs/reference/DEPLOYMENT.md)
+
+Parameters:
+  # No default, so a deploy that forgets it fails instead of landing in the wrong environment.
+  Environment:
+    Type: String
+    AllowedValues: [dev, prod]
+
+Globals:
+  Function:
+    Runtime: nodejs26.x
+    Architectures: [arm64]
+    MemorySize: 128
+    Timeout: 5
+    # Every role this stack creates stays inside the environment's boundary [Backend shape].
+    PermissionsBoundary: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/renuix-backend-boundary-${Environment}'
+
+Resources:
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      FailOnWarnings: true
+
+  HealthLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/renuix-backend-${Environment}-health'
+      RetentionInDays: 14
+
+  HealthFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub 'renuix-backend-${Environment}-health'
+      # Bundled by esbuild in the deploy workflow, not by `sam build` [Backend shape].
+      CodeUri: dist/
+      Handler: health.handler
+      LoggingConfig:
+        LogGroup: !Ref HealthLogs
+      Events:
+        Health:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: GET
+            Path: /health
+
+Outputs:
+  ApiUrl:
+    Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}'

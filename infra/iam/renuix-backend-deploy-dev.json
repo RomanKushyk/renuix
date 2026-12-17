@@ -1,0 +1,36 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DriveTheStack",
+      "Effect": "Allow",
+      "Action": [
+        "cloudformation:DescribeStacks",
+        "cloudformation:DescribeStackEvents",
+        "cloudformation:ListStackResources",
+        "cloudformation:GetTemplateSummary",
+        "cloudformation:CreateChangeSet",
+        "cloudformation:DescribeChangeSet",
+        "cloudformation:ExecuteChangeSet"
+      ],
+      "Resource": [
+        "arn:aws:cloudformation:eu-north-1:*:stack/renuix-backend-dev/*",
+        "arn:aws:cloudformation:eu-north-1:aws:transform/Serverless-2016-10-31"
+      ]
+    },
+    {
+      "Sid": "HandOffToCloudFormationOnly",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::*:role/renuix-backend-cfn-exec-dev",
+      "Condition": { "StringEquals": { "iam:PassedToService": "cloudformation.amazonaws.com" } }
+    },
+    {
+      "Sid": "SamArtifacts",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:GetObject"],
+      "Resource": "arn:aws:s3:::renuix-sam-artifacts-*/dev/*",
+      "Condition": { "StringEquals": { "s3:ResourceAccount": "${aws:PrincipalAccount}" } }
+    }
+  ]
+}
