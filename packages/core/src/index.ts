@@ -15,3 +15,4 @@ export * from './nesting';
 export * from './hlc';
 export * from './ops';
 export * from './tree';
+export * from './wear';

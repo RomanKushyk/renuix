@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest';
+
+import type { Coefficient, Consumable } from './entities';
+import { effectiveInterval, wear } from './wear';
+
+const HOME = '0193e1a2-7b4c-7d8e-9f01-000000000001';
+
+const hardWater: Coefficient = {
+  id: '0193e1a2-7b4c-7d8e-9f01-0000000000a1',
+  homeId: HOME,
+  name: 'Hard water',
+  factor: 0.7,
+  scope: 'home',
+};
+const fourPeople: Coefficient = {
+  id: '0193e1a2-7b4c-7d8e-9f01-0000000000a2',
+  homeId: HOME,
+  name: 'Four people',
+  factor: 0.8,
+  scope: 'item',
+};
+
+function consumable(days: number, coefficientIds?: string[]): Consumable {
+  return {
+    id: '0193e1a2-7b4c-7d8e-9f01-0000000000c1',
+    kind: 'consumable',
+    parentId: '0193e1a2-7b4c-7d8e-9f01-0000000000b1',
+    name: 'Water filter cartridge',
+    interval: { value: days, unit: 'days' },
+    ...(coefficientIds && { coefficientIds }),
+  };
+}
+
+// The PRD's example: a filter rated 180 days, hard water and four people.
+const filter = consumable(180, [fourPeople.id]);
+const coefficients = [hardWater, fourPeople];
+
+/** The ISO date `days` after 2027-01-01. */
+function dayAfterNewYear(days: number): string {
+  return new Date(Date.UTC(2027, 0, 1 + days)).toISOString().slice(0, 10);
+}
+
+describe('effective interval (R-ITEM-4)', () => {
+  it('multiplies the base by every applicable coefficient and lists how', () => {
+    expect(effectiveInterval(filter, coefficients)).toEqual({
+      base: 180,
+      days: 100.8,
+      factors: [
+        { coefficientId: hardWater.id, name: 'Hard water', factor: 0.7 },
+        { coefficientId: fourPeople.id, name: 'Four people', factor: 0.8 },
+      ],
+    });
+  });
+
+  it('applies a home-wide coefficient to every consumable, an item one only to its item', () => {
+    const other = consumable(180);
+    expect(effectiveInterval(filter, coefficients).factors.map((f) => f.name)).toEqual([
+      'Hard water',
+      'Four people',
+    ]);
+    expect(effectiveInterval(other, coefficients).factors.map((f) => f.name)).toEqual([
+      'Hard water',
+    ]);
+    expect(effectiveInterval(other, coefficients).days).toBe(126);
+  });
+
+  it('lands on the whole day a product of decimals means', () => {
+    const tenPercentLonger: Coefficient = { ...hardWater, factor: 1.1 };
+    expect(effectiveInterval(consumable(100), [tenPercentLonger]).days).toBe(110);
+    expect(effectiveInterval(consumable(90), [hardWater]).days).toBe(63);
+  });
+});
+
+describe('wear status (R-ITEM-5)', () => {
+  const since = '2027-01-01';
+
+  it.each([
+    [79, 'ok'],
+    [81, 'dueSoon'],
+    [101, 'overdue'],
+  ] as const)('reads day %i after the last replacement as %s', (day, status) => {
+    expect(wear(filter, coefficients, since, dayAfterNewYear(day)).status).toBe(status);
+  });
+
+  it.each([80, 100])('reads exactly %i%% as due soon', (day) => {
+    const result = wear(consumable(100), [], since, dayAfterNewYear(day));
+    expect(result.share).toBe(day / 100);
+    expect(result.status).toBe('dueSoon');
+  });
+
+  it('reads exactly 100% of a decimal product as due soon', () => {
+    expect(wear(consumable(90), [hardWater], since, dayAfterNewYear(63)).status).toBe('dueSoon');
+  });
+
+  it('reads No data with no last replacement and no install date', () => {
+    const result = wear(filter, coefficients, undefined, '2027-06-01');
+    expect(result.status).toBe('noData');
+    expect(result).not.toHaveProperty('share');
+    expect(result).not.toHaveProperty('dueOn');
+  });
+});
+
+describe('due date', () => {
+  it('is the first day wear reaches 100%: replaced 01.01.2027, due 12.04.2027', () => {
+    expect(wear(filter, coefficients, '2027-01-01', '2027-01-01').dueOn).toBe('2027-04-12');
+  });
+
+  it('is day 110 for 100 days stretched by 1.1', () => {
+    const tenPercentLonger: Coefficient = { ...hardWater, factor: 1.1 };
+    expect(wear(consumable(100), [tenPercentLonger], '2027-01-01', '2027-01-01').dueOn).toBe(
+      dayAfterNewYear(110),
+    );
+  });
+});
