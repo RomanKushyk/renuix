@@ -47,3 +47,28 @@ export function children(state: HomeState, parentId: string): TreeNode[] {
     .map((entry) => entry.value)
     .sort(siblingOrder);
 }
+
+/** Level ids from the home down to the node, home first; null when the node is not live. */
+export function breadcrumb(state: HomeState, nodeId: string): string[] | null {
+  if (nodeId === state.homeId) return [state.homeId];
+  const entries = chain(state, nodeId);
+  if (!entries || entries.some((entry) => entry.deleted)) return null;
+  return [state.homeId, ...entries.map((entry) => entry.value.id).reverse()];
+}
+
+// Where a tap lands: down through every level with one live child (R-TREE-4). A crumb opens its
+// level as it is, not through this, or a skipped level could never get a second child.
+export function drillDown(
+  state: HomeState,
+  nodeId: string,
+): { levelId: string; skipped: string[] } | null {
+  if (nodeId !== state.homeId && !isLive(state, nodeId)) return null;
+  const skipped: string[] = [];
+  let levelId = nodeId;
+  // `checkNesting` gives a consumable no children, so the walk always stops on it.
+  for (let next = children(state, levelId); next.length === 1; next = children(state, levelId)) {
+    skipped.push(levelId);
+    levelId = next[0]!.id;
+  }
+  return { levelId, skipped };
+}

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { send, startClock, type Clock } from './hlc';
 import { OpSchema, apply, emptyHome, type HomeState, type Op } from './ops';
-import { children, isLive } from './tree';
+import { formatItemPath } from './index';
+import { breadcrumb, children, drillDown, isLive } from './tree';
 
 const id = (n: number) => `0193e1a2-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
 const HOME = id(0);
@@ -285,5 +286,78 @@ describe('labels are re-pointable (PRD Label)', () => {
 
   it('refuses a label that reuses a stored token for another node', () => {
     expect(refusal(seeded, label('purifier', HALL))).toBe('op.idTaken');
+  });
+});
+
+describe('the breadcrumb walks up to the home (R-TREE-3)', () => {
+  const [BEDROOM, CLOSET, NIGHTSTAND, WATER_FILTER, STAGE_2, CARTRIDGE] = [
+    0x10, 0x11, 0x12, 0x13, 0x14, 0x15,
+  ].map(id);
+  const deep = run(
+    emptyHome(HOME),
+    node(BEDROOM, 'room', HOME, 'Bedroom'),
+    node(CLOSET, 'place', BEDROOM, 'Closet'),
+    node(NIGHTSTAND, 'place', CLOSET, 'Nightstand'),
+    node(WATER_FILTER, 'device', NIGHTSTAND, 'Water filter'),
+    node(STAGE_2, 'part', WATER_FILTER, 'Stage 2'),
+    node(CARTRIDGE, 'consumable', STAGE_2, 'Cartridge', { interval: { value: 90, unit: 'days' } }),
+  );
+  const names = (path: string[] | null) =>
+    path?.map((level) => (level === HOME ? 'Home' : (deep.nodes[level]?.value.name ?? '?')));
+
+  it('derives the whole path from the deepest node, home first', () => {
+    expect(formatItemPath(names(breadcrumb(deep, CARTRIDGE)) ?? [])).toBe(
+      'Home › Bedroom › Closet › Nightstand › Water filter › Stage 2 › Cartridge',
+    );
+  });
+
+  it('gives the home alone for the home', () => {
+    expect(breadcrumb(deep, HOME)).toEqual([HOME]);
+  });
+
+  it('gives nothing for an unknown or deleted node', () => {
+    const gone = run(deep, phone(T + 1000, { op: 'node.delete', nodeId: NIGHTSTAND }));
+    expect(breadcrumb(deep, id(0xff))).toBeNull();
+    expect(breadcrumb(gone, CARTRIDGE)).toBeNull();
+  });
+});
+
+describe('a level with one child opens the child (R-TREE-4)', () => {
+  const [BEDROOM, CLOSET, SHELF, DRAWER] = [0x20, 0x21, 0x22, 0x23].map(id);
+  const home = run(
+    emptyHome(HOME),
+    node(BEDROOM, 'room', HOME, 'Bedroom'),
+    node(CLOSET, 'place', BEDROOM, 'Closet'),
+    node(SHELF, 'place', CLOSET, 'Shelf'),
+    node(DRAWER, 'place', CLOSET, 'Drawer'),
+  );
+
+  it('skips a room with a lone closet and lands on the closet, the room kept in the path', () => {
+    expect(drillDown(home, BEDROOM)).toEqual({ levelId: CLOSET, skipped: [BEDROOM] });
+    expect(breadcrumb(home, CLOSET)).toEqual([HOME, BEDROOM, CLOSET]);
+  });
+
+  it('treats the home as a level: a lone room is opened too', () => {
+    expect(drillDown(home, HOME)).toEqual({ levelId: CLOSET, skipped: [HOME, BEDROOM] });
+  });
+
+  it('stays on a level with several children', () => {
+    expect(drillDown(home, CLOSET)).toEqual({ levelId: CLOSET, skipped: [] });
+  });
+
+  it('opens a lone consumable and never goes past it', () => {
+    expect(drillDown(seeded, STAGE)).toEqual({ levelId: STAGE, skipped: [] });
+    const lone = run(
+      seeded,
+      node(id(0x24), 'consumable', STAGE, 'Membrane', { interval: { value: 30, unit: 'days' } }),
+    );
+    expect(drillDown(lone, STAGE)).toEqual({ levelId: id(0x24), skipped: [STAGE] });
+    expect(drillDown(lone, id(0x24))).toEqual({ levelId: id(0x24), skipped: [] });
+  });
+
+  it('gives nothing for an unknown or deleted node', () => {
+    const gone = run(home, phone(T + 1000, { op: 'node.delete', nodeId: CLOSET }));
+    expect(drillDown(home, id(0xff))).toBeNull();
+    expect(drillDown(gone, CLOSET)).toBeNull();
   });
 });
