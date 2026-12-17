@@ -155,7 +155,7 @@ Every requirement has a stable ID and a MoSCoW priority for v1; acceptance crite
 
 | ID | Requirement | v1 |
 | --- | --- | --- |
-| R-AUTH-1 | Sign in with a passkey, Google, or Sign in with Apple; email magic link as fallback. Apple sign-in is required on iOS when other social sign-in is offered | Must |
+| R-AUTH-1 | Sign in with a passkey, Google, or Sign in with Apple; email magic link as fallback, for the public once SES production access is granted and for verified testers until then (R-NFR-12). Apple sign-in is required on iOS when other social sign-in is offered | Must |
 | R-AUTH-2 | Sessions are held by the auth relay; the web page never holds a Cognito token (Quirenote pattern) | Must |
 | R-AUTH-3 | Delete account and all data from inside the app (store requirement) | Must |
 | R-AUTH-4 | Invite members to a home with owner or member role | Could (Family) |
@@ -390,6 +390,7 @@ The product must feel instant on a phone, work in a basement with no signal, and
 | R-NFR-9 | Cost | Infra under $10 a month below 10,000 MAU (free tiers of DSQL, Cognito, Lambda) |
 | R-NFR-10 | Quality | Core logic unit-tested; the main flow covered by end-to-end tests on web and mobile; CI gates lint, typecheck, test, format |
 | R-NFR-11 | Observability | Crash reporting on mobile and web; API errors and latency metrics; release health checked after every OTA update |
+| R-NFR-12 | Email | SES production access is requested at the start of phase 4: late enough to carry the account's age, a clean sending record and the public renuix.com page, early enough that a refusal is answered before the release gate. Until it is granted, every recipient is verified in the SES sandbox, public sign-up is Google or Apple only (R-AUTH-1), and nothing shipped on any surface, the phase 3 waitlist included, depends on mail to unverified addresses. The app's own mail builds the sending record: no bounces, no complaints |
 
 ## Architecture and stack (Decided)
 
