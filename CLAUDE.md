@@ -3,7 +3,7 @@
 Tracks the consumables in a home: rooms, a nested path to every part (closet › nightstand › filter › cartridge), exact part names with replacement history, wear with coefficients, reminders derived from it, adding by QR code. One pnpm workspace: `apps/mobile` the iOS and Android app (Expo, React Native, Expo Router), `packages/core` the pure domain layer every app imports. A web dashboard (`apps/web`) and the backend (`infra/`) come later. The product spec is the Renuix PRD, `docs/PRD.md`; its requirement IDs (`R-TREE-3`, `R-REM-2`…) are stable and issues cite them.
 
 ## Commands
-- `pnpm mobile` — the Expo dev server, port 8081. The owner usually has one running: check the port and attach before starting another.
+- `pnpm mobile` — the Expo dev server, port 3481. The owner usually has one running: check the port and attach before starting another.
 - Gates, all four before any merge: `pnpm lint && pnpm typecheck && pnpm test && pnpm format:check`.
 - Native packages go in with `pnpm --filter @renuix/mobile exec expo install <pkg>`, never a bare `pnpm add`, so versions match the Expo SDK. `apps/mobile/AGENTS.md` holds Expo's own rules: read it before touching an Expo or React Native API.
 

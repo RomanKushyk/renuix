@@ -53,4 +53,4 @@ One attempt. If the permission layer refuses it, do not retry or rephrase: go on
 
 ## UI checks
 
-A UI criterion is checked on the running app: Expo web in the chrome-devtools MCP (load its tools with ToolSearch) at 360 and 768 with mobile emulation, and on an iOS or Android simulator when the change is native (camera, notifications, haptics). The Expo dev server is on port 8081; attach to the server that is running and confirm it serves Renuix. Never restart or kill a server you did not start. If it does not serve the app, that check is not run.
+A UI criterion is checked on the running app: Expo web in the chrome-devtools MCP (load its tools with ToolSearch) at 360 and 768 with mobile emulation, and on an iOS or Android simulator when the change is native (camera, notifications, haptics). The Expo dev server is on port 3481; attach to the server that is running and confirm it serves Renuix. Never restart or kill a server you did not start. If it does not serve the app, that check is not run.

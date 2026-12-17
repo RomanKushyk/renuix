@@ -103,7 +103,7 @@ A `[BRIEF]` issue has no code: this step is its design session (`run-design-sess
 
 ## Step 7: Gates and evidence
 
-`pnpm lint && pnpm typecheck && pnpm test && pnpm format:check`, each read by its own exit code, never through a pipe. UI: the running Expo dev server (check port 8081 before starting one), Expo web in the chrome-devtools MCP at 360 and 768, and a simulator when the change is native, each criterion looked at. Report results as they came out, failures included, with the output or the screenshot; a check that could not run is reported as not run.
+`pnpm lint && pnpm typecheck && pnpm test && pnpm format:check`, each read by its own exit code, never through a pipe. UI: the running Expo dev server (check port 3481 before starting one), Expo web in the chrome-devtools MCP at 360 and 768, and a simulator when the change is native, each criterion looked at. Report results as they came out, failures included, with the output or the screenshot; a check that could not run is reported as not run.
 
 ## Step 8: Review
 

@@ -35,10 +35,10 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
-    "web": "expo start --web",
+    "start": "expo start --port 3481",
+    "android": "expo start --android --port 3481",
+    "ios": "expo start --ios --port 3481",
+    "web": "expo start --web --port 3481",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit"
   },

@@ -74,7 +74,7 @@ Show each plan in chat: the summary, the files, the plan file's full path. Then 
 - which of the planned issues run (multi-select);
 - every planner question, with its researched options and their sources;
 - each overlap: the later plan was written against code the earlier one will change, so the owner may drop it or let its implementer re-read;
-- an environment gap: a plan with `needsAws` when `aws sts get-caller-identity` fails (the owner runs `! aws login`), a plan with `ui` when the Expo dev server (port 8081) does not serve Renuix.
+- an environment gap: a plan with `needsAws` when `aws sts get-caller-identity` fails (the owner runs `! aws login`), a plan with `ui` when the Expo dev server (port 3481) does not serve Renuix.
 
 Write the answers into each `plan-N.md` under `Answers:` and rewrite the items they change. No answer, no run: silence approves nothing.
 
