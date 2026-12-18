@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { send, startClock, type Clock } from './hlc';
-import { OpSchema, apply, emptyHome, type HomeState, type Op } from './ops';
+import { OpSchema, apply, emptyHome, parseOp, type HomeState, type Op } from './ops';
 
 const HOME = '0193e1a2-0000-7000-8000-000000000000';
 const KITCHEN = '0193e1a2-0000-7000-8000-000000000001';
@@ -357,5 +357,103 @@ describe('apply: refusals carry keys', () => {
     const before = JSON.parse(JSON.stringify(seeded)) as unknown;
     apply(seeded, phone(T + 1000, { op: 'node.move', nodeId: FILTER, parentId: HOME }));
     expect(seeded).toEqual(before);
+  });
+});
+
+describe('apply: the home', () => {
+  const home = { id: HOME, name: 'Дім', currency: 'UAH', locale: 'uk' };
+
+  it('is created by an op, and a replay changes nothing', () => {
+    const op = phone(T, { op: 'home.create', home });
+    const state = run(emptyHome(HOME), op);
+    expect(state.home).toMatchObject({ value: home, deleted: false });
+    expect(state.home?.stamps.name).toBe(op.stamp);
+    expect(apply(state, op)).toEqual({ ok: true, state });
+  });
+
+  it('is created once, and only under its own id', () => {
+    const state = run(emptyHome(HOME), phone(T, { op: 'home.create', home }));
+    const again = phone(T + 1000, { op: 'home.create', home: { ...home, name: 'Other' } });
+    expect(apply(state, again)).toEqual({ ok: false, error: 'op.idTaken' });
+    const other = phone(T, { op: 'home.create', home: { ...home, id: KITCHEN } });
+    expect(apply(emptyHome(HOME), other)).toEqual({ ok: false, error: 'op.targetNotFound' });
+  });
+});
+
+describe('parseOp', () => {
+  const room = (name: string) => ({
+    id: opId(),
+    stamp: '2026-12-16T10:00:00.000Z-0000-00000000000000A1',
+    op: 'node.create',
+    node: { id: KITCHEN, kind: 'room', parentId: HOME, name },
+  });
+
+  it('gives the op, or the key of what is wrong with it', () => {
+    const input = room('Kitchen');
+    expect(parseOp(input)).toEqual({ ok: true, op: input });
+    expect(parseOp({ ...input, op: 'node.rename' })).toEqual({ ok: false, error: 'op.invalid' });
+    const litres = { ...filter, interval: { value: 1, unit: 'litres' } };
+    expect(parseOp({ ...input, node: litres })).toEqual({
+      ok: false,
+      error: 'interval.unitNotSupported',
+    });
+  });
+
+  // PostgreSQL stores neither, so the phone must not queue what the server can never take.
+  it.each([
+    ['a NUL', 'a\0b'],
+    ['half an emoji', '\ud83d'],
+  ])('refuses text that holds %s, however deep', (_, text) => {
+    const refusal = { ok: false, error: 'op.unstorableText' };
+    expect(parseOp(room(text))).toEqual(refusal);
+    const { id, stamp } = room('');
+    const fields = { product: { brand: text } };
+    const edit = { id, stamp, op: 'replacement.edit', replacementId: LOG_A, fields };
+    expect(parseOp(edit)).toEqual(refusal);
+    expect(parseOp(room('Кухня 🚰')).ok).toBe(true);
+  });
+
+  // One such value would fail every batch it is in, and the phone's queue would stop there.
+  it('refuses a date, a size, a token and a depth the database cannot hold', () => {
+    const { id, stamp } = room('');
+    const errorOf = (body: object) => {
+      const parsed = parseOp({ id, stamp, ...body });
+      return parsed.ok ? undefined : parsed.error;
+    };
+    const logOn = (date: string) =>
+      errorOf({
+        op: 'replacement.log',
+        replacement: { id: LOG_A, consumableId: FILTER, date, product: {} },
+      });
+    expect([logOn('0000-01-01'), logOn('0001-01-01')]).toEqual(['date.yearZero', undefined]);
+    const labelled = (token: string) =>
+      errorOf({ op: 'label.create', label: { token, nodeId: FILTER, printedOn: '2026-12-16' } });
+    expect([labelled('t'.repeat(256)), labelled('t'.repeat(255))]).toEqual([
+      'op.invalid',
+      undefined,
+    ]);
+    expect(parseOp(room('a'.repeat(100_000)))).toEqual({ ok: false, error: 'op.tooLarge' });
+    let deep: unknown = 1;
+    for (let i = 0; i < 20_000; i++) deep = [deep];
+    expect(errorOf({ op: 'node.update', nodeId: SINK, fields: { name: deep } })).toBe(
+      'op.tooLarge',
+    );
+  });
+
+  // Cognito's user ids are shaped like a UUID, but their variant bits are not RFC 9562's.
+  it('takes a replacement done by a user Cognito numbered', () => {
+    const { id, stamp } = room('');
+    const doneBy = 'C0AC59EC-a0b1-7029-5d3e-2f1b7c9d8e10';
+    const replacement = {
+      id: LOG_A,
+      consumableId: FILTER,
+      date: '2026-12-16',
+      product: {},
+      doneBy,
+    };
+    expect(parseOp({ id, stamp, op: 'replacement.log', replacement })).toMatchObject({
+      ok: true,
+      op: { replacement: { doneBy: doneBy.toLowerCase() } },
+    });
   });
 });

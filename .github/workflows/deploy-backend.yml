@@ -53,7 +53,7 @@ jobs:
         working-directory: infra
         run: |
           # `pg` asks for pg-native only when it is installed, and it is not.
-          for entry in health migrate auth; do
+          for entry in health migrate auth ops; do
             pnpm exec esbuild "src/$entry.ts" --bundle --platform=node --target=node26 \
               --format=cjs --sourcemap --external:pg-native --outfile="dist/$entry.js"
           done
@@ -72,8 +72,9 @@ jobs:
             }).catch((e) => { console.error(e); process.exit(1); });
             if (typeof require('./migrate.js').handler !== 'function') throw new Error('no migrate handler');
             if (typeof require('./auth.js').handler !== 'function') throw new Error('no auth handler');
+            if (typeof require('./ops.js').handler !== 'function') throw new Error('no ops handler');
             require('node:fs').accessSync('migrations/meta/_journal.json');
-            console.log('migrate and auth bundles load, the SQL beside them');
+            console.log('migrate, auth and ops bundles load, the SQL beside them');
           "
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

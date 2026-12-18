@@ -3,9 +3,11 @@
 import * as z from 'zod';
 
 import {
+  HomeSchema,
   LabelSchema,
   NodeSchema,
   ReplacementSchema,
+  type Home,
   type Label,
   type Replacement,
   type TreeNode,
@@ -19,7 +21,23 @@ const Id = ReplacementSchema.shape.id;
 const Fields = z.record(z.string(), z.unknown());
 const base = { id: Id, stamp: StampSchema };
 
-export const OpSchema = z.discriminatedUnion('op', [
+/** False for what PostgreSQL cannot store: a NUL, or half of a surrogate pair. */
+const isStorable = (value: unknown): boolean => {
+  if (typeof value === 'string') return !value.includes('\0') && !/[\ud800-\udfff]/u.test(value);
+  return typeof value !== 'object' || value === null || Object.values(value).every(isStorable);
+};
+
+// A column of Aurora DSQL holds 1 MiB, and a character of a string takes 3 bytes at most. No stored
+// field nests deeper than an op's own few levels.
+const MAX_LENGTH = 64 * 1024;
+const isShallow = (value: unknown, levels = 8): boolean =>
+  typeof value !== 'object' ||
+  value === null ||
+  (levels > 0 && Object.values(value).every((v) => isShallow(v, levels - 1)));
+const isSmall = (op: unknown) => isShallow(op) && JSON.stringify(op).length <= MAX_LENGTH;
+
+const AnyOp = z.discriminatedUnion('op', [
+  z.strictObject({ ...base, op: z.literal('home.create'), home: HomeSchema }),
   z.strictObject({ ...base, op: z.literal('node.create'), node: NodeSchema }),
   z.strictObject({ ...base, op: z.literal('node.update'), nodeId: Id, fields: Fields }),
   z.strictObject({
@@ -41,6 +59,11 @@ export const OpSchema = z.discriminatedUnion('op', [
     nodeId: Id,
   }),
 ]);
+// What the server can never store must not enter a phone's queue: it would stop there.
+export const OpSchema = AnyOp.refine(isSmall, { error: 'op.tooLarge', abort: true }).refine(
+  isStorable,
+  'op.unstorableText',
+);
 
 export type Op = z.infer<typeof OpSchema>;
 
@@ -54,6 +77,8 @@ export interface Entry<T> {
 /** One home's records. Deleted ones stay, so a late edit or a replay cannot bring them back. */
 export interface HomeState {
   readonly homeId: string;
+  /** Null until the home's own create has been applied. */
+  readonly home: Entry<Home> | null;
   readonly nodes: Readonly<Record<string, Entry<TreeNode>>>;
   readonly replacements: Readonly<Record<string, Entry<Replacement>>>;
   /** By token: a printed label keeps its token for life and is re-pointed, never re-created. */
@@ -63,7 +88,7 @@ export interface HomeState {
 export type ApplyResult = { ok: true; state: HomeState } | { ok: false; error: string };
 
 export function emptyHome(homeId: string): HomeState {
-  return { homeId: Id.parse(homeId), nodes: {}, replacements: {}, labels: {} };
+  return { homeId: Id.parse(homeId), home: null, nodes: {}, replacements: {}, labels: {} };
 }
 
 const DELETED = 'deleted';
@@ -103,11 +128,21 @@ function write<T>(entry: Entry<T> | undefined, fields: Record<string, unknown>, 
 }
 
 /** A domain rule's key when one failed, else a generic one: Zod's own messages are never shown. */
-function validated<T>(schema: z.ZodType<T>, value: unknown): { data: T } | { error: string } {
+function validated<T>(
+  schema: z.ZodType<T>,
+  value: unknown,
+  otherwise = 'op.invalidEntity',
+): { data: T } | { error: string } {
   const parsed = schema.safeParse(value);
   if (parsed.success) return { data: parsed.data };
   const rule = parsed.error.issues.find((i) => i.code === 'custom');
-  return { error: rule?.message ?? 'op.invalidEntity' };
+  return { error: rule?.message ?? otherwise };
+}
+
+/** The op in an untrusted value, or the key of what is wrong with it. */
+export function parseOp(input: unknown): { ok: true; op: Op } | { ok: false; error: string } {
+  const parsed = validated(OpSchema, input, 'op.invalid');
+  return 'error' in parsed ? { ok: false, error: parsed.error } : { ok: true, op: parsed.data };
 }
 
 function parentError(state: HomeState, parentId: string, kind: NodeKind): string | null {
@@ -116,6 +151,12 @@ function parentError(state: HomeState, parentId: string, kind: NodeKind): string
   // A deleted subtree still takes writes: they stay dead with it and return when it does.
   if (!parent) return 'op.parentNotFound';
   return checkNesting(parent.value.kind, kind);
+}
+
+function putHome(state: HomeState, entry: ReturnType<typeof write>): ApplyResult {
+  const checked = validated(HomeSchema, entry.value);
+  if ('error' in checked) return refuse(checked.error);
+  return { ok: true, state: { ...state, home: { ...entry, value: checked.data } } };
 }
 
 function putNode(state: HomeState, entry: ReturnType<typeof write>): ApplyResult {
@@ -146,6 +187,11 @@ const onlyWritable = (fields: Record<string, unknown>, allowed: Set<string>) =>
 /** The state after `op`, or the key of the rule it breaks; `state` is never changed. */
 export function apply(state: HomeState, op: Op): ApplyResult {
   switch (op.op) {
+    case 'home.create': {
+      if (op.home.id !== state.homeId) return refuse('op.targetNotFound');
+      if (state.home) return created(state, state.home, op.stamp);
+      return putHome(state, write(undefined, { ...op.home, [DELETED]: false }, op.stamp));
+    }
     case 'node.create': {
       const existing = get(state.nodes, op.node.id);
       if (existing) return created(state, existing, op.stamp);

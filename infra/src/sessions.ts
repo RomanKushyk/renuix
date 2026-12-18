@@ -99,6 +99,15 @@ export async function readSession(db: SessionDb, id: string, now: number) {
   };
 }
 
+/** Who a live session belongs to. It neither extends the session nor reads the sealed token (Auth). */
+export async function userOf(db: Pick<SessionDb, 'select'>, id: string, now: number) {
+  const live = and(eq(sessions.tokenHash, hashOf(id)), gt(sessions.expiresAt, new Date(now)));
+  const [row] = await withRetry(() =>
+    db.select({ userId: sessions.userId }).from(sessions).where(live),
+  );
+  return row?.userId;
+}
+
 export async function endSession(db: SessionDb, id: string) {
   await withRetry(() => db.delete(sessions).where(eq(sessions.tokenHash, hashOf(id))));
 }

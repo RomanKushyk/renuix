@@ -89,6 +89,7 @@ Resources:
         Variables:
           DSQL_ENDPOINT: !GetAtt Database.Endpoint
           RELAY_ROLE_ARN: !GetAtt AuthFunctionRole.Arn
+          OPS_ROLE_ARN: !GetAtt OpsFunctionRole.Arn
       Policies:
         - Statement:
             - Sid: MigrateAsAdmin
@@ -212,6 +213,45 @@ Resources:
         SignOut:
           Type: HttpApi
           Properties: { ApiId: !Ref Api, Method: POST, Path: /auth/sign-out }
+
+  OpsLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/renuix-backend-${Environment}-ops'
+      RetentionInDays: 14
+
+  OpsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub 'renuix-backend-${Environment}-ops'
+      CodeUri: dist/
+      Handler: ops.handler
+      MemorySize: 256
+      Timeout: 10
+      LoggingConfig:
+        LogGroup: !Ref OpsLogs
+      Environment:
+        Variables:
+          DSQL_ENDPOINT: !GetAtt Database.Endpoint
+      Policies:
+        - Statement:
+            - Sid: ConnectAsOps
+              Effect: Allow
+              Action: dsql:DbConnect
+              Resource: !GetAtt Database.ResourceArn
+      Events:
+        Mutations:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: /mutations }
+        Homes:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: /homes }
+        Nodes:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: '/homes/{homeId}/nodes' }
+        Replacements:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: '/homes/{homeId}/replacements' }
 
 Outputs:
   ApiUrl:

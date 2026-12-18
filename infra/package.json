@@ -12,13 +12,13 @@
   "dependencies": {
     "@aws-sdk/client-cognito-identity-provider": "^3.1193.0",
     "@aws/aurora-dsql-drizzle": "^0.2.0",
+    "@renuix/core": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
-    "@renuix/core": "workspace:*",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",

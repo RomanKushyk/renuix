@@ -44,19 +44,31 @@ export async function applyMigrations(db: MigrationDb, migrationsFolder: string)
   return { applied: result.appliedStatements };
 }
 
+/** What each function's database role may do, and nothing else (Auth). None may delete a household's record. */
+const GRANTS = {
+  relay: ['SELECT, INSERT, UPDATE, DELETE ON sessions'],
+  ops: [
+    'SELECT, INSERT, UPDATE ON homes, nodes, consumables, replacements, labels',
+    'SELECT, INSERT ON members, applied_ops',
+    'SELECT (token_hash, user_id, expires_at) ON sessions',
+  ],
+};
+
 /**
- * The database role the relay signs in as, which reaches the sessions alone (Auth). Here and not in
- * a migration: the mapping names the function's IAM role, and so the account. Safe to run again.
+ * Gives each function the database role it signs in as. Here and not in a migration: the mapping
+ * names the function's IAM role, and so the account. Safe to run again.
  */
-export async function grantRelay(db: MigrationDb, roleArn: string) {
+export async function grantRoles(db: MigrationDb, arns: Record<keyof typeof GRANTS, string>) {
   const run = (q: SQL) => withRetry(() => db.execute(q));
-  const role = await run(sql`SELECT 1 FROM pg_roles WHERE rolname = 'relay'`);
-  if (role.rows.length === 0) await run(sql`CREATE ROLE relay WITH LOGIN`);
-  await run(sql`GRANT SELECT, INSERT, UPDATE, DELETE ON sessions TO relay`);
-  const mapped = await run(
-    sql`SELECT 1 FROM sys.iam_pg_role_mappings WHERE pg_role_name = 'relay' AND arn = ${roleArn}`,
-  );
-  if (mapped.rows.length === 0) await run(sql.raw(`AWS IAM GRANT relay TO '${roleArn}'`));
+  for (const name of ['relay', 'ops'] as const) {
+    const role = await run(sql`SELECT 1 FROM pg_roles WHERE rolname = ${name}`);
+    if (role.rows.length === 0) await run(sql.raw(`CREATE ROLE ${name} WITH LOGIN`));
+    for (const grant of GRANTS[name]) await run(sql.raw(`GRANT ${grant} TO ${name}`));
+    const mapped = await run(
+      sql`SELECT 1 FROM sys.iam_pg_role_mappings WHERE pg_role_name = ${name} AND arn = ${arns[name]}`,
+    );
+    if (mapped.rows.length === 0) await run(sql.raw(`AWS IAM GRANT ${name} TO '${arns[name]}'`));
+  }
 }
 
 export const handler = async () => {
@@ -64,7 +76,7 @@ export const handler = async () => {
   try {
     // The SQL is data the bundle cannot inline: the workflow copies the folder beside it.
     const result = await applyMigrations(db, join(process.env.LAMBDA_TASK_ROOT!, 'migrations'));
-    await grantRelay(db, process.env.RELAY_ROLE_ARN!);
+    await grantRoles(db, { relay: process.env.RELAY_ROLE_ARN!, ops: process.env.OPS_ROLE_ARN! });
     return result;
   } catch (err) {
     // The adapter's message names the step it was on; the reason is in `cause`, which Lambda drops.

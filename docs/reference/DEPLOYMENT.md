@@ -91,7 +91,7 @@ A push to `dev` deploys. `workflow_dispatch` on `dev` deploys again. After the s
 
 ```sh
 corepack enable && pnpm install --frozen-lockfile && cd infra
-for entry in health migrate auth; do
+for entry in health migrate auth ops; do
   pnpm exec esbuild "src/$entry.ts" --bundle --platform=node --target=node26 --format=cjs \
     --external:pg-native --outfile="dist/$entry.js"
 done
@@ -115,6 +115,12 @@ It runs as the administrator, but CloudFormation still acts as the execution rol
 ```sh
 node infra/scripts/auth-check.ts <ApiUrl> <address>          # from the root of the clone
 LATE=1 node infra/scripts/auth-check.ts <ApiUrl> <address>   # a right code past its ten minutes
+```
+
+**The ops API check** signs in with a code the same way, then writes a home, reads it back, replays the batch, tries the refusals, sends two conflicting moves at once and a batch too large to store. Each run leaves two test homes on dev:
+
+```sh
+node infra/scripts/api-check.ts <ApiUrl> <address>           # from the root of the clone
 ```
 
 **The recovery check:** `RecoveryPeriodInDays` is `35` and `DeletionProtectionEnabled` is `true`. Cloud Control answers with the service's own schema, where `aws dsql get-cluster` from an older CLI leaves the field out:
@@ -219,5 +225,6 @@ aws sesv2 send-email --from-email-address no-reply@renuix.com \
 | A migration fails with `already exists` | An earlier run died between a statement and its record in `drizzle.__drizzle_migrations`. Check that the object matches the SQL, then, connected as `admin`, drop it if it is empty or insert its record by hand; deploy again |
 | Deploy green, `/health` fails | The route or the bundle: the `build` job's smoke test, and the function's log group `/aws/lambda/renuix-backend-dev-health` |
 | `POST /auth/…` answers `auth.unavailable` | The cause is in the log group `/aws/lambda/renuix-backend-dev-auth`; the client is never told it |
+| `POST /mutations` or a read answers `api.unavailable` | The cause is in the log group `/aws/lambda/renuix-backend-dev-ops`; the client is never told it |
 | A new pool's first sign-in code never arrives | Ask for another: the one sent right after the email service-linked role was created can be lost. Otherwise the address is not verified while SES is in the sandbox (§7) |
 | `MailFromDomainStatus` is `FAILED` | SES stops looking for the `mail` MX record after 72 hours: fix the record, then set the MAIL FROM domain again with `aws sesv2 put-email-identity-mail-from-attributes --email-identity renuix.com --mail-from-domain mail.renuix.com` |

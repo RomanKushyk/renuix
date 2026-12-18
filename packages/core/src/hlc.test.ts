@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { StampSchema, receive, send, startClock } from './hlc';
+import { StampSchema, isTooFarAhead, receive, send, startClock } from './hlc';
 
 const T = Date.parse('2026-12-16T10:00:00.000Z');
 const PHONE = '00000000000000A1';
@@ -53,5 +53,15 @@ describe('hlc', () => {
 
   it('refuses a node that is not 16 hex digits', () => {
     expect(() => startClock('phone')).toThrow(RangeError);
+  });
+
+  // Actual Budget's bound, towards the future alone: an offline edit is as old as it is.
+  it.each([
+    ['five minutes ahead', 5 * 60_000, false],
+    ['a millisecond more', 5 * 60_000 + 1, true],
+    ['a year old', -365 * 86_400_000, false],
+  ])('takes a stamp %s as too far ahead: %s, %s', (_, offset, tooFar) => {
+    const { stamp } = send(startClock(PHONE), T + offset);
+    expect(isTooFarAhead(stamp, T)).toBe(tooFar);
   });
 });

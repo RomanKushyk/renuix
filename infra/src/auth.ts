@@ -13,37 +13,19 @@ import {
   type CompleteWebAuthnRegistrationCommandInput,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { z } from 'zod';
+import {
+  CLEARED,
+  answer,
+  cookieOf,
+  isForgeable,
+  jsonIn,
+  sessionIdIn,
+  type ApiEvent,
+  type ApiResult,
+} from './http';
 import { createSession, endSession, readSession, rootCause, type SessionDb } from './sessions';
 
-/** What the relay reads of an API Gateway HTTP API event, payload format 2.0. */
-export type ApiEvent = {
-  routeKey: string;
-  headers: Record<string, string | undefined>;
-  cookies?: string[];
-  body?: string;
-  isBase64Encoded?: boolean;
-};
-type ApiResult = {
-  statusCode: number;
-  headers: Record<string, string>;
-  cookies?: string[];
-  body?: string;
-};
 export type IdentityClient = Pick<CognitoIdentityProviderClient, 'send'>;
-
-const COOKIE = '__Host-Http-session';
-const cookieOf = (value: string, seconds: number) =>
-  `${COOKIE}=${value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${seconds}`;
-const CLEARED = [cookieOf('', 0)];
-const sessionIdIn = (event: ApiEvent) =>
-  event.cookies?.find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1) || undefined;
-
-const answer = (statusCode: number, body?: object, cookies?: string[]): ApiResult => ({
-  statusCode,
-  headers: { 'cache-control': 'no-store', ...(body && { 'content-type': 'application/json' }) },
-  ...(cookies && { cookies }),
-  ...(body && { body: JSON.stringify(body) }),
-});
 
 /** Every refusal, by the key the client translates. */
 const REFUSALS = {
@@ -105,10 +87,7 @@ const RegistrationBody = z.strictObject({ credential });
 
 const bodyOf = <T>(schema: z.ZodType<T>, event: ApiEvent): T => {
   try {
-    const text = event.isBase64Encoded
-      ? Buffer.from(event.body ?? '', 'base64').toString('utf8')
-      : (event.body ?? '');
-    return schema.parse(JSON.parse(text));
+    return schema.parse(jsonIn(event));
   } catch {
     throw new Refusal('auth.requestInvalid');
   }
@@ -269,9 +248,7 @@ export const createRelay = (deps: {
 
   return async (event: ApiEvent): Promise<ApiResult> => {
     try {
-      // RFC 10017 §6.1.3.3.2: a page of another origin cannot send it without a preflight.
-      const isPost = event.routeKey.startsWith('POST ');
-      if (isPost && event.headers['x-csrf'] !== '1') throw new Refusal('auth.requestInvalid');
+      if (isForgeable(event)) throw new Refusal('auth.requestInvalid');
       return await routes[event.routeKey](event);
     } catch (err) {
       const { key } = err instanceof Refusal ? err : new Refusal('auth.unavailable');

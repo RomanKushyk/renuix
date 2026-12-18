@@ -136,6 +136,23 @@ export const labels = pgTable(
   ],
 );
 
+/**
+ * Who may reach a home (R-NFR-5). The user leads the key, so a user's homes are one range; the role
+ * is here before Family reads it, because DSQL cannot add a required column later.
+ */
+export const members = pgTable(
+  'members',
+  {
+    userId: uuid('user_id').notNull(),
+    homeId: uuid('home_id').notNull(),
+    role: text().$type<'owner' | 'member'>().notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'members_pk', columns: [t.userId, t.homeId] }),
+    foreignKey({ name: 'members_home_fk', columns: [t.homeId], foreignColumns: [homes.id] }),
+  ],
+);
+
 /** The ops already applied, by client-generated id, so a replay is refused by its key (R-NFR-2). */
 export const appliedOps = pgTable(
   'applied_ops',

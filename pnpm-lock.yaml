@@ -123,6 +123,9 @@ importers:
       '@aws/aurora-dsql-drizzle':
         specifier: ^0.2.0
         version: 0.2.0(drizzle-orm@0.45.4(@electric-sql/pglite@0.6.3)(@types/pg@8.23.1)(pg@8.23.1))(pg-connection-string@2.14.1)(pg@8.23.1)
+      '@renuix/core':
+        specifier: workspace:*
+        version: link:../packages/core
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@electric-sql/pglite@0.6.3)(@types/pg@8.23.1)(pg@8.23.1)
@@ -136,9 +139,6 @@ importers:
       '@electric-sql/pglite':
         specifier: ^0.6.3
         version: 0.6.3
-      '@renuix/core':
-        specifier: workspace:*
-        version: link:../packages/core
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12

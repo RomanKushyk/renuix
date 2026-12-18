@@ -26,7 +26,7 @@ describe('the dev stack template', () => {
     expect(resources.some(([, r]) => r.Type === 'AWS::Serverless::HttpApi')).toBe(true);
   });
 
-  it('routes GET /health to a function on that API', () => {
+  it('routes the health check, the writes and the reads to a function on that API', () => {
     const apis = resources
       .filter(([, r]) => r.Type === 'AWS::Serverless::HttpApi')
       .map(([id]) => id);
@@ -35,7 +35,15 @@ describe('the dev stack template', () => {
       .flatMap(([, r]) => Object.values((r.Properties?.Events ?? {}) as Record<string, Event>))
       .filter((e) => e.Type === 'HttpApi' && apis.includes(e.Properties?.ApiId ?? ''))
       .map((e) => `${e.Properties?.Method} ${e.Properties?.Path}`);
-    expect(routes).toContain('GET /health');
+    expect(routes).toEqual(
+      expect.arrayContaining([
+        'GET /health',
+        'POST /mutations',
+        'GET /homes',
+        'GET /homes/{homeId}/nodes',
+        'GET /homes/{homeId}/replacements',
+      ]),
+    );
   });
 
   // R-NFR-9: nothing that bills by the hour or month at zero traffic.

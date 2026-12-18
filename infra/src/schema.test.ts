@@ -24,8 +24,10 @@ import { sql, type SQL } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { drizzle } from 'drizzle-orm/pglite';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { applyMigrations, grantRelay, type MigrationDb } from './migrate';
+import { applyMigrations, grantRoles, type MigrationDb } from './migrate';
+import { createOps, type OpsDb } from './ops';
 import * as schema from './schema';
+import { createSession, type SessionDb } from './sessions';
 
 const FOLDER = fileURLToPath(new URL('../migrations', import.meta.url));
 const files = readdirSync(FOLDER).filter((f) => f.endsWith('.sql'));
@@ -149,6 +151,7 @@ describe('the schema', () => {
     coefficients: [...columnsOf(CoefficientSchema.shape), ...required('deleted', 'stamps')],
     labels: [...columnsOf(LabelSchema.shape), ...RECORD],
     applied_ops: required('home_id', 'id', 'applied_at'),
+    members: required('user_id', 'home_id', 'role'),
     sessions: [
       ...required('token_hash', 'user_id', 'email', 'created_at', 'expires_at'),
       ['access_token', true] as const,
@@ -170,7 +173,7 @@ describe('the schema', () => {
   });
 
   // DSQL never changes a primary key, and a cascade would delete what core only marks.
-  it('leads every key of a household with the home, and cascades nothing', async () => {
+  it("leads a household's keys with the home, a member's with the user, and cascades nothing", async () => {
     const { rows } = await pg.query<{ def: string }>(
       `SELECT conrelid::regclass || ' ' || pg_get_constraintdef(oid) AS def FROM pg_constraint
         WHERE connamespace = 'public'::regnamespace AND contype IN ('p', 'f') ORDER BY 1`,
@@ -185,6 +188,8 @@ describe('the schema', () => {
       'homes PRIMARY KEY (id)',
       'labels FOREIGN KEY (home_id, node_id) REFERENCES nodes(home_id, id)',
       'labels PRIMARY KEY (home_id, token)',
+      'members FOREIGN KEY (home_id) REFERENCES homes(id)',
+      'members PRIMARY KEY (user_id, home_id)',
       'nodes FOREIGN KEY (home_id) REFERENCES homes(id)',
       'nodes PRIMARY KEY (home_id, id)',
       'replacements FOREIGN KEY (home_id, consumable_id) REFERENCES consumables(home_id, id)',
@@ -294,35 +299,110 @@ describe('the schema', () => {
         scope: 'home',
       }),
       db.insert(schema.appliedOps).values({ homeId: id(99), id: id(8) }),
+      db.insert(schema.members).values({ userId: id(9), homeId: id(99), role: 'owner' }),
     ];
     for (const orphan of orphans) expect(await sqlState(orphan)).toBe('23503');
   });
 });
 
-describe("the relay's database role", () => {
-  it('reaches the sessions and no household table, and is granted once', async () => {
+describe('the database roles', () => {
+  const RELAY = 'arn:aws:iam::000000000000:role/relay';
+  const OPS = 'arn:aws:iam::000000000000:role/ops';
+  const granted: string[] = [];
+  beforeAll(async () => {
     // PGlite has neither DSQL's mapping table nor its AWS IAM GRANT, which are stood in for.
     await pg.exec(
       'CREATE SCHEMA sys; CREATE TABLE sys.iam_pg_role_mappings (arn text, pg_role_name text)',
     );
-    const ARN = 'arn:aws:iam::000000000000:role/relay';
-    const granted: string[] = [];
     const dsql = {
       execute: async (query: SQL) => {
         const { sql: text } = new PgDialect().sqlToQuery(query);
-        if (!text.startsWith('AWS IAM GRANT')) return db.execute(query);
+        const grant = /^AWS IAM GRANT (\w+) TO '(.+)'$/.exec(text);
+        if (!grant) return db.execute(query);
         granted.push(text);
-        await pg.query('INSERT INTO sys.iam_pg_role_mappings VALUES ($1, $2)', [ARN, 'relay']);
+        await pg.query('INSERT INTO sys.iam_pg_role_mappings VALUES ($1, $2)', [
+          grant[2],
+          grant[1],
+        ]);
       },
     } as unknown as MigrationDb;
-    await grantRelay(dsql, ARN);
-    await grantRelay(dsql, ARN);
-    expect(granted).toEqual([`AWS IAM GRANT relay TO '${ARN}'`]);
+    await grantRoles(dsql, { relay: RELAY, ops: OPS });
+    await grantRoles(dsql, { relay: RELAY, ops: OPS });
+  });
 
-    await pg.exec('SET ROLE relay');
-    const reach = (table: string) => sqlState(db.execute(sql.raw(`SELECT 1 FROM ${table}`)));
-    expect(await reach('sessions')).toBe('accepted');
-    expect(await reach('homes')).toBe('42501');
+  const reachOf = async (role: string, statement: string) => {
+    await pg.exec(`SET ROLE ${role}`);
+    const state = await sqlState(db.execute(sql.raw(statement)));
     await pg.exec('RESET ROLE');
+    return state;
+  };
+
+  it('are each mapped to their function once', () => {
+    expect(granted).toEqual([`AWS IAM GRANT relay TO '${RELAY}'`, `AWS IAM GRANT ops TO '${OPS}'`]);
+  });
+
+  it('let the relay reach the sessions and no household table', async () => {
+    expect(await reachOf('relay', 'DELETE FROM sessions')).toBe('accepted');
+    for (const table of ['homes', 'members', 'nodes', 'applied_ops']) {
+      expect(await reachOf('relay', `SELECT 1 FROM ${table}`), table).toBe('42501');
+    }
+  });
+
+  // A hole in the ops function must not start a session, nor delete what core only marks.
+  it('let the ops function read a session, not write one, and delete nothing', async () => {
+    expect(await reachOf('ops', 'SELECT user_id FROM sessions')).toBe('accepted');
+    for (const column of ['email', 'access_token']) {
+      expect(await reachOf('ops', `SELECT ${column} FROM sessions`), column).toBe('42501');
+    }
+    expect(await reachOf('ops', 'SELECT 1 FROM homes FOR UPDATE')).toBe('accepted');
+    expect(await reachOf('ops', "UPDATE sessions SET email = 'x'")).toBe('42501');
+    expect(await reachOf('ops', "UPDATE members SET role = 'owner'")).toBe('42501');
+    for (const table of ['sessions', 'homes', 'members', 'nodes', 'replacements', 'applied_ops']) {
+      expect(await reachOf('ops', `DELETE FROM ${table}`), table).toBe('42501');
+    }
+  });
+
+  // Every other test of the ops function runs as the database's owner, which no grant holds back.
+  it('let the ops function write every record of a home and read it back', async () => {
+    const at = Date.parse('2026-12-18T10:00:00.000Z');
+    const user = { userId: id(9), email: 'olena@example.com', accessToken: 'token' };
+    const session = await createSession(db as unknown as SessionDb, user, at);
+    const call = createOps({ db: db as unknown as OpsDb, now: () => at });
+    const homeId = id(70);
+    const node = { id: id(71), kind: 'room', parentId: homeId, name: 'Кухня' };
+    const part = { ...node, id: id(72), kind: 'consumable', parentId: id(71) };
+    const ops = [
+      { op: 'home.create', home: { id: homeId, name: 'Дім', currency: 'UAH', locale: 'uk' } },
+      { op: 'node.create', node },
+      { op: 'node.create', node: { ...part, interval: { value: 90, unit: 'days' } } },
+      {
+        op: 'replacement.log',
+        replacement: { id: id(73), consumableId: id(72), date: '2026-12-18', product: {} },
+      },
+      { op: 'label.create', label: { token: 't', nodeId: id(72), printedOn: '2026-12-18' } },
+    ].map((body, i) => ({ id: id(80 + i), stamp: STAMP, ...body }));
+    const rename = { op: 'node.update', nodeId: id(72), fields: { name: 'Filter' } };
+    const later = [{ id: id(90), stamp: STAMP.replace('-0000-', '-0001-'), ...rename }];
+
+    const event = {
+      headers: { 'x-csrf': '1' },
+      cookies: [`__Host-Http-session=${session.id}`],
+      pathParameters: { homeId },
+    };
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await pg.exec('SET ROLE ops');
+    const results = [];
+    for (const batch of [ops, later]) {
+      const body = JSON.stringify({ homeId, ops: batch });
+      results.push(await call({ ...event, routeKey: 'POST /mutations', body }));
+    }
+    for (const path of ['/homes', '/homes/{homeId}/nodes', '/homes/{homeId}/replacements']) {
+      results.push(await call({ ...event, routeKey: `GET ${path}` }));
+    }
+    await pg.exec('RESET ROLE');
+    expect(logged.mock.calls).toEqual([]);
+    logged.mockRestore();
+    expect(results.map((r) => r.statusCode)).toEqual([200, 200, 200, 200, 200]);
+    for (const { body } of results.slice(0, 2)) expect(body).not.toContain('error');
   });
 });

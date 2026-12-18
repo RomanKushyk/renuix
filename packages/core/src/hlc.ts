@@ -3,6 +3,7 @@
 import * as z from 'zod';
 
 const MAX_COUNTER = 0xffff;
+const MAX_DRIFT = 5 * 60_000;
 const NODE = /^[0-9A-F]{16}$/;
 
 /** `<ISO millis>-<4 hex counter>-<16 hex node>`: string order is (millis, counter, node) order. */
@@ -45,6 +46,13 @@ export function send(clock: Clock, now: number): { clock: Clock; stamp: Stamp } 
   const millis = Math.max(clock.millis, now);
   const next = tick(clock, millis, millis === clock.millis ? clock.counter + 1 : 0);
   return { clock: next, stamp: format(next) };
+}
+
+// One stamp from a clock set far ahead would win every later conflict and pull along every clock
+// that receives it. One from the past is an offline edit, however old.
+/** True when the stamp is further ahead of `now` than an honest clock drifts. */
+export function isTooFarAhead(stamp: Stamp, now: number): boolean {
+  return Date.parse(stamp.slice(0, 24)) - now > MAX_DRIFT;
 }
 
 /** The clock after seeing another device's stamp: what this device writes next sorts after it. */

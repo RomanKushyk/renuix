@@ -7,7 +7,8 @@ import { NODE_KINDS } from './nesting';
 // RFC 9562 lets one UUID be written in any case; lowercase makes equal ids equal strings.
 const Id = z.uuid().toLowerCase();
 const Name = z.string().trim().min(1);
-const IsoDate = z.iso.date();
+// PostgreSQL's calendar has no year zero.
+const IsoDate = z.iso.date().refine((date) => !date.startsWith('0000'), 'date.yearZero');
 const Currency = z.string().regex(/^[A-Z]{3}$/);
 
 export const INTERVAL_UNITS = ['days', 'litres', 'hours', 'cycles'] as const;
@@ -97,13 +98,15 @@ export const ReplacementSchema = z.object({
   // Whether this change used one of the consumable's spares (R-ITEM-6); a setup date does not.
   tookSpare: z.boolean().optional(),
   price: z.object({ amountMinor: z.number().int().nonnegative(), currency: Currency }).optional(),
-  doneBy: Id.optional(),
+  // Cognito's user id: a UUID in shape alone, its variant bits are not RFC 9562's.
+  doneBy: z.guid().toLowerCase().optional(),
   note: z.string().optional(),
   photo: z.string().min(1).optional(),
 });
 
 export const LabelSchema = z.object({
-  token: z.string().min(1),
+  // Part of a database key, and Aurora DSQL's keys hold 1 KiB.
+  token: z.string().min(1).max(255),
   nodeId: Id,
   printedOn: IsoDate,
 });
