@@ -1,0 +1,49 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Renuix mail, one stack for the whole account (docs/reference/DEPLOYMENT.md)
+
+# Apart from template.yaml: SES holds one identity per domain and account, and every environment
+# sends from it [Backend shape].
+Resources:
+  ConfigurationSet:
+    Type: AWS::SES::ConfigurationSet
+    Properties:
+      Name: renuix-mail
+
+  ProblemsToEventBridge:
+    Type: AWS::SES::ConfigurationSetEventDestination
+    Properties:
+      ConfigurationSetName: !Ref ConfigurationSet
+      EventDestination:
+        Name: problems-to-eventbridge
+        Enabled: true
+        MatchingEventTypes: [bounce, complaint, reject, deliveryDelay, renderingFailure]
+        EventBridgeDestination:
+          # SES publishes to the default bus only.
+          EventBusArn: !Sub 'arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:event-bus/default'
+
+  Identity:
+    Type: AWS::SES::EmailIdentity
+    Properties:
+      EmailIdentity: renuix.com
+      ConfigurationSetAttributes:
+        ConfigurationSetName: !Ref ConfigurationSet
+      MailFromAttributes:
+        MailFromDomain: mail.renuix.com
+      # Forwarded notices go to the sender, and no-reply@ has no mailbox.
+      FeedbackAttributes:
+        EmailForwardingEnabled: false
+
+# The CNAME records Easy DKIM waits for in Cloudflare DNS.
+Outputs:
+  Dkim1Name:
+    Value: !GetAtt Identity.DkimDNSTokenName1
+  Dkim1Value:
+    Value: !GetAtt Identity.DkimDNSTokenValue1
+  Dkim2Name:
+    Value: !GetAtt Identity.DkimDNSTokenName2
+  Dkim2Value:
+    Value: !GetAtt Identity.DkimDNSTokenValue2
+  Dkim3Name:
+    Value: !GetAtt Identity.DkimDNSTokenName3
+  Dkim3Value:
+    Value: !GetAtt Identity.DkimDNSTokenValue3

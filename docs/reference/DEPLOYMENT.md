@@ -1,6 +1,6 @@
 # Deployment — the backend on AWS
 
-The backend is one SAM stack per environment, `renuix-backend-<env>`, in Europe (Stockholm) `eu-north-1` (`docs/DECISIONS.md`, *Backend region*). GitHub Actions deploys it (`.github/workflows/deploy-backend.yml`) on every push to `dev` that touches what the bundle holds. No development machine holds AWS credentials. Everything on this page is done once, by hand, in the AWS console or CloudShell; nothing in the repo recreates it.
+The backend is one SAM stack per environment, `renuix-backend-<env>`, in Europe (Stockholm) `eu-north-1` (`docs/DECISIONS.md`, *Backend region*), beside one mail stack for the account (§7). GitHub Actions deploys the backend (`.github/workflows/deploy-backend.yml`) on every push to `dev` that touches what the bundle holds. No development machine holds long-lived AWS credentials; the mail stack alone may be deployed from one, on a short-lived `aws login` session (§7). Everything on this page is done by hand, in the AWS console, CloudShell or the Cloudflare dashboard. All of it but the mail stack is done once, and nothing in the repo recreates it.
 
 The account is Renuix's own, a standalone account outside any AWS Organization: free tiers count per account or per organization, and the budget below watches the whole account (*Backend shape*).
 
@@ -140,7 +140,48 @@ done
 
 **The recipient must be verified.** A new address receives a verification email and gets nothing until the link is followed while signed in to this account. The Budgets console shows each recipient's status on the budget's detail page, and **Resend verification** sends a fresh link.
 
-## 7. Failure playbook
+## 7. Mail
+
+SES sends as `renuix.com`, Cloudflare Email Routing receives (*Backend shape*). The identity belongs to the account, not to an environment, so `infra/mail.yaml` is its own stack, `renuix-mail`, and no workflow deploys it: after a change to the file, run the deploy below again.
+
+**Receiving comes first**, because the DMARC record names `dmarc@`. In the Cloudflare dashboard, Email Service → Email Routing: onboard renuix.com, which adds the apex MX, SPF and routing DKIM records; verify the owner's inbox as the destination address; add a rule for each of `admin@`, `support@` and `dmarc@`. The catch-all stays off.
+
+**Sending**, at the root of an up-to-date clone, from CloudShell in `eu-north-1` or from a development machine after `aws login --profile renuix` (then `export AWS_PROFILE=renuix AWS_REGION=eu-north-1`):
+
+```sh
+aws cloudformation deploy --template-file infra/mail.yaml --stack-name renuix-mail
+aws cloudformation describe-stacks --stack-name renuix-mail \
+  --query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' --output text
+```
+
+Then these records in Cloudflare DNS, each **DNS only**: a proxied DKIM CNAME never verifies ([Cloudflare](https://developers.cloudflare.com/dns/manage-dns-records/troubleshooting/cname-domain-verification/)).
+
+| Type | Name | Value |
+| --- | --- | --- |
+| CNAME, three | the `Dkim<n>Name` outputs | the `Dkim<n>Value` outputs |
+| MX | `mail` | `feedback-smtp.eu-north-1.amazonses.com`, priority 10 |
+| TXT | `mail` | `v=spf1 include:amazonses.com ~all` |
+| TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:dmarc@renuix.com` |
+
+**The check:** `true`, `SUCCESS`, `SUCCESS`, `renuix-mail`, then an enabled destination:
+
+```sh
+aws sesv2 get-email-identity --email-identity renuix.com \
+  --query '[VerifiedForSendingStatus,DkimAttributes.Status,MailFromAttributes.MailFromDomainStatus,ConfigurationSetName]'
+aws sesv2 get-configuration-set-event-destinations --configuration-set-name renuix-mail
+```
+
+**A test recipient** is verified first, while the account is in the sandbox: `aws sesv2 create-email-identity --email-identity <address>`, then the link in the mail. The message it receives must carry `dkim=pass`, `spf=pass` and `dmarc=pass`:
+
+```sh
+aws sesv2 send-email --from-email-address no-reply@renuix.com \
+  --destination 'ToAddresses=<address>' \
+  --content 'Simple={Subject={Data=Renuix mail check},Body={Text={Data=SES sends as renuix.com.}}}'
+```
+
+**Never test inbound bounces through SES**: the bounce would count against the sending record R-NFR-12 needs clean. Write from an ordinary mailbox that is not the destination.
+
+## 8. Failure playbook
 
 | Symptom | Cause and fix |
 | --- | --- |
@@ -148,3 +189,4 @@ done
 | `… is not authorized to perform: <action>` during the change set | The execution role lacks a grant: add it to `renuix-backend-cfn-exec-dev.json`, put the file again (§3), then redeploy |
 | `… is in ROLLBACK_COMPLETE state and can not be updated` | A failed first create: `bash infra/scripts/bootstrap-account.sh renuix-backend-dev`, then redeploy |
 | Deploy green, `/health` fails | The route or the bundle: the `build` job's smoke test, and the function's log group `/aws/lambda/renuix-backend-dev-health` |
+| `MailFromDomainStatus` is `FAILED` | SES stops looking for the `mail` MX record after 72 hours: fix the record, then set the MAIL FROM domain again with `aws sesv2 put-email-identity-mail-from-attributes --email-identity renuix.com --mail-from-domain mail.renuix.com` |
