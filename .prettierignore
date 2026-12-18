@@ -7,3 +7,6 @@ apps/mobile/assets/
 # The dev server rewrites these on every run; prettier reads only the root .gitignore.
 apps/mobile/.expo/
 apps/mobile/expo-env.d.ts
+
+# Written by drizzle-kit.
+infra/migrations/meta/

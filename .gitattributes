@@ -1,0 +1,2 @@
+# The migration runner compares a statement with the hash of what ran, whatever the checkout.
+infra/migrations/** text eol=lf

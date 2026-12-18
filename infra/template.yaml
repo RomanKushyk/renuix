@@ -46,6 +46,48 @@ Resources:
             Method: GET
             Path: /health
 
+  Database:
+    Type: AWS::DSQL::Cluster
+    # A household's record: neither `sam delete` nor a replacement may take it (R-NFR-4).
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      DeletionProtectionEnabled: true
+      # Point-in-time recovery, off unless asked for; 35 days is the most it keeps.
+      RecoveryPeriodInDays: 35
+      Tags:
+        # A cluster has no name to scope by: the IAM policies reach it through this tag.
+        - Key: env
+          Value: !Ref Environment
+
+  MigrateLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/renuix-backend-${Environment}-migrate'
+      RetentionInDays: 14
+
+  # No event: the deploy workflow invokes it once the stack is up [Database schema].
+  MigrateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub 'renuix-backend-${Environment}-migrate'
+      CodeUri: dist/
+      Handler: migrate.handler
+      MemorySize: 256
+      # Lambda's maximum: an async index build is waited for, however long it takes.
+      Timeout: 900
+      LoggingConfig:
+        LogGroup: !Ref MigrateLogs
+      Environment:
+        Variables:
+          DSQL_ENDPOINT: !GetAtt Database.Endpoint
+      Policies:
+        - Statement:
+            - Sid: MigrateAsAdmin
+              Effect: Allow
+              Action: dsql:DbConnectAdmin
+              Resource: !GetAtt Database.ResourceArn
+
 Outputs:
   ApiUrl:
     Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}'

@@ -11,3 +11,7 @@ auditConfig:
     - GHSA-g3hv-75wg-m249
     # Flaws in minimatch.escape(), which fingerprint never calls.
     - GHSA-c859-jr93-m5j4
+
+overrides:
+  # GHSA-67mh-4wv8-2f99: drizzle-kit declares this deprecated package, pinned to esbuild ~0.18.
+  '@esbuild-kit/core-utils>esbuild': '^0.28.2'

@@ -17,7 +17,7 @@ pnpm workspace:
 | `packages/core` | Pure domain layer shared by every app; no platform imports |
 | `infra` | AWS backend: SAM template, Lambda handlers, deploy roles; setup in `docs/reference/DEPLOYMENT.md` |
 
-A web dashboard (`apps/web`) comes later. The backend deploys from GitHub Actions, never from a development machine.
+A web dashboard (`apps/web`) comes later. The backend deploys from GitHub Actions; a repair may be deployed by hand (`docs/reference/DEPLOYMENT.md`, §5).
 
 ## Run
 

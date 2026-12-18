@@ -31,6 +31,12 @@
       "Action": ["s3:PutObject", "s3:GetObject"],
       "Resource": "arn:aws:s3:::renuix-sam-artifacts-*/dev/*",
       "Condition": { "StringEquals": { "s3:ResourceAccount": "${aws:PrincipalAccount}" } }
+    },
+    {
+      "Sid": "RunTheMigrations",
+      "Effect": "Allow",
+      "Action": "lambda:InvokeFunction",
+      "Resource": "arn:aws:lambda:eu-north-1:*:function:renuix-backend-dev-migrate"
     }
   ]
 }

@@ -1,6 +1,6 @@
 # Deployment — the backend on AWS
 
-The backend is one SAM stack per environment, `renuix-backend-<env>`, in Europe (Stockholm) `eu-north-1` (`docs/DECISIONS.md`, *Backend region*), beside one mail stack for the account (§7). GitHub Actions deploys the backend (`.github/workflows/deploy-backend.yml`) on every push to `dev` that touches what the bundle holds. No development machine holds long-lived AWS credentials; the mail stack alone may be deployed from one, on a short-lived `aws login` session (§7). Everything on this page is done by hand, in the AWS console, CloudShell or the Cloudflare dashboard. All of it but the mail stack is done once, and nothing in the repo recreates it.
+The backend is one SAM stack per environment, `renuix-backend-<env>`, in Europe (Stockholm) `eu-north-1` (`docs/DECISIONS.md`, *Backend region*), beside one mail stack for the account (§7). GitHub Actions deploys the backend (`.github/workflows/deploy-backend.yml`) on every push to `dev` that touches what the bundle holds. No development machine holds long-lived AWS credentials; the mail stack (§7), a policy edit (§3) and a deploy by hand (§5) may run from one, on a short-lived `aws login` session. Everything on this page is done by hand, in the AWS console, CloudShell or the Cloudflare dashboard. All of it but the mail stack is done once, and nothing in the repo recreates it.
 
 The account is Renuix's own, a standalone account outside any AWS Organization: free tiers count per account or per organization, and the budget below watches the whole account (*Backend shape*).
 
@@ -19,13 +19,13 @@ This creates `renuix-sam-artifacts-<account-id>`: private, and no object expires
 
 ## 3. The roles
 
-Three IAM pieces per environment, all from files in `infra/iam/`. `put-role-policy` replaces a whole inline document, so every later edit applies the change to the file and puts the file again.
+Three IAM pieces per environment, all from files in `infra/iam/`. `put-role-policy` replaces a whole inline document, so every later edit applies the change to the file and puts the file again. The boundary is a managed policy, so its edit is a new version: `aws iam create-policy-version --set-as-default --policy-arn "arn:aws:iam::${ACCOUNT_ID}:policy/renuix-backend-boundary-dev" --policy-document file://infra/iam/renuix-backend-boundary-dev.json`. Put the files before the push that needs them.
 
 | Piece | What it is | File |
 | --- | --- | --- |
 | `renuix-backend-boundary-dev` | Managed policy: the permissions boundary every role the stack creates must carry | `renuix-backend-boundary-dev.json` |
 | `renuix-backend-cfn-exec-dev` | Role CloudFormation runs the stack as; it reaches only dev's names | `renuix-backend-cfn-exec-dev.json` |
-| `renuix-backend-deploy-dev` | Role the workflow assumes over OIDC; it drives the stack and passes the role above, nothing else | `renuix-backend-deploy-dev.json` |
+| `renuix-backend-deploy-dev` | Role the workflow assumes over OIDC; it drives the stack, invokes the migration function and passes the role above, nothing else | `renuix-backend-deploy-dev.json` |
 
 ```sh
 ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
@@ -66,6 +66,8 @@ aws iam put-role-policy --role-name renuix-backend-deploy-dev \
 
 **The trust names the environment and the branch.** The repo uses immutable subject claims, so `sub` carries the owner's and the repo's numeric IDs; `gh api repos/RomanKushyk/renuix/actions/oidc/customization/sub` prints the prefix. A job in an environment carries `…:environment:dev`, and `ref` holds it to the `dev` branch, even if the environment's branch policy is edited. **Never `environment:*`**: GitHub creates an environment a workflow merely names, with no protection rules.
 
+**A database cluster has no name to scope by**, so the policies reach it through its tag `env=dev`, which the template sets. The account's first cluster also creates the `AWSServiceRoleForAuroraDsql` service-linked role, which the execution role may do for DSQL alone.
+
 **The token goes only to a job that runs no dependency code.** Any step of a job holding `id-token: write` can mint it. So the install, the gates and esbuild run in `build`, which holds no token, and `deploy` gets the bundle as an artifact.
 
 ## 4. GitHub
@@ -81,24 +83,41 @@ The workflow derives the execution role and the bucket from the account it signs
 
 ## 5. Deploying and verifying
 
-A push to `dev` deploys. `workflow_dispatch` on `dev` deploys again. The run fails unless `GET /health` on the stack's `ApiUrl` answers 200, and its last step lists the stack's resources.
+A push to `dev` deploys. `workflow_dispatch` on `dev` deploys again. After the stack update the run invokes `renuix-backend-dev-migrate`, which applies the pending migrations and reports how many statements it sent. The run fails if a migration fails, or unless `GET /health` on the stack's `ApiUrl` answers 200, and its last step lists the stack's resources.
 
-**A deploy by hand**, the first one or a repair, from CloudShell on the branch to deploy:
+**A new migration**: edit `infra/src/schema.ts`, run `pnpm --filter @renuix/infra generate`, then move each new table's foreign keys from the `ALTER TABLE` lines into its `CREATE TABLE` (*Database schema*). A column's type cannot be altered, so write that as a drop and an add while the column is empty. Never edit, regenerate or remove a migration that has run: the next deploy fails on it and applies nothing. `pnpm test` applies and lints the result. No migration has an index yet: DSQL wants `CREATE INDEX ASYNC`, which the test's PGlite cannot parse, so the first one must also teach `infra/src/schema.test.ts` to send it without `ASYNC`.
+
+**A deploy by hand**, the first one or a repair, on the branch to deploy, from CloudShell or from a development machine after `aws login --profile renuix` (then `export AWS_PROFILE=renuix AWS_REGION=eu-north-1`):
 
 ```sh
-cd infra
-npx --yes esbuild@0.28.2 src/health.ts --bundle --platform=node --target=node26 --format=cjs --outfile=dist/health.js
+corepack enable && pnpm install --frozen-lockfile && cd infra
+for entry in health migrate; do
+  pnpm exec esbuild "src/$entry.ts" --bundle --platform=node --target=node26 --format=cjs \
+    --external:pg-native --outfile="dist/$entry.js"
+done
+rm -rf dist/migrations && cp -r migrations dist/
 ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 sam deploy --template-file template.yaml --stack-name renuix-backend-dev \
   --parameter-overrides Environment=dev \
   --role-arn "arn:aws:iam::${ACCOUNT_ID}:role/renuix-backend-cfn-exec-dev" \
   --s3-bucket "renuix-sam-artifacts-${ACCOUNT_ID}" --s3-prefix dev \
   --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset
+AWS_MAX_ATTEMPTS=1 aws lambda invoke --function-name renuix-backend-dev-migrate --cli-read-timeout 0 report.json
+cat report.json && rm report.json   # {"applied":<n>}
 curl -fsS "$(aws cloudformation describe-stacks --stack-name renuix-backend-dev \
   --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)/health"
 ```
 
 It runs as the administrator, but CloudFormation still acts as the execution role, so a missing grant fails here just as it would in the workflow.
+
+**The recovery check:** `RecoveryPeriodInDays` is `35` and `DeletionProtectionEnabled` is `true`. Cloud Control answers with the service's own schema, where `aws dsql get-cluster` from an older CLI leaves the field out:
+
+```sh
+CLUSTER=$(aws cloudformation describe-stack-resource --stack-name renuix-backend-dev \
+  --logical-resource-id Database --query StackResourceDetail.PhysicalResourceId --output text)
+aws cloudcontrol get-resource --type-name AWS::DSQL::Cluster --identifier "$CLUSTER" \
+  --query ResourceDescription.Properties --output text
+```
 
 ## 6. The cost budget
 
@@ -187,6 +206,9 @@ aws sesv2 send-email --from-email-address no-reply@renuix.com \
 | --- | --- |
 | `Not authorized to perform sts:AssumeRoleWithWebIdentity` | The trust does not match the job: the run is not on `dev`, the job names no `environment: dev`, or `sub` lacks the numeric IDs (§3) |
 | `… is not authorized to perform: <action>` during the change set | The execution role lacks a grant: add it to `renuix-backend-cfn-exec-dev.json`, put the file again (§3), then redeploy |
-| `… is in ROLLBACK_COMPLETE state and can not be updated` | A failed first create: `bash infra/scripts/bootstrap-account.sh renuix-backend-dev`, then redeploy |
+| `… is in ROLLBACK_COMPLETE state and can not be updated` | A failed first create: `bash infra/scripts/bootstrap-account.sh renuix-backend-dev`, then redeploy. The database outlives even a failed create, so the failed stack's events name a cluster that is left behind. Delete that one alone, as the administrator, and only once `aws dsql get-cluster` shows the tag `env=dev` and the failed stack's `aws:cloudformation:stack-id`, and it holds no tables. Never go by `list-clusters`: it lists every environment's |
+| A migration fails | The reason is in the log group `/aws/lambda/renuix-backend-dev-migrate`. Statements already applied are recorded and skipped, so fix the one that failed, or a later one, and deploy again |
+| `was changed after it ran` | Put the migration back as it was and write the change as a new one |
+| A migration fails with `already exists` | An earlier run died between a statement and its record in `drizzle.__drizzle_migrations`. Check that the object matches the SQL, then, connected as `admin`, drop it if it is empty or insert its record by hand; deploy again |
 | Deploy green, `/health` fails | The route or the bundle: the `build` job's smoke test, and the function's log group `/aws/lambda/renuix-backend-dev-health` |
 | `MailFromDomainStatus` is `FAILED` | SES stops looking for the `mail` MX record after 72 hours: fix the record, then set the MAIL FROM domain again with `aws sesv2 put-email-identity-mail-from-attributes --email-identity renuix.com --mail-from-domain mail.renuix.com` |

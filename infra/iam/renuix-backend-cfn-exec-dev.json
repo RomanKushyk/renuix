@@ -20,6 +20,50 @@
       ]
     },
     {
+      "Sid": "Database",
+      "Effect": "Allow",
+      "Action": [
+        "dsql:GetCluster",
+        "dsql:UpdateCluster",
+        "dsql:UpdateClusterRecoveryConfiguration",
+        "dsql:GetClusterPolicy",
+        "dsql:GetVpcEndpointServiceName",
+        "dsql:TagResource",
+        "dsql:UntagResource",
+        "dsql:ListTagsForResource"
+      ],
+      "Resource": "arn:aws:dsql:eu-north-1:*:cluster/*",
+      "Condition": { "StringEquals": { "aws:ResourceTag/env": "dev" } }
+    },
+    {
+      "Sid": "CreateOwnDatabase",
+      "Effect": "Allow",
+      "Action": "dsql:CreateCluster",
+      "Resource": "arn:aws:dsql:eu-north-1:*:cluster/*",
+      "Condition": { "StringEquals": { "aws:RequestTag/env": "dev" } }
+    },
+    {
+      "Sid": "TagANewDatabase",
+      "Effect": "Allow",
+      "Action": "dsql:TagResource",
+      "Resource": "arn:aws:dsql:eu-north-1:*:cluster/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/env": "dev"
+        },
+        "Null": {
+          "aws:ResourceTag/env": "true"
+        }
+      }
+    },
+    {
+      "Sid": "DatabaseServiceLinkedRole",
+      "Effect": "Allow",
+      "Action": "iam:CreateServiceLinkedRole",
+      "Resource": "arn:aws:iam::*:role/aws-service-role/dsql.amazonaws.com/AWSServiceRoleForAuroraDsql",
+      "Condition": { "StringEquals": { "iam:AWSServiceName": "dsql.amazonaws.com" } }
+    },
+    {
       "Sid": "Function",
       "Effect": "Allow",
       "Action": [

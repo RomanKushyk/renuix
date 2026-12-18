@@ -2,7 +2,12 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseDocument } from 'yaml';
 
-type Resource = { Type: string; Properties?: Record<string, unknown> };
+type Resource = {
+  Type: string;
+  DeletionPolicy?: string;
+  UpdateReplacePolicy?: string;
+  Properties?: Record<string, unknown>;
+};
 type Template = { Resources: Record<string, Resource>; Outputs?: Record<string, unknown> };
 
 // CloudFormation's short tags (!Ref, !Sub) are unknown to `yaml`: they warn, not error, and
@@ -42,6 +47,17 @@ describe('the dev stack template', () => {
         'VpcConfig' in (r.Properties ?? {}),
     );
     expect(standing.map(([id]) => id)).toEqual([]);
+  });
+
+  // R-NFR-4: recovery is off by default, so the template turns it on, at the service's maximum.
+  it('keeps one database, recoverable to any point of the last 35 days', () => {
+    const clusters = resources.filter(([, r]) => r.Type === 'AWS::DSQL::Cluster');
+    expect(clusters).toHaveLength(1);
+    const [, cluster] = clusters[0];
+    expect(cluster.Properties?.RecoveryPeriodInDays).toBe(35);
+    expect(cluster.Properties?.DeletionProtectionEnabled).toBe(true);
+    expect(cluster.DeletionPolicy).toBe('Retain');
+    expect(cluster.UpdateReplacePolicy).toBe('Retain');
   });
 
   it('caps the retention of every log group', () => {

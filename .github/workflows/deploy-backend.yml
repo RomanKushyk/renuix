@@ -52,21 +52,27 @@ jobs:
       - name: Bundle the handlers
         working-directory: infra
         run: |
-          for entry in health; do
+          # `pg` asks for pg-native only when it is installed, and it is not.
+          for entry in health migrate; do
             pnpm exec esbuild "src/$entry.ts" --bundle --platform=node --target=node26 \
-              --format=cjs --sourcemap --outfile="dist/$entry.js"
+              --format=cjs --sourcemap --external:pg-native --outfile="dist/$entry.js"
           done
+          # The SQL is read at run time, so it travels beside the bundle.
+          cp -r migrations dist/
 
       # Typecheck cannot tell that a bundle loads; an ESM one dies on its first require.
       - name: Smoke-test the bundle
         run: |
-          mkdir -p /tmp/bundle-check && cp infra/dist/*.js /tmp/bundle-check/
+          mkdir -p /tmp/bundle-check && cp -r infra/dist/. /tmp/bundle-check/
           cd /tmp/bundle-check
           node -e "
             require('./health.js').handler().then((r) => {
               if (r.statusCode !== 200) throw new Error('health answered ' + r.statusCode);
               console.log('health bundle loads and answers 200');
             }).catch((e) => { console.error(e); process.exit(1); });
+            if (typeof require('./migrate.js').handler !== 'function') throw new Error('no migrate handler');
+            require('node:fs').accessSync('migrations/meta/_journal.json');
+            console.log('migrate bundle loads, its SQL beside it');
           "
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -119,6 +125,20 @@ jobs:
             --capabilities CAPABILITY_IAM \
             --no-confirm-changeset \
             --no-fail-on-empty-changeset
+
+      # The code is live before its schema, so a migration must suit the code already running
+      # [Database schema]. One attempt and no read timeout: a retry would meet a run in flight.
+      - name: Apply the migrations
+        run: |
+          AWS_MAX_ATTEMPTS=1 aws lambda invoke --function-name renuix-backend-dev-migrate \
+            --cli-read-timeout 0 --output json report.json > invoke.json
+          cat report.json
+          # A handler that threw still answers 200, with FunctionError set. Asked this way round,
+          # an answer that does not parse fails too.
+          if ! jq -e 'has("FunctionError") | not' invoke.json > /dev/null; then
+            echo "::error::the migrations failed; DEPLOYMENT.md, §8"
+            exit 1
+          fi
 
       # A green stack can still route nowhere; the health route is the proof it answers.
       - name: Check the health route

@@ -440,7 +440,7 @@ A small, privacy-respecting event set answers the metrics above; no personal con
 | Copycats: any single feature is quick to copy | Medium | Ship the combined flow with polish; Ukrainian and web as early advantages |
 | iOS keeps at most 64 pending local notifications per app | Medium | Schedule only the nearest items plus the weekly digest; reschedule on open and after sync |
 | Android battery savers delay or drop local notifications | Medium | Exact alarms where allowed, digest as backstop, in-app badges always correct |
-| Aurora DSQL has no foreign-key constraints and other Postgres gaps | Medium | Integrity rules in `packages/core` and the op handlers, covered by tests |
+| Aurora DSQL lacks some of Postgres: a key, a column type or a `NOT NULL` cannot be changed later | Medium | Integrity rules in `packages/core` and the op handlers, covered by tests, with foreign keys behind them; migrations tested and linted for DSQL |
 | Store review: subscriptions, Sign in with Apple, account deletion | Medium | Build these to store rules from the first iOS build (R-AUTH-1, R-AUTH-3) |
 | Small Ukrainian paying market | Medium | Launch uk and en together; regional prices; sell worldwide |
 

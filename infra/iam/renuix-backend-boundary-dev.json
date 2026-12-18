@@ -9,6 +9,13 @@
         "arn:aws:logs:eu-north-1:*:log-group:/aws/lambda/renuix-backend-dev-*",
         "arn:aws:logs:eu-north-1:*:log-group:/aws/lambda/renuix-backend-dev-*:log-stream:*"
       ]
+    },
+    {
+      "Sid": "MigrateOwnDatabase",
+      "Effect": "Allow",
+      "Action": "dsql:DbConnectAdmin",
+      "Resource": "arn:aws:dsql:eu-north-1:*:cluster/*",
+      "Condition": { "StringEquals": { "aws:ResourceTag/env": "dev" } }
     }
   ]
 }

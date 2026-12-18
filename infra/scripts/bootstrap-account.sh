@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One-time bootstrap: the S3 bucket `sam deploy` uploads Lambda bundles to.
-# Run in AWS CloudShell, which holds credentials; no development machine does
+# Run in AWS CloudShell, which holds credentials; no development machine keeps any
 # (docs/reference/DEPLOYMENT.md).
 #
 # Usage:  bash infra/scripts/bootstrap-account.sh [stack-name]
