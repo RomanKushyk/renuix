@@ -20,9 +20,11 @@ import {
   NodeSchema,
   ReplacementSchema,
 } from '@renuix/core';
+import { sql, type SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { drizzle } from 'drizzle-orm/pglite';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { applyMigrations, type MigrationDb } from './migrate';
+import { applyMigrations, grantRelay, type MigrationDb } from './migrate';
 import * as schema from './schema';
 
 const FOLDER = fileURLToPath(new URL('../migrations', import.meta.url));
@@ -147,6 +149,10 @@ describe('the schema', () => {
     coefficients: [...columnsOf(CoefficientSchema.shape), ...required('deleted', 'stamps')],
     labels: [...columnsOf(LabelSchema.shape), ...RECORD],
     applied_ops: required('home_id', 'id', 'applied_at'),
+    sessions: [
+      ...required('token_hash', 'user_id', 'email', 'created_at', 'expires_at'),
+      ['access_token', true] as const,
+    ],
   };
 
   it("matches core's entities field for field", async () => {
@@ -164,7 +170,7 @@ describe('the schema', () => {
   });
 
   // DSQL never changes a primary key, and a cascade would delete what core only marks.
-  it('leads every key with the home, and cascades nothing', async () => {
+  it('leads every key of a household with the home, and cascades nothing', async () => {
     const { rows } = await pg.query<{ def: string }>(
       `SELECT conrelid::regclass || ' ' || pg_get_constraintdef(oid) AS def FROM pg_constraint
         WHERE connamespace = 'public'::regnamespace AND contype IN ('p', 'f') ORDER BY 1`,
@@ -183,6 +189,7 @@ describe('the schema', () => {
       'nodes PRIMARY KEY (home_id, id)',
       'replacements FOREIGN KEY (home_id, consumable_id) REFERENCES consumables(home_id, id)',
       'replacements PRIMARY KEY (home_id, id)',
+      'sessions PRIMARY KEY (token_hash)',
     ]);
   });
 
@@ -289,5 +296,33 @@ describe('the schema', () => {
       db.insert(schema.appliedOps).values({ homeId: id(99), id: id(8) }),
     ];
     for (const orphan of orphans) expect(await sqlState(orphan)).toBe('23503');
+  });
+});
+
+describe("the relay's database role", () => {
+  it('reaches the sessions and no household table, and is granted once', async () => {
+    // PGlite has neither DSQL's mapping table nor its AWS IAM GRANT, which are stood in for.
+    await pg.exec(
+      'CREATE SCHEMA sys; CREATE TABLE sys.iam_pg_role_mappings (arn text, pg_role_name text)',
+    );
+    const ARN = 'arn:aws:iam::000000000000:role/relay';
+    const granted: string[] = [];
+    const dsql = {
+      execute: async (query: SQL) => {
+        const { sql: text } = new PgDialect().sqlToQuery(query);
+        if (!text.startsWith('AWS IAM GRANT')) return db.execute(query);
+        granted.push(text);
+        await pg.query('INSERT INTO sys.iam_pg_role_mappings VALUES ($1, $2)', [ARN, 'relay']);
+      },
+    } as unknown as MigrationDb;
+    await grantRelay(dsql, ARN);
+    await grantRelay(dsql, ARN);
+    expect(granted).toEqual([`AWS IAM GRANT relay TO '${ARN}'`]);
+
+    await pg.exec('SET ROLE relay');
+    const reach = (table: string) => sqlState(db.execute(sql.raw(`SELECT 1 FROM ${table}`)));
+    expect(await reach('sessions')).toBe('accepted');
+    expect(await reach('homes')).toBe('42501');
+    await pg.exec('RESET ROLE');
   });
 });

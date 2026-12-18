@@ -9,7 +9,9 @@
     "skipLibCheck": true,
     "lib": ["ES2023"],
     "types": ["node"],
-    "verbatimModuleSyntax": true
+    "verbatimModuleSyntax": true,
+    // Node runs scripts/*.ts as they are, so an import there names the file.
+    "allowImportingTsExtensions": true
   },
-  "include": ["src"]
+  "include": ["src", "scripts"]
 }

@@ -60,6 +60,44 @@ describe('the dev stack template', () => {
     expect(cluster.UpdateReplacePolicy).toBe('Retain');
   });
 
+  // Of these, the username settings and the required attribute can never be changed on a live pool.
+  it('keeps one user pool: an address is one account, and only the relay opens it', () => {
+    const pools = resources.filter(([, r]) => r.Type === 'AWS::Cognito::UserPool');
+    expect(pools).toHaveLength(1);
+    const [, pool] = pools[0];
+    expect(pool.Properties).toMatchObject({
+      UsernameAttributes: ['email'],
+      UsernameConfiguration: { CaseSensitive: false },
+      Schema: [{ Name: 'email', Required: true }],
+      UserPoolTier: 'ESSENTIALS',
+      DeletionProtection: 'ACTIVE',
+      AdminCreateUserConfig: { AllowAdminCreateUserOnly: true },
+      WebAuthnUserVerification: 'required',
+      EmailConfiguration: { EmailSendingAccount: 'DEVELOPER' },
+    });
+    expect(pool.DeletionPolicy).toBe('Retain');
+    expect(pool.UpdateReplacePolicy).toBe('Retain');
+
+    const clients = resources.filter(([, r]) => r.Type === 'AWS::Cognito::UserPoolClient');
+    expect(clients.map(([, c]) => c.Properties)).toEqual([
+      expect.objectContaining({
+        GenerateSecret: true,
+        ExplicitAuthFlows: ['ALLOW_USER_AUTH'],
+        // NIST SP 800-63B-4 §3.1.3.2: an emailed code lives ten minutes at most.
+        AuthSessionValidity: 10,
+        PreventUserExistenceErrors: 'ENABLED',
+      }),
+    ]);
+  });
+
+  it('throttles the routes that send mail or open a challenge below the rest', () => {
+    const [, api] = resources.find(([, r]) => r.Type === 'AWS::Serverless::HttpApi')!;
+    const settings = api.Properties?.RouteSettings as Record<string, object>;
+    for (const route of ['POST /auth/code/start', 'POST /auth/passkey/start']) {
+      expect(settings[route]).toEqual({ ThrottlingRateLimit: 2, ThrottlingBurstLimit: 5 });
+    }
+  });
+
   it('caps the retention of every log group', () => {
     const groups = resources.filter(([, r]) => r.Type === 'AWS::Logs::LogGroup');
     expect(groups.length).toBeGreaterThan(0);

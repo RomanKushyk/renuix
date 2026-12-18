@@ -15,6 +15,13 @@
       "when": 1797613601658,
       "tag": "0001_spare_stock_bigint",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797615470630,
+      "tag": "0002_sessions",
+      "breakpoints": true
     }
   ]
 }

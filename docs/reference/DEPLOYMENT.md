@@ -66,7 +66,7 @@ aws iam put-role-policy --role-name renuix-backend-deploy-dev \
 
 **The trust names the environment and the branch.** The repo uses immutable subject claims, so `sub` carries the owner's and the repo's numeric IDs; `gh api repos/RomanKushyk/renuix/actions/oidc/customization/sub` prints the prefix. A job in an environment carries `…:environment:dev`, and `ref` holds it to the `dev` branch, even if the environment's branch policy is edited. **Never `environment:*`**: GitHub creates an environment a workflow merely names, with no protection rules.
 
-**A database cluster has no name to scope by**, so the policies reach it through its tag `env=dev`, which the template sets. The account's first cluster also creates the `AWSServiceRoleForAuroraDsql` service-linked role, which the execution role may do for DSQL alone.
+**A database cluster and a user pool have no name to scope by**, so the policies reach them through the tag `env=dev`, which the template sets. The account's first cluster also creates the `AWSServiceRoleForAuroraDsql` service-linked role, and its first user pool that sends through SES creates `AWSServiceRoleForAmazonCognitoIdpEmailService`; the execution role may create these two.
 
 **The token goes only to a job that runs no dependency code.** Any step of a job holding `id-token: write` can mint it. So the install, the gates and esbuild run in `build`, which holds no token, and `deploy` gets the bundle as an artifact.
 
@@ -91,7 +91,7 @@ A push to `dev` deploys. `workflow_dispatch` on `dev` deploys again. After the s
 
 ```sh
 corepack enable && pnpm install --frozen-lockfile && cd infra
-for entry in health migrate; do
+for entry in health migrate auth; do
   pnpm exec esbuild "src/$entry.ts" --bundle --platform=node --target=node26 --format=cjs \
     --external:pg-native --outfile="dist/$entry.js"
 done
@@ -109,6 +109,13 @@ curl -fsS "$(aws cloudformation describe-stacks --stack-name renuix-backend-dev 
 ```
 
 It runs as the administrator, but CloudFormation still acts as the execution role, so a missing grant fails here just as it would in the workflow.
+
+**The sign-in check** runs a client with a software passkey against the live stack: a code, a wrong code, the session, a passkey registered and used, a sign-out. It asks for the code it has sent, and the address must be verified while SES is in the sandbox (§7). Cognito caps the passkeys of one user, so delete the test user now and then.
+
+```sh
+node infra/scripts/auth-check.ts <ApiUrl> <address>          # from the root of the clone
+LATE=1 node infra/scripts/auth-check.ts <ApiUrl> <address>   # a right code past its ten minutes
+```
 
 **The recovery check:** `RecoveryPeriodInDays` is `35` and `DeletionProtectionEnabled` is `true`. Cloud Control answers with the service's own schema, where `aws dsql get-cluster` from an older CLI leaves the field out:
 
@@ -211,4 +218,6 @@ aws sesv2 send-email --from-email-address no-reply@renuix.com \
 | `was changed after it ran` | Put the migration back as it was and write the change as a new one |
 | A migration fails with `already exists` | An earlier run died between a statement and its record in `drizzle.__drizzle_migrations`. Check that the object matches the SQL, then, connected as `admin`, drop it if it is empty or insert its record by hand; deploy again |
 | Deploy green, `/health` fails | The route or the bundle: the `build` job's smoke test, and the function's log group `/aws/lambda/renuix-backend-dev-health` |
+| `POST /auth/…` answers `auth.unavailable` | The cause is in the log group `/aws/lambda/renuix-backend-dev-auth`; the client is never told it |
+| A new pool's first sign-in code never arrives | Ask for another: the one sent right after the email service-linked role was created can be lost. Otherwise the address is not verified while SES is in the sandbox (§7) |
 | `MailFromDomainStatus` is `FAILED` | SES stops looking for the `mail` MX record after 72 hours: fix the record, then set the MAIL FROM domain again with `aws sesv2 put-email-identity-mail-from-attributes --email-identity renuix.com --mail-from-domain mail.renuix.com` |

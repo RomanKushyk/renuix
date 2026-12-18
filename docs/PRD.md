@@ -155,7 +155,7 @@ Every requirement has a stable ID and a MoSCoW priority for v1; acceptance crite
 
 | ID | Requirement | v1 |
 | --- | --- | --- |
-| R-AUTH-1 | Sign in with a passkey, Google, or Sign in with Apple; email magic link as fallback, for the public once SES production access is granted and for verified testers until then (R-NFR-12). Apple sign-in is required on iOS when other social sign-in is offered | Must |
+| R-AUTH-1 | Sign in with a passkey, Google, or Sign in with Apple; email one-time code as fallback, for the public once SES production access is granted and for verified testers until then (R-NFR-12). Apple sign-in is required on iOS when other social sign-in is offered | Must |
 | R-AUTH-2 | Sessions are held by the auth relay; the web page never holds a Cognito token (Quirenote pattern) | Must |
 | R-AUTH-3 | Delete account and all data from inside the app (store requirement) | Must |
 | R-AUTH-4 | Invite members to a home with owner or member role | Could (Family) |
@@ -476,6 +476,7 @@ Each needs Roman's decision before the phase named; the recommendation is the de
 | Dec 2026 | Main flow is three taps; the app brings the item to the user |
 | Dec 2026 | Pricing proposal: Free (1 home, 25 items), Plus $1.99/mo or $14.99/yr, Family $24.99/yr |
 | 17.12.2026 | Backend region **Europe (Stockholm) `eu-north-1`**: every regional AWS resource there; data stays in the EEA |
+| 18.12.2026 | R-AUTH-1: the email fallback is a **one-time code**, not a magic link: it works in the app that asked for it and survives mail scanners (`docs/DECISIONS.md`, *Auth*) |
 
 ## Sources
 

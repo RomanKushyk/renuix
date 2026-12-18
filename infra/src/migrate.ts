@@ -44,11 +44,28 @@ export async function applyMigrations(db: MigrationDb, migrationsFolder: string)
   return { applied: result.appliedStatements };
 }
 
+/**
+ * The database role the relay signs in as, which reaches the sessions alone (Auth). Here and not in
+ * a migration: the mapping names the function's IAM role, and so the account. Safe to run again.
+ */
+export async function grantRelay(db: MigrationDb, roleArn: string) {
+  const run = (q: SQL) => withRetry(() => db.execute(q));
+  const role = await run(sql`SELECT 1 FROM pg_roles WHERE rolname = 'relay'`);
+  if (role.rows.length === 0) await run(sql`CREATE ROLE relay WITH LOGIN`);
+  await run(sql`GRANT SELECT, INSERT, UPDATE, DELETE ON sessions TO relay`);
+  const mapped = await run(
+    sql`SELECT 1 FROM sys.iam_pg_role_mappings WHERE pg_role_name = 'relay' AND arn = ${roleArn}`,
+  );
+  if (mapped.rows.length === 0) await run(sql.raw(`AWS IAM GRANT relay TO '${roleArn}'`));
+}
+
 export const handler = async () => {
   const db = drizzle({ connection: { host: process.env.DSQL_ENDPOINT!, user: 'admin' } });
   try {
     // The SQL is data the bundle cannot inline: the workflow copies the folder beside it.
-    return await applyMigrations(db, join(process.env.LAMBDA_TASK_ROOT!, 'migrations'));
+    const result = await applyMigrations(db, join(process.env.LAMBDA_TASK_ROOT!, 'migrations'));
+    await grantRelay(db, process.env.RELAY_ROLE_ARN!);
+    return result;
   } catch (err) {
     // The adapter's message names the step it was on; the reason is in `cause`, which Lambda drops.
     console.error(err);

@@ -149,3 +149,14 @@ export const appliedOps = pgTable(
     foreignKey({ name: 'applied_ops_home_fk', columns: [t.homeId], foreignColumns: [homes.id] }),
   ],
 );
+
+/** Who is signed in (Auth): the hash of the id the client holds, never the id. */
+export const sessions = pgTable('sessions', {
+  tokenHash: text('token_hash').primaryKey(),
+  userId: uuid('user_id').notNull(),
+  email: text().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  /** Sealed (`sessions.ts`); erased when the session is next extended. */
+  accessToken: text('access_token'),
+});

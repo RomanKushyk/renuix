@@ -8,6 +8,9 @@ Parameters:
     Type: String
     AllowedValues: [dev, prod]
 
+Conditions:
+  IsProd: !Equals [!Ref Environment, prod]
+
 Globals:
   Function:
     Runtime: nodejs26.x
@@ -22,6 +25,10 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       FailOnWarnings: true
+      # One sends mail and both spend Cognito's quota, for anyone who asks.
+      RouteSettings:
+        'POST /auth/code/start': { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 5 }
+        'POST /auth/passkey/start': { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 5 }
 
   HealthLogs:
     Type: AWS::Logs::LogGroup
@@ -81,12 +88,130 @@ Resources:
       Environment:
         Variables:
           DSQL_ENDPOINT: !GetAtt Database.Endpoint
+          RELAY_ROLE_ARN: !GetAtt AuthFunctionRole.Arn
       Policies:
         - Statement:
             - Sid: MigrateAsAdmin
               Effect: Allow
               Action: dsql:DbConnectAdmin
               Resource: !GetAtt Database.ResourceArn
+
+  # One per environment, so a dev sign-in never makes a production user [Auth].
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: !Sub 'renuix-${Environment}'
+      UserPoolTier: ESSENTIALS
+      DeletionProtection: ACTIVE
+      # These three can never change on a live pool. Without the second, two spellings of one
+      # address are two accounts.
+      UsernameAttributes: [email]
+      UsernameConfiguration:
+        CaseSensitive: false
+      Schema:
+        - Name: email
+          AttributeDataType: String
+          Required: true
+          Mutable: true
+      AutoVerifiedAttributes: [email]
+      # The relay creates every user, so an address gets one answer, new or known.
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+      MfaConfiguration: 'OFF'
+      Policies:
+        SignInPolicy:
+          # Cognito refuses a pool without PASSWORD; no user has one and no route takes one.
+          AllowedFirstAuthFactors: [PASSWORD, EMAIL_OTP, WEB_AUTHN]
+      # Permanent in effect: a passkey answers only the domain it was registered for.
+      WebAuthnRelyingPartyID: !If [IsProd, renuix.com, dev.renuix.com]
+      WebAuthnUserVerification: required
+      # Cognito emails a sign-in code only through SES; the identity is the mail stack's.
+      EmailConfiguration:
+        EmailSendingAccount: DEVELOPER
+        SourceArn: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/renuix.com'
+        From: Renuix <no-reply@renuix.com>
+      UserPoolTags:
+        # A pool's id is generated: the IAM policies reach it through this tag.
+        env: !Ref Environment
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub 'renuix-${Environment}-relay'
+      UserPoolId: !Ref UserPool
+      # Confidential, so nobody signs in past the relay.
+      GenerateSecret: true
+      ExplicitAuthFlows: [ALLOW_USER_AUTH]
+      # Minutes a code or a passkey challenge lives.
+      AuthSessionValidity: 10
+      PreventUserExistenceErrors: ENABLED
+      # The relay drops the refresh token, so it lives the shortest Cognito allows.
+      RefreshTokenValidity: 60
+      AccessTokenValidity: 60
+      IdTokenValidity: 60
+      TokenValidityUnits:
+        RefreshToken: minutes
+        AccessToken: minutes
+        IdToken: minutes
+
+  AuthLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/renuix-backend-${Environment}-auth'
+      RetentionInDays: 14
+
+  AuthFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub 'renuix-backend-${Environment}-auth'
+      CodeUri: dist/
+      Handler: auth.handler
+      MemorySize: 256
+      Timeout: 10
+      LoggingConfig:
+        LogGroup: !Ref AuthLogs
+      Environment:
+        Variables:
+          DSQL_ENDPOINT: !GetAtt Database.Endpoint
+          USER_POOL_ID: !Ref UserPool
+          USER_POOL_CLIENT_ID: !Ref UserPoolClient
+      Policies:
+        - Statement:
+            - Sid: ConnectAsRelay
+              Effect: Allow
+              Action: dsql:DbConnect
+              Resource: !GetAtt Database.ResourceArn
+            - Sid: CreateUsersAndReadTheClientSecret
+              Effect: Allow
+              Action: [cognito-idp:AdminCreateUser, cognito-idp:DescribeUserPoolClient]
+              Resource: !GetAtt UserPool.Arn
+      Events:
+        CodeStart:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: /auth/code/start }
+        CodeVerify:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: /auth/code/verify }
+        PasskeyStart:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: /auth/passkey/start }
+        PasskeyVerify:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: /auth/passkey/verify }
+        PasskeyRegisterStart:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: /auth/passkey/register/start }
+        PasskeyRegisterVerify:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: /auth/passkey/register/verify }
+        Session:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: /auth/session }
+        SignOut:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: /auth/sign-out }
 
 Outputs:
   ApiUrl:

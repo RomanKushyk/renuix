@@ -64,6 +64,52 @@
       "Condition": { "StringEquals": { "iam:AWSServiceName": "dsql.amazonaws.com" } }
     },
     {
+      "Sid": "UserPool",
+      "Effect": "Allow",
+      "Action": [
+        "cognito-idp:DescribeUserPool",
+        "cognito-idp:UpdateUserPool",
+        "cognito-idp:GetUserPoolMfaConfig",
+        "cognito-idp:SetUserPoolMfaConfig",
+        "cognito-idp:CreateUserPoolClient",
+        "cognito-idp:DescribeUserPoolClient",
+        "cognito-idp:UpdateUserPoolClient",
+        "cognito-idp:DeleteUserPoolClient",
+        "cognito-idp:TagResource",
+        "cognito-idp:ListTagsForResource"
+      ],
+      "Resource": "arn:aws:cognito-idp:eu-north-1:*:userpool/*",
+      "Condition": { "StringEquals": { "aws:ResourceTag/env": "dev" } }
+    },
+    {
+      "Sid": "CreateOwnUserPool",
+      "Effect": "Allow",
+      "Action": "cognito-idp:CreateUserPool",
+      "Resource": "*",
+      "Condition": { "StringEquals": { "aws:RequestTag/env": "dev" } }
+    },
+    {
+      "Sid": "TagANewUserPool",
+      "Effect": "Allow",
+      "Action": "cognito-idp:TagResource",
+      "Resource": "arn:aws:cognito-idp:eu-north-1:*:userpool/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/env": "dev"
+        },
+        "Null": {
+          "aws:ResourceTag/env": "true"
+        }
+      }
+    },
+    {
+      "Sid": "UserPoolEmailServiceLinkedRole",
+      "Effect": "Allow",
+      "Action": "iam:CreateServiceLinkedRole",
+      "Resource": "arn:aws:iam::*:role/aws-service-role/email.cognito-idp.amazonaws.com/AWSServiceRoleForAmazonCognitoIdpEmailService",
+      "Condition": { "StringEquals": { "iam:AWSServiceName": "email.cognito-idp.amazonaws.com" } }
+    },
+    {
       "Sid": "Function",
       "Effect": "Allow",
       "Action": [
