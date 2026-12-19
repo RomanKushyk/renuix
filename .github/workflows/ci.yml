@@ -5,9 +5,12 @@ name: CI
 on:
   push:
     branches: [dev, main]
-    # Skips only when EVERY changed file matches: Prettier and every gate skip Markdown.
-    paths-ignore:
-      - '**/*.md'
+    # Skips a push of Markdown alone, which no gate reads, save the specs: a test compares
+    # packages/theme with their tables. The order matters, the last match wins.
+    paths:
+      - '**'
+      - '!**/*.md'
+      - 'docs/specs/**/*.md'
   workflow_dispatch:
 
 # Per branch, and queued rather than cancelled, so a merge landing mid-run still gets a verdict.
