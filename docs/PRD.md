@@ -481,4 +481,4 @@ Each needs Roman's decision before the phase named; the recommendation is the de
 ## Sources
 
 - [Research report: market, pricing and stack](https://claude.ai/artifact/VwnfmnVN8n2BNRdAoZDJP3), which carries the competitor, benchmark and pricing sources.
-- Quirenote repository: [RomanKushyk/investment-tracker](https://github.com/RomanKushyk/investment-tracker), for the patterns ported.
+- Quirenote repository: [RomanKushyk/quirenote](https://github.com/RomanKushyk/quirenote), for the patterns ported.
