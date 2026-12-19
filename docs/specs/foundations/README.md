@@ -183,4 +183,4 @@ The disc is 160 dp across, centred. The mark takes two thirds of its height, as 
 
 ## Not decided here
 
-The states of a control (hover, pressed, disabled, loading) the fill of a field on a card or a floating surface, the form a sheet takes at 768 and wider, and the empty, offline and refused states: *Shared parts* (#42). The icon for Move: the specimen borrows the one of Rooms. The layout of any screen. Illustrations.
+The states of a control (hover, pressed, disabled, loading) the fill of a field on a card or a floating surface, the form a sheet takes at 768 and wider, and the empty, offline and refused states: since settled in [*Shared parts*](../shared-parts/README.md). The icon for Move: the specimen borrows the one of Rooms. The layout of any screen. Illustrations.

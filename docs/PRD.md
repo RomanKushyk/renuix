@@ -191,7 +191,7 @@ Every requirement has a stable ID and a MoSCoW priority for v1; acceptance crite
 | ID | Requirement | v1 |
 | --- | --- | --- |
 | R-REPL-1 | One-tap Replaced logs today, the last product fitted, the user, and decrements spares | Must |
-| R-REPL-2 | Undo toast for 5 seconds instead of a confirmation dialog | Must |
+| R-REPL-2 | Undo toast for 5 seconds instead of a confirmation dialog; after a delete it stays until it is closed or the next change is made | Must |
 | R-REPL-3 | Change date, product, price or note in one more tap when they differ | Must |
 | R-REPL-4 | History per item and a global History tab: who replaced what, when, with which product, at what price | Must |
 | R-REPL-5 | Backdate a replacement, including the "last replaced" date at setup | Must |
@@ -302,7 +302,7 @@ On desktop the same structure becomes the sidebar shell: rooms in the sidebar, t
 
 ### Design system (carried over from Quirenote)
 
-- Two shells, one breakpoint at 768 px. On a wide window the item card is docked beside the list. Type, spacing, radius, icons, motion, elevation, text at 200% and the look of an error: `docs/specs/foundations/`.
+- Two shells, one breakpoint at 768 px. On a wide window the item card is docked beside the list. Type, spacing, radius, icons, motion, elevation, text at 200% and the look of an error: `docs/specs/foundations/`. Controls, rows, the path, sheets and messages, with every state: `docs/specs/shared-parts/`.
 - KPI cards over lists: overdue, due in 30 days, spares missing, spend this year. Every figure derived.
 - Manrope for prose, JetBrains Mono for data (part numbers, dates, figures), tabular numerals.
 - Shape system: no capsules; radius from size; nested radius = inner + gap. Wear bars follow the same rule.
