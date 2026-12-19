@@ -1,6 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import { DrizzleQueryError } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { inspect } from 'node:util';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,7 +20,7 @@ const jwt = (claims: object) =>
   `eyJhbGciOiJSUzI1NiJ9.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.c2lnbmF0dXJl`;
 const TOKENS = {
   AccessToken: jwt({ sub: SUB, token_use: 'access' }),
-  IdToken: jwt({ sub: SUB, email: EMAIL }),
+  IdToken: jwt({ sub: SUB, email: EMAIL, email_verified: true }),
   RefreshToken: 'cognito-refresh-token',
   ExpiresIn: 3600,
 };
@@ -50,6 +51,8 @@ const inner = drizzle(new PGlite());
 let answers: Answers;
 let asked: [string, Input][];
 let clock: number;
+let redeemed: [string, RequestInit][];
+let tokenEndpoint: () => Response;
 const idp = {
   send: async (command: { input: Input }) => {
     const { name } = command.constructor;
@@ -65,6 +68,12 @@ const relay = createRelay({
   client: 'client',
   secret: async () => 'secret',
   now: () => clock,
+  domain: 'auth.dev.renuix.com',
+  callback: 'http://localhost:3481/auth/callback',
+  fetch: async (url, init) => {
+    redeemed.push([String(url), init!]);
+    return tokenEndpoint();
+  },
 });
 
 const call = (routeKey: string, body?: unknown, cookies: string[] = []) =>
@@ -78,6 +87,13 @@ const signIn = async () => {
   const res = await call('POST /auth/code/verify', CODE);
   return [res.cookies![0].split(';')[0]];
 };
+/** A Google sign-in up to Cognito's redirect back: the URL it left for and the flow's cookie. */
+const leaveForGoogle = async () => {
+  const start = await call('POST /auth/google/start');
+  const url = new URL(JSON.parse(start.body!).url);
+  const flow = start.cookies![0].split(';')[0];
+  return { start, url, flow, state: url.searchParams.get('state')! };
+};
 const keyOf = (res: { body?: string }) => JSON.parse(res.body ?? '{}').error;
 
 const CODE = { email: EMAIL, challenge: 'cognito-challenge', code: '12345678' };
@@ -88,6 +104,13 @@ beforeEach(async () => {
   answers = answering();
   asked = [];
   clock = Date.parse('2026-12-18T10:00:00.000Z');
+  redeemed = [];
+  tokenEndpoint = () =>
+    Response.json({
+      access_token: TOKENS.AccessToken,
+      id_token: TOKENS.IdToken,
+      refresh_token: TOKENS.RefreshToken,
+    });
   vi.spyOn(console, 'error').mockImplementation(() => {});
   await inner.delete(sessions);
 });
@@ -217,6 +240,143 @@ describe('a passkey', () => {
   });
 });
 
+describe('a Google sign-in', () => {
+  it('leaves for Google by way of Cognito, bound to the client that began it', async () => {
+    const { start, url } = await leaveForGoogle();
+    expect(start.statusCode).toBe(200);
+    expect(url.origin + url.pathname).toBe('https://auth.dev.renuix.com/oauth2/authorize');
+    const { state, code_challenge, ...sent } = Object.fromEntries(url.searchParams);
+    expect(sent).toEqual({
+      response_type: 'code',
+      client_id: 'client',
+      redirect_uri: 'http://localhost:3481/auth/callback',
+      identity_provider: 'Google',
+      scope: 'openid email aws.cognito.signin.user.admin',
+      prompt: 'select_account',
+      code_challenge_method: 'S256',
+    });
+    for (const value of [state, code_challenge]) expect(value).toMatch(/^[\w-]{43}$/);
+    expect(start.cookies).toHaveLength(1);
+    expect(start.cookies![0]).toMatch(/^__Host-Http-google=[\w-]{43}\.[\w-]{43}; /);
+    for (const part of ['Path=/', 'Secure', 'HttpOnly', 'SameSite=Strict', 'Max-Age=900']) {
+      expect(start.cookies![0].split('; ')).toContain(part);
+    }
+    // The verifier is the cookie's alone: the page is told no more than the URL.
+    expect(start.body).not.toContain(start.cookies![0].split(/[.;]/)[1]);
+  });
+
+  it('signs in as any sign-in does, with the code and the verifier only this client has', async () => {
+    const { url, flow, state } = await leaveForGoogle();
+    const res = await call('POST /auth/google/verify', { state, code: 'the-code' }, [flow]);
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body!)).toEqual({
+      userId: SUB,
+      email: EMAIL,
+      expiresAt: new Date(clock + 90 * DAY).toISOString(),
+    });
+    expect(res.cookies![0]).toMatch(/^__Host-Http-session=[\w-]{43}; /);
+    expect(res.cookies![1]).toMatch(/^__Host-Http-google=; .*Max-Age=0/);
+
+    const [[endpoint, init]] = redeemed;
+    expect(endpoint).toBe('https://auth.dev.renuix.com/oauth2/token');
+    expect(new Headers(init.headers).get('authorization')).toBe(`Basic ${btoa('client:secret')}`);
+    const { code_verifier, ...form } = Object.fromEntries(init.body as URLSearchParams);
+    expect(form).toEqual({
+      grant_type: 'authorization_code',
+      client_id: 'client',
+      code: 'the-code',
+      redirect_uri: 'http://localhost:3481/auth/callback',
+    });
+    expect(createHash('sha256').update(code_verifier).digest('base64url')).toBe(
+      url.searchParams.get('code_challenge'),
+    );
+  });
+
+  it('is refused for a flow this client did not begin, and redeems nothing', async () => {
+    const { flow, state } = await leaveForGoogle();
+    const other = await leaveForGoogle();
+    for (const [sent, cookies] of [
+      [other.state, [flow]],
+      [state, []],
+    ] as const) {
+      const body = { state: sent, code: 'the-code' };
+      const res = await call('POST /auth/google/verify', body, [...cookies]);
+      expect([res.statusCode, keyOf(res)]).toEqual([401, 'auth.googleRefused']);
+    }
+    expect(redeemed).toEqual([]);
+  });
+
+  // `PreSignUp failed with error <message>.` is how Cognito passes the trigger's message on.
+  it.each([
+    [
+      'invalid_request',
+      'PreSignUp failed with error auth.emailUnverified.',
+      403,
+      'emailUnverified',
+    ],
+    ['invalid_request', 'PreSignUp failed with error auth.unavailable.', 500, 'unavailable'],
+    ['access_denied', undefined, 401, 'googleRefused'],
+  ])('that came back as %s (%s) answers %i auth.%s', async (error, description, status, key) => {
+    // AWS's examples of this redirect carry no state.
+    const body = { error, error_description: description };
+    const res = await call('POST /auth/google/verify', body);
+    expect([res.statusCode, keyOf(res)]).toEqual([status, `auth.${key}`]);
+    expect(redeemed).toEqual([]);
+    expect(await inner.select().from(sessions)).toEqual([]);
+  });
+
+  // The trigger runs once for an account; Google's word can change after it.
+  it('is refused for an address Google no longer reports as verified', async () => {
+    tokenEndpoint = () =>
+      Response.json({
+        access_token: TOKENS.AccessToken,
+        id_token: jwt({ sub: SUB, email: EMAIL, email_verified: false }),
+      });
+    const { flow, state } = await leaveForGoogle();
+    const res = await call('POST /auth/google/verify', { state, code: 'the-code' }, [flow]);
+    expect([res.statusCode, keyOf(res)]).toEqual([403, 'auth.emailUnverified']);
+    expect(await inner.select().from(sessions)).toEqual([]);
+  });
+
+  // Every failure at Google is `invalid_request`; only the description tells them apart.
+  it('logs why it came back without a code, and not who it was', async () => {
+    const logged = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const error_description = `Google Error - 401 invalid_client for google_1076915035 ${EMAIL}`;
+    await call('POST /auth/google/verify', { error: 'invalid_request', error_description });
+    const text = inspect(logged.mock.calls);
+    logged.mockRestore();
+    expect(text).toContain('Google Error - 401 invalid_client');
+    for (const who of ['1076915035', EMAIL]) expect(text).not.toContain(who);
+  });
+
+  // Anyone may send one, and a pattern run over the whole of it would hold the function for seconds.
+  it('is refused at once however much it says', async () => {
+    const logged = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const long = 'a'.repeat(100_000);
+    const asked = performance.now();
+    const res = await call('POST /auth/google/verify', { error: 'x', error_description: long });
+    const took = performance.now() - asked;
+    const text = inspect(logged.mock.calls, { maxStringLength: null });
+    logged.mockRestore();
+    expect([res.statusCode, keyOf(res)]).toEqual([401, 'auth.googleRefused']);
+    expect(took).toBeLessThan(1_000);
+    expect(text.length).toBeLessThan(500);
+  }, 30_000);
+
+  it('is refused for a code already spent, but a misconfigured client is a fault', async () => {
+    for (const [error, status, key] of [
+      ['invalid_grant', 401, 'auth.googleRefused'],
+      ['invalid_client', 500, 'auth.unavailable'],
+    ] as const) {
+      tokenEndpoint = () => Response.json({ error }, { status: 400 });
+      const { flow, state } = await leaveForGoogle();
+      const res = await call('POST /auth/google/verify', { state, code: 'the-code' }, [flow]);
+      expect([res.statusCode, keyOf(res)]).toEqual([status, key]);
+      expect(res.cookies).toBeUndefined();
+    }
+  });
+});
+
 describe('the session', () => {
   it('says who is signed in, and its cookie follows the new expiry', async () => {
     const cookie = await signIn();
@@ -259,7 +419,10 @@ describe('every route', () => {
   // R-NFR-5, R-AUTH-2.
   it('keeps every Cognito token out of its answer', async () => {
     const cookie = await signIn();
+    const { start, flow, state } = await leaveForGoogle();
     const results = [
+      start,
+      await call('POST /auth/google/verify', { state, code: 'the-code' }, [flow]),
       await call('POST /auth/code/start', { email: EMAIL }),
       await call('POST /auth/code/verify', CODE),
       await call('POST /auth/passkey/start', { email: EMAIL }),

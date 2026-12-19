@@ -7,6 +7,21 @@ Parameters:
   Environment:
     Type: String
     AllowedValues: [dev, prod]
+  # An ACM certificate from N. Virginia, the one region CloudFront takes them from [Backend region].
+  # Its ARN names the account, so it comes from the deploy.
+  AuthCertificateArn:
+    Type: String
+
+Mappings:
+  # Where a Google sign-in goes out and comes back, which no other sign-in does [Auth].
+  Hosts:
+    dev:
+      Auth: auth.dev.renuix.com
+      # The Expo web server, the only client dev has.
+      Callback: http://localhost:3481/auth/callback
+    prod:
+      Auth: auth.renuix.com
+      Callback: https://renuix.com/auth/callback
 
 Conditions:
   IsProd: !Equals [!Ref Environment, prod]
@@ -145,6 +160,14 @@ Resources:
       # Confidential, so nobody signs in past the relay.
       GenerateSecret: true
       ExplicitAuthFlows: [ALLOW_USER_AUTH]
+      # Without COGNITO, whose sign-in page would be public and past the relay's throttle. The code
+      # and passkey sign-ins go through the API, which this list does not govern.
+      SupportedIdentityProviders: [!Ref GoogleProvider]
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      # The last is what registering a passkey takes; a code sign-in's token has it unasked.
+      AllowedOAuthScopes: [openid, email, aws.cognito.signin.user.admin]
+      CallbackURLs: [!FindInMap [Hosts, !Ref Environment, Callback]]
       # Minutes a code or a passkey challenge lives.
       AuthSessionValidity: 10
       PreventUserExistenceErrors: ENABLED
@@ -156,6 +179,79 @@ Resources:
         RefreshToken: minutes
         AccessToken: minutes
         IdToken: minutes
+
+  GoogleProvider:
+    Type: AWS::Cognito::UserPoolIdentityProvider
+    Properties:
+      UserPoolId: !Ref UserPool
+      ProviderName: Google
+      ProviderType: Google
+      # The secret is made by hand. CloudFormation reads it only when this resource changes
+      # (docs/reference/DEPLOYMENT.md).
+      ProviderDetails:
+        client_id: !Sub '{{resolve:secretsmanager:renuix/${Environment}/google:SecretString:client_id}}'
+        client_secret: !Sub '{{resolve:secretsmanager:renuix/${Environment}/google:SecretString:client_secret}}'
+        authorize_scopes: openid email
+      # Cognito writes both to the account at every Google sign-in. Unmapped, an address counts as
+      # unverified.
+      AttributeMapping:
+        email: email
+        email_verified: email_verified
+
+  UserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      UserPoolId: !Ref UserPool
+      Domain: !FindInMap [Hosts, !Ref Environment, Auth]
+      # The version that passes `prompt` on to Google.
+      ManagedLoginVersion: 2
+      CustomDomainConfig:
+        CertificateArn: !Ref AuthCertificateArn
+
+  # Version 2 does not work without a style, though the relay never sends anyone to a page of it.
+  ManagedLoginBranding:
+    Type: AWS::Cognito::ManagedLoginBranding
+    Properties:
+      UserPoolId: !Ref UserPool
+      ClientId: !Ref UserPoolClient
+      UseCognitoProvidedValues: true
+
+  PreSignUpLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/renuix-backend-${Environment}-pre-signup'
+      RetentionInDays: 14
+
+  PreSignUpFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub 'renuix-backend-${Environment}-pre-signup'
+      CodeUri: dist/
+      Handler: pre-signup.handler
+      # Cognito waits five seconds, and creating a user inside them runs this function again.
+      MemorySize: 512
+      LoggingConfig:
+        LogGroup: !Ref PreSignUpLogs
+      Events:
+        PreSignUp:
+          Type: Cognito
+          Properties: { UserPool: !Ref UserPool, Trigger: PreSignUp }
+
+  # Apart from the function: the pool names the function, so the function's role cannot name the pool.
+  PreSignUpPolicy:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: LinkGoogleToAnAccount
+      Roles: [!Ref PreSignUpFunctionRole]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action:
+              - cognito-idp:AdminCreateUser
+              - cognito-idp:AdminGetUser
+              - cognito-idp:AdminLinkProviderForUser
+            Resource: !GetAtt UserPool.Arn
 
   AuthLogs:
     Type: AWS::Logs::LogGroup
@@ -178,6 +274,8 @@ Resources:
           DSQL_ENDPOINT: !GetAtt Database.Endpoint
           USER_POOL_ID: !Ref UserPool
           USER_POOL_CLIENT_ID: !Ref UserPoolClient
+          AUTH_DOMAIN: !Ref UserPoolDomain
+          AUTH_CALLBACK: !FindInMap [Hosts, !Ref Environment, Callback]
       Policies:
         - Statement:
             - Sid: ConnectAsRelay
@@ -207,6 +305,12 @@ Resources:
         PasskeyRegisterVerify:
           Type: HttpApi
           Properties: { ApiId: !Ref Api, Method: POST, Path: /auth/passkey/register/verify }
+        GoogleStart:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: /auth/google/start }
+        GoogleVerify:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: /auth/google/verify }
         Session:
           Type: HttpApi
           Properties: { ApiId: !Ref Api, Method: GET, Path: /auth/session }
@@ -256,3 +360,6 @@ Resources:
 Outputs:
   ApiUrl:
     Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
+  # What the DNS record of the auth domain points at; Cognito names it, so it is read, not built.
+  AuthDomainTarget:
+    Value: !GetAtt UserPoolDomain.CloudFrontDistribution

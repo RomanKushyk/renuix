@@ -6,16 +6,23 @@ import { createInterface } from 'node:readline/promises';
 import { setTimeout as wait } from 'node:timers/promises';
 
 export const [api, email] = process.argv.slice(2);
-export const session = { cookie: '' };
+/** The session's cookie, and the one a Google sign-in holds until it is back. */
+export const session = { cookie: '', flow: '' };
 
 export const call = async (method: string, path: string, body?: object) => {
   const res = await fetch(`${api}${path}`, {
     method,
-    headers: { 'x-csrf': '1', 'content-type': 'application/json', cookie: session.cookie },
+    headers: {
+      'x-csrf': '1',
+      'content-type': 'application/json',
+      cookie: [session.cookie, session.flow].filter(Boolean).join('; '),
+    },
     body: body && JSON.stringify(body),
   });
   const set = res.headers.getSetCookie();
-  if (set.length > 0) session.cookie = set[0].split(';')[0];
+  for (const c of set) {
+    session[c.startsWith('__Host-Http-session=') ? 'cookie' : 'flow'] = c.split(';')[0];
+  }
   const text = await res.text();
   // Every JWT, and Cognito's encrypted refresh token, opens with the base64 of `{"`.
   if (/eyJ[\w-]+\.[\w-]*\./.test(text + set.join())) throw new Error(`${path} answers a token`);
@@ -37,14 +44,16 @@ export const expect = (
   report(what, ok, `${res.status} ${res.body?.error ?? ''}`);
 };
 
+export const ask = async (question: string) => {
+  const line = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = await line.question(question);
+  line.close();
+  return answer.trim();
+};
+
 export const readCode = async () => {
   const { CODE_FILE } = process.env;
-  if (!CODE_FILE) {
-    const line = createInterface({ input: process.stdin, output: process.stdout });
-    const code = await line.question(`The code sent to ${email}: `);
-    line.close();
-    return code.trim();
-  }
+  if (!CODE_FILE) return ask(`The code sent to ${email}: `);
   while (!existsSync(CODE_FILE)) await wait(500);
   const code = readFileSync(CODE_FILE, 'utf8').trim();
   rmSync(CODE_FILE);

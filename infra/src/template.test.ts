@@ -8,7 +8,11 @@ type Resource = {
   UpdateReplacePolicy?: string;
   Properties?: Record<string, unknown>;
 };
-type Template = { Resources: Record<string, Resource>; Outputs?: Record<string, unknown> };
+type Template = {
+  Parameters?: Record<string, unknown>;
+  Resources: Record<string, Resource>;
+  Outputs?: Record<string, unknown>;
+};
 
 // CloudFormation's short tags (!Ref, !Sub) are unknown to `yaml`: they warn, not error, and
 // resolve to their plain scalar, which is all these assertions read.
@@ -38,6 +42,8 @@ describe('the dev stack template', () => {
     expect(routes).toEqual(
       expect.arrayContaining([
         'GET /health',
+        'POST /auth/google/start',
+        'POST /auth/google/verify',
         'POST /mutations',
         'GET /homes',
         'GET /homes/{homeId}/nodes',
@@ -96,6 +102,48 @@ describe('the dev stack template', () => {
         PreventUserExistenceErrors: 'ENABLED',
       }),
     ]);
+  });
+
+  it('signs in with Google through the pool, its client secret in Secrets Manager alone', () => {
+    const only = (type: string) => {
+      const found = resources.filter(([, r]) => r.Type === type);
+      expect(found, type).toHaveLength(1);
+      return { id: found[0][0], properties: found[0][1].Properties! };
+    };
+    const provider = only('AWS::Cognito::UserPoolIdentityProvider');
+    const secret = '{{resolve:secretsmanager:renuix/${Environment}/google:SecretString:';
+    expect(provider.properties).toMatchObject({
+      ProviderName: 'Google',
+      ProviderType: 'Google',
+      ProviderDetails: {
+        client_id: `${secret}client_id}}`,
+        client_secret: `${secret}client_secret}}`,
+        authorize_scopes: 'openid email',
+      },
+      // Unmapped, Google's word on the address never reaches the trigger.
+      AttributeMapping: { email: 'email', email_verified: 'email_verified' },
+    });
+    expect(Object.keys(template.Parameters ?? {})).toEqual(['Environment', 'AuthCertificateArn']);
+
+    expect(only('AWS::Cognito::UserPoolClient').properties).toMatchObject({
+      // With COGNITO in it, the domain would serve a sign-in page of its own, past the relay.
+      SupportedIdentityProviders: [provider.id],
+      AllowedOAuthFlowsUserPoolClient: true,
+      AllowedOAuthFlows: ['code'],
+      // The last one lets a Google sign-in register a passkey.
+      AllowedOAuthScopes: ['openid', 'email', 'aws.cognito.signin.user.admin'],
+    });
+    // `prompt=select_account` works on version 2 alone, which needs a style to work at all.
+    expect(only('AWS::Cognito::UserPoolDomain').properties.ManagedLoginVersion).toBe(2);
+    only('AWS::Cognito::ManagedLoginBranding');
+  });
+
+  // Without it Cognito makes a second account for a Google sign-in to a known address.
+  it('asks the linking trigger before the pool makes a user', () => {
+    const trigger = resources.find(([, r]) => r.Properties?.Handler === 'pre-signup.handler');
+    expect(trigger?.[1].Properties?.Events).toEqual({
+      PreSignUp: { Type: 'Cognito', Properties: { UserPool: 'UserPool', Trigger: 'PreSignUp' } },
+    });
   });
 
   it('throttles the routes that send mail or open a challenge below the rest', () => {

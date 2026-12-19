@@ -17,12 +17,14 @@ export type ApiResult = {
   body?: string;
 };
 
-const COOKIE = '__Host-Http-session';
-export const cookieOf = (value: string, seconds: number) =>
-  `${COOKIE}=${value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${seconds}`;
-export const CLEARED = [cookieOf('', 0)];
-export const sessionIdIn = (event: ApiEvent) =>
-  event.cookies?.find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1) || undefined;
+export const cookieOf = (name: string, value: string, seconds: number) =>
+  `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${seconds}`;
+export const cookieIn = (event: ApiEvent, name: string) =>
+  event.cookies?.find((c) => c.startsWith(`${name}=`))?.slice(name.length + 1) || undefined;
+
+export const SESSION = '__Host-Http-session';
+export const CLEARED = [cookieOf(SESSION, '', 0)];
+export const sessionIdIn = (event: ApiEvent) => cookieIn(event, SESSION);
 
 export const answer = (statusCode: number, body?: object, cookies?: string[]): ApiResult => ({
   statusCode,

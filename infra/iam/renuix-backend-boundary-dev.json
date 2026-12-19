@@ -27,7 +27,12 @@
     {
       "Sid": "UseOwnUserPool",
       "Effect": "Allow",
-      "Action": ["cognito-idp:AdminCreateUser", "cognito-idp:DescribeUserPoolClient"],
+      "Action": [
+        "cognito-idp:AdminCreateUser",
+        "cognito-idp:AdminGetUser",
+        "cognito-idp:AdminLinkProviderForUser",
+        "cognito-idp:DescribeUserPoolClient"
+      ],
       "Resource": "arn:aws:cognito-idp:eu-north-1:*:userpool/*",
       "Condition": { "StringEquals": { "aws:ResourceTag/env": "dev" } }
     }

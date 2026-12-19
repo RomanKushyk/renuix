@@ -1,5 +1,5 @@
 // `/auth/*`: the only holder of a Cognito token, and of the client secret that obtains one (Auth).
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { drizzle } from '@aws/aurora-dsql-drizzle';
 import {
   AdminCreateUserCommand,
@@ -15,7 +15,9 @@ import {
 import { z } from 'zod';
 import {
   CLEARED,
+  SESSION,
   answer,
+  cookieIn,
   cookieOf,
   isForgeable,
   jsonIn,
@@ -32,8 +34,10 @@ const REFUSALS = {
   'auth.requestInvalid': 400,
   'auth.codeWrong': 401,
   'auth.codeExpired': 401,
+  'auth.googleRefused': 401,
   'auth.passkeyRefused': 401,
   'auth.sessionExpired': 401,
+  'auth.emailUnverified': 403,
   'auth.signInAgain': 403,
   'auth.tooManyAttempts': 429,
   'auth.unavailable': 500,
@@ -84,6 +88,21 @@ const StartBody = z.strictObject({ email });
 const CodeBody = z.strictObject({ email, challenge, code: z.string().trim().min(1) });
 const PasskeyBody = z.strictObject({ email, challenge, credential });
 const RegistrationBody = z.strictObject({ credential });
+// What Cognito's redirect carries back to the client, so not strict: the code, or why there is none.
+const GoogleBody = z.union([
+  z.object({ state: z.string(), code: z.string().min(1) }),
+  z.object({
+    error: z.string().max(64),
+    error_description: z.string().optional(),
+  }),
+]);
+const CodeTokens = z.object({ access_token: z.string(), id_token: z.string() });
+const GoogleClaims = z.object({ email, email_verified: z.boolean() });
+
+// The flow in progress: its state and its verifier, held by the client that began it and by no
+// script (RFC 9700 §2.1.1).
+const FLOW = '__Host-Http-google';
+const FLOW_SECONDS = 15 * 60;
 
 const bodyOf = <T>(schema: z.ZodType<T>, event: ApiEvent): T => {
   try {
@@ -93,11 +112,9 @@ const bodyOf = <T>(schema: z.ZodType<T>, event: ApiEvent): T => {
   }
 };
 
-/** A claim of a token Cognito has just answered with over TLS, so its signature is not checked. */
-const subjectOf = (jwt: string) =>
-  z
-    .object({ sub: z.guid() })
-    .parse(JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString('utf8'))).sub;
+/** The claims of a token Cognito has just answered with over TLS, so its signature is not checked. */
+const claimsOf = <T>(schema: z.ZodType<T>, jwt: string) =>
+  schema.parse(JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString('utf8')));
 
 /** The client's secret, read from Cognito and cached, so there is no second copy to drift. */
 export const secretOf = (idp: IdentityClient, pool: string, client: string) => {
@@ -117,8 +134,13 @@ export const createRelay = (deps: {
   client: string;
   secret: () => Promise<string>;
   now: () => number;
+  /** The pool's own domain, which only a Google sign-in goes through. */
+  domain: string;
+  /** Where Cognito sends the browser back to: a page of the client's, which calls the relay. */
+  callback: string;
+  fetch: typeof fetch;
 }) => {
-  const { idp, db, pool, client, secret, now } = deps;
+  const { idp, db, pool, client, secret, now, domain, callback, fetch } = deps;
 
   const identified = async (username: string) => {
     const hash = createHmac('sha256', await secret()).update(username + client);
@@ -139,7 +161,10 @@ export const createRelay = (deps: {
 
   const signedIn = async (event: ApiEvent, username: string, tokens?: AuthenticationResultType) => {
     if (!tokens?.AccessToken) throw new Error('Cognito answered without an access token');
-    const user = { userId: subjectOf(tokens.AccessToken), email: username };
+    const user = {
+      userId: claimsOf(z.object({ sub: z.guid() }), tokens.AccessToken).sub,
+      email: username,
+    };
     const at = now();
     const holder = { ...user, accessToken: tokens.AccessToken };
     const session = await createSession(db, holder, at, sessionIdIn(event));
@@ -151,7 +176,7 @@ export const createRelay = (deps: {
     at: number,
   ) => {
     const seconds = Math.floor((expiresAt.getTime() - at) / 1000);
-    return answer(200, { userId, email, expiresAt }, [cookieOf(id, seconds)]);
+    return answer(200, { userId, email, expiresAt }, [cookieOf(SESSION, id, seconds)]);
   };
 
   const respond = async (
@@ -170,6 +195,26 @@ export const createRelay = (deps: {
       throw refusedAs(err, name === 'EMAIL_OTP' ? CODE_REFUSALS : PASSKEY_REFUSALS);
     });
     return signedIn(event, body.email, AuthenticationResult);
+  };
+
+  /** Cognito's token endpoint, which no SDK command covers. */
+  const redeem = async (code: string, verifier: string) => {
+    const res = await fetch(`https://${domain}/oauth2/token`, {
+      method: 'POST',
+      headers: { authorization: `Basic ${btoa(`${client}:${await secret()}`)}` },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        client_id: client,
+        code,
+        redirect_uri: callback,
+        code_verifier: verifier,
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+    const body = (await res.json()) as { error?: string };
+    if (res.ok) return CodeTokens.parse(body);
+    if (body.error === 'invalid_grant') throw new Refusal('auth.googleRefused');
+    throw new Error(`the token endpoint answered ${res.status} ${body.error}`);
   };
 
   const sessionIn = async (event: ApiEvent) => {
@@ -235,6 +280,48 @@ export const createRelay = (deps: {
       });
       return answer(204);
     },
+    'POST /auth/google/start': async () => {
+      const [state, verifier] = [1, 2].map(() => randomBytes(32).toString('base64url'));
+      const url = new URL(`https://${domain}/oauth2/authorize`);
+      url.search = new URLSearchParams({
+        response_type: 'code',
+        client_id: client,
+        redirect_uri: callback,
+        // Named, so Cognito sends the browser straight on and shows no page of its own.
+        identity_provider: 'Google',
+        // The last scope is what registering a passkey takes.
+        scope: 'openid email aws.cognito.signin.user.admin',
+        // Without it a sign-out is followed by the same account, unasked.
+        prompt: 'select_account',
+        state,
+        code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+        code_challenge_method: 'S256',
+      }).toString();
+      return answer(200, { url: url.href }, [cookieOf(FLOW, `${state}.${verifier}`, FLOW_SECONDS)]);
+    },
+    'POST /auth/google/verify': async (event) => {
+      const body = bodyOf(GoogleBody, event);
+      if ('error' in body) {
+        // The linking trigger's key, which Cognito wraps in a sentence (pre-signup.ts).
+        const why = body.error_description ?? '';
+        const key = /auth\.(emailUnverified|unavailable)/.exec(why)?.[0];
+        if (key === 'auth.emailUnverified') throw new Refusal(key);
+        if (key) throw new Error('the linking trigger failed');
+        // Without the person's Google id and address, which Cognito may put there (R-NFR-6).
+        // Cut before the pattern runs: its time grows with the square of the length.
+        const said = `${body.error} ${why}`.slice(0, 1_000);
+        const safe = said.replace(/\d{6,}|\S+@\S+/g, '…').slice(0, 200);
+        console.warn('a Google sign-in came back without a code:', safe);
+        throw new Refusal('auth.googleRefused');
+      }
+      const [state, verifier] = cookieIn(event, FLOW)?.split('.') ?? [];
+      if (!verifier || body.state !== state) throw new Refusal('auth.googleRefused');
+      const tokens = await redeem(body.code, verifier);
+      const google = claimsOf(GoogleClaims, tokens.id_token);
+      if (!google.email_verified) throw new Refusal('auth.emailUnverified');
+      const res = await signedIn(event, google.email, { AccessToken: tokens.access_token });
+      return { ...res, cookies: [...(res.cookies ?? []), cookieOf(FLOW, '', 0)] };
+    },
     'GET /auth/session': async (event) => {
       const session = await sessionIn(event);
       return sessionAnswer(session.id, session, now());
@@ -264,11 +351,14 @@ const idp = new CognitoIdentityProviderClient({});
 const pool = process.env.USER_POOL_ID!;
 const client = process.env.USER_POOL_CLIENT_ID!;
 const secret = secretOf(idp, pool, client);
+const domain = process.env.AUTH_DOMAIN!;
+const callback = process.env.AUTH_CALLBACK!;
 
 export const handler = async (event: ApiEvent) => {
   const db = drizzle({ connection: { host: process.env.DSQL_ENDPOINT!, user: 'relay' } });
   try {
-    return await createRelay({ idp, db, pool, client, secret, now: Date.now })(event);
+    const deps = { idp, db, pool, client, secret, now: Date.now, domain, callback, fetch };
+    return await createRelay(deps)(event);
   } finally {
     await db.$client.end();
   }

@@ -1,6 +1,6 @@
 # Deployment — the backend on AWS
 
-The backend is one SAM stack per environment, `renuix-backend-<env>`, in Europe (Stockholm) `eu-north-1` (`docs/DECISIONS.md`, *Backend region*), beside one mail stack for the account (§7). GitHub Actions deploys the backend (`.github/workflows/deploy-backend.yml`) on every push to `dev` that touches what the bundle holds. No development machine holds long-lived AWS credentials; the mail stack (§7), a policy edit (§3) and a deploy by hand (§5) may run from one, on a short-lived `aws login` session. Everything on this page is done by hand, in the AWS console, CloudShell or the Cloudflare dashboard. All of it but the mail stack is done once, and nothing in the repo recreates it.
+The backend is one SAM stack per environment, `renuix-backend-<env>`, in Europe (Stockholm) `eu-north-1` (`docs/DECISIONS.md`, *Backend region*), beside one mail stack for the account (§7) and one hand-made secret per environment (§8). GitHub Actions deploys the backend (`.github/workflows/deploy-backend.yml`) on every push to `dev` that touches what the bundle holds. No development machine holds long-lived AWS credentials; the mail stack (§7), a policy edit (§3) and a deploy by hand (§5) may run from one, on a short-lived `aws login` session. Everything on this page is done by hand, in the AWS console, CloudShell or the Cloudflare dashboard. All of it but the mail stack is done once, and nothing in the repo recreates it.
 
 The account is Renuix's own, a standalone account outside any AWS Organization: free tiers count per account or per organization, and the budget below watches the whole account (*Backend shape*).
 
@@ -77,6 +77,7 @@ Settings → Environments → **`dev`**, its deployment branches limited to `dev
 | Kind | Name | Value |
 | --- | --- | --- |
 | Secret | `AWS_BACKEND_ROLE_ARN` | `arn:aws:iam::<account-id>:role/renuix-backend-deploy-dev` |
+| Secret | `AUTH_CERTIFICATE_ARN` | the certificate's ARN (§8) |
 | Variable | `AWS_REGION` | `eu-north-1` |
 
 The workflow derives the execution role and the bucket from the account it signs in to, so the account ID appears nowhere in the repo.
@@ -91,14 +92,16 @@ A push to `dev` deploys. `workflow_dispatch` on `dev` deploys again. After the s
 
 ```sh
 corepack enable && pnpm install --frozen-lockfile && cd infra
-for entry in health migrate auth ops; do
+for entry in health migrate auth pre-signup ops; do
   pnpm exec esbuild "src/$entry.ts" --bundle --platform=node --target=node26 --format=cjs \
     --external:pg-native --outfile="dist/$entry.js"
 done
 rm -rf dist/migrations && cp -r migrations dist/
 ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+CERTIFICATE=$(aws acm list-certificates --region us-east-1 --output text \
+  --query "CertificateSummaryList[?DomainName=='auth.dev.renuix.com'].CertificateArn")
 sam deploy --template-file template.yaml --stack-name renuix-backend-dev \
-  --parameter-overrides Environment=dev \
+  --parameter-overrides Environment=dev "AuthCertificateArn=${CERTIFICATE}" \
   --role-arn "arn:aws:iam::${ACCOUNT_ID}:role/renuix-backend-cfn-exec-dev" \
   --s3-bucket "renuix-sam-artifacts-${ACCOUNT_ID}" --s3-prefix dev \
   --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset
@@ -115,6 +118,20 @@ It runs as the administrator, but CloudFormation still acts as the execution rol
 ```sh
 node infra/scripts/auth-check.ts <ApiUrl> <address>          # from the root of the clone
 LATE=1 node infra/scripts/auth-check.ts <ApiUrl> <address>   # a right code past its ten minutes
+```
+
+**The Google check** signs in with Google, registers a passkey on that session, then signs in to the same address with a code and compares the two accounts. The browser's part is by hand: open the URL it prints, pick the account, and paste the address the browser ends on, though nothing answers there. Run it for an address with an account and for one without:
+
+```sh
+node infra/scripts/google-check.ts <ApiUrl> <address>        # from the root of the clone
+```
+
+Google cannot be made to report an address as unverified, so the trigger is asked directly. It must answer `auth.emailUnverified`:
+
+```sh
+aws lambda invoke --function-name renuix-backend-dev-pre-signup --cli-binary-format raw-in-base64-out \
+  --payload '{"triggerSource":"PreSignUp_ExternalProvider","userPoolId":"none","userName":"google_0","request":{"userAttributes":{"email":"nobody@example.com","email_verified":"false"}},"response":{}}' \
+  report.json && cat report.json && rm report.json
 ```
 
 **The ops API check** signs in with a code the same way, then writes a home, reads it back, replays the batch, tries the refusals, sends two conflicting moves at once and a batch too large to store. Each run leaves two test homes on dev:
@@ -213,7 +230,29 @@ aws sesv2 send-email --from-email-address no-reply@renuix.com \
 
 **Never test inbound bounces through SES**: the bounce would count against the sending record R-NFR-12 needs clean. Write from an ordinary mailbox that is not the destination.
 
-## 8. Failure playbook
+## 8. Google sign-in
+
+Once per environment, before the first deploy that has it (*Auth*). In this order, for dev:
+
+1. **DNS.** In Cloudflare, an `A` record `dev` → `192.0.2.1`, **DNS only**, unless `dev.renuix.com` already resolves. Cognito refuses a domain whose parent does not; the address itself does not matter to it.
+2. **The certificate**, in `us-east-1`, the one region CloudFront takes them from: `aws acm request-certificate --region us-east-1 --domain-name auth.dev.renuix.com --validation-method DNS`, then its validation CNAME in Cloudflare, **DNS only**. Its ARN goes into the GitHub environment (§4).
+3. **The Google client.** In the Google Cloud console, a project for this environment alone, as Google asks. Google Auth Platform: audience External, left in Testing with the testers' accounts listed; authorized domain `renuix.com`. A client of type Web application with the one redirect URI `https://auth.dev.renuix.com/oauth2/idpresponse`.
+4. **The secret**, in CloudShell in `eu-north-1`. It asks for the two values, so neither reaches the shell's history:
+
+```sh
+read -rp 'Client ID: ' ID && read -rsp 'Client secret: ' SECRET && echo
+jq -n --arg id "$ID" --arg secret "$SECRET" '{client_id: $id, client_secret: $secret}' > google.json
+aws secretsmanager create-secret --name renuix/dev/google \
+  --description 'Google OAuth client for the dev user pool' --secret-string file://google.json
+rm google.json && unset ID SECRET
+```
+
+5. **Deploy**, the first time by hand (§5): Cognito builds a CloudFront distribution for the domain, which can outlast the workflow's limit.
+6. **DNS again.** A CNAME `auth.dev` → the stack's `AuthDomainTarget` output, **DNS only**: proxied, Cloudflare would answer under its own certificate.
+
+**Changing the secret.** CloudFormation reads it only when the provider itself changes, so a new value alone never reaches Cognito. Add a second secret to the Google client, store it with `aws secretsmanager put-secret-value --secret-id renuix/dev/google --secret-string file://google.json`, name its version in the two references in `template.yaml` (`…:SecretString:client_secret::<version-id>`) and deploy. Disable the old one at Google once the check passes.
+
+## 9. Failure playbook
 
 | Symptom | Cause and fix |
 | --- | --- |
@@ -224,7 +263,10 @@ aws sesv2 send-email --from-email-address no-reply@renuix.com \
 | `was changed after it ran` | Put the migration back as it was and write the change as a new one |
 | A migration fails with `already exists` | An earlier run died between a statement and its record in `drizzle.__drizzle_migrations`. Check that the object matches the SQL, then, connected as `admin`, drop it if it is empty or insert its record by hand; deploy again |
 | Deploy green, `/health` fails | The route or the bundle: the `build` job's smoke test, and the function's log group `/aws/lambda/renuix-backend-dev-health` |
-| `POST /auth/…` answers `auth.unavailable` | The cause is in the log group `/aws/lambda/renuix-backend-dev-auth`; the client is never told it |
+| `POST /auth/…` answers `auth.unavailable` | The cause is in the log group `/aws/lambda/renuix-backend-dev-auth`; the client is never told it. `the linking trigger failed` there means it is in `/aws/lambda/renuix-backend-dev-pre-signup` |
+| `Custom domain is not a valid subdomain` during a deploy | `dev.renuix.com` does not resolve (§8) |
+| Google answers `redirect_uri_mismatch` | The Google client lacks the URI of §8, to the letter |
+| Every Google sign-in answers `auth.googleRefused` | The relay logs the error Cognito came back with. After a change of the secret, check that the provider was deployed with it (§8) |
 | `POST /mutations` or a read answers `api.unavailable` | The cause is in the log group `/aws/lambda/renuix-backend-dev-ops`; the client is never told it |
 | A new pool's first sign-in code never arrives | Ask for another: the one sent right after the email service-linked role was created can be lost. Otherwise the address is not verified while SES is in the sandbox (§7) |
 | `MailFromDomainStatus` is `FAILED` | SES stops looking for the `mail` MX record after 72 hours: fix the record, then set the MAIL FROM domain again with `aws sesv2 put-email-identity-mail-from-attributes --email-identity renuix.com --mail-from-domain mail.renuix.com` |

@@ -75,6 +75,18 @@
         "cognito-idp:DescribeUserPoolClient",
         "cognito-idp:UpdateUserPoolClient",
         "cognito-idp:DeleteUserPoolClient",
+        "cognito-idp:CreateIdentityProvider",
+        "cognito-idp:DescribeIdentityProvider",
+        "cognito-idp:UpdateIdentityProvider",
+        "cognito-idp:DeleteIdentityProvider",
+        "cognito-idp:CreateUserPoolDomain",
+        "cognito-idp:UpdateUserPoolDomain",
+        "cognito-idp:DeleteUserPoolDomain",
+        "cognito-idp:CreateManagedLoginBranding",
+        "cognito-idp:DescribeManagedLoginBranding",
+        "cognito-idp:DescribeManagedLoginBrandingByClient",
+        "cognito-idp:UpdateManagedLoginBranding",
+        "cognito-idp:DeleteManagedLoginBranding",
         "cognito-idp:TagResource",
         "cognito-idp:ListTagsForResource"
       ],
@@ -108,6 +120,12 @@
       "Action": "iam:CreateServiceLinkedRole",
       "Resource": "arn:aws:iam::*:role/aws-service-role/email.cognito-idp.amazonaws.com/AWSServiceRoleForAmazonCognitoIdpEmailService",
       "Condition": { "StringEquals": { "iam:AWSServiceName": "email.cognito-idp.amazonaws.com" } }
+    },
+    {
+      "Sid": "ReadTheGoogleClient",
+      "Effect": "Allow",
+      "Action": "secretsmanager:GetSecretValue",
+      "Resource": "arn:aws:secretsmanager:eu-north-1:*:secret:renuix/dev/google-*"
     },
     {
       "Sid": "Function",
@@ -206,7 +224,11 @@
     {
       "Sid": "NoResourceLevelSupport",
       "Effect": "Allow",
-      "Action": "logs:DescribeLogGroups",
+      "Action": [
+        "logs:DescribeLogGroups",
+        "cognito-idp:DescribeUserPoolDomain",
+        "cloudfront:UpdateDistribution"
+      ],
       "Resource": "*"
     }
   ]
