@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { en, languageOf, uk } from './messages';
 
-/** Every text of a dictionary, as `a.b` and its words. */
+/** Every text of a dictionary, as `a.b` and its words; one with a number in it is given twos. */
 const texts = (node: object, at = ''): [string, string][] =>
-  Object.entries(node).flatMap(([key, value]) =>
-    typeof value === 'string' ? [[at + key, value]] : texts(value, `${at}${key}.`),
-  );
+  Object.entries(node).flatMap(([key, value]): [string, string][] => {
+    if (typeof value === 'string') return [[at + key, value]];
+    if (typeof value === 'function') return [[at + key, value(2, 2)]];
+    return texts(value, `${at}${key}.`);
+  });
 
 /** Texts both languages write the same way. */
 const SHARED = ['name'];
@@ -20,6 +22,18 @@ describe('the dictionaries', () => {
     const english = new Map(texts(en));
     const same = texts(uk).filter(([key, text]) => english.get(key) === text);
     expect(same.map(([key]) => key)).toEqual(SHARED);
+  });
+});
+
+describe('a number and its noun', () => {
+  it.each([
+    [1, '1 рівень', '1 level'],
+    [2, '2 рівні', '2 levels'],
+    [5, '5 рівнів', '5 levels'],
+    [11, '11 рівнів', '11 levels'],
+    [22, '22 рівні', '22 levels'],
+  ])('agree for %i', (n, levelsUk, levelsEn) => {
+    expect([uk.path.all(n), en.path.all(n)]).toEqual([`Усі ${levelsUk}`, `All ${levelsEn}`]);
   });
 });
 

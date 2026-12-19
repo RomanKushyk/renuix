@@ -10,6 +10,9 @@
   --font-data: 'JetBrains Mono Variable', 'Manrope Variable', monospace;
   --default-font-family: var(--font-prose);
   --default-mono-font-family: var(--font-data);
+
+  /* Not a step of the signed scale, yet without it `inset-0` is no class at all. */
+  --spacing-0: 0px;
 }
 
 :root {
@@ -18,4 +21,90 @@
 
 body {
   @apply bg-page text-body text-ink;
+}
+
+/* A state held on for the specimen page: `data-show="hover"` wears the same classes as the real one.
+   Hover itself stays for a pointer that can [Shared parts]. */
+@custom-variant hover {
+  @media (hover: hover) {
+    &:hover {
+      @slot;
+    }
+  }
+  &[data-show='hover'] {
+    @slot;
+  }
+}
+@custom-variant active (&:is(:active, [data-show='active']));
+@custom-variant focus-visible (&:is(:focus-visible, [data-show='focus-visible']));
+
+/* A target of 44 at least around something smaller, which keeps its own size and outline. */
+@utility target {
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    translate: -50% -50%;
+  }
+}
+
+/* What a control changes when it is hovered or pressed [Foundations, Motion]. */
+@utility press-motion {
+  transition:
+    background-color var(--transition-duration-press-in) var(--ease-fade),
+    color var(--transition-duration-press-in) var(--ease-fade),
+    opacity var(--transition-duration-press-in) var(--ease-fade),
+    scale var(--transition-duration-press-in) var(--ease-enter);
+}
+
+/* A floating part the pointer passes through to what is under it, with the box Radix places it in. */
+@utility pointer-through {
+  pointer-events: none;
+
+  [data-radix-popper-content-wrapper]:has(> &) {
+    pointer-events: none;
+  }
+}
+
+/* A part that fades in, and out where something holds it until it is gone, as Radix does. */
+@utility fade-part {
+  animation: fade-in var(--transition-duration-part-in) var(--ease-fade);
+
+  &[data-state='closed'] {
+    animation: fade-out var(--transition-duration-part-out) var(--ease-fade) forwards;
+  }
+}
+
+@utility spinner {
+  animation: turn 1s linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: half 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}
+@keyframes half {
+  50% {
+    opacity: 0.5;
+  }
 }

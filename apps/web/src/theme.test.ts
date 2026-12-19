@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { colors, layout, motion, radius, spacing, text } from '@renuix/theme';
+import { colors, layout, motion, radius, shadow, spacing, text } from '@renuix/theme';
 import { parse } from 'postcss';
 import { expect, it } from 'vitest';
 
@@ -78,6 +78,8 @@ it('theme.css holds the shared values and nothing else', () => {
       ['font-weight-medium', weight('medium')],
       ['font-weight-strong', weight('strong')],
       ...spacing.map((step): [string, string] => [`spacing-${step}`, px(step)]),
+      // What casts none in dark casts a clear one, so the token stays one line.
+      ['shadow-floating', shadow.light.replace(/rgba.*/, 'light-dark($&, transparent)')],
       ['radius-card', px(radius.card)],
       ['radius-sheet', px(radius.sheet)],
       ['radius-wear-bar', px(radius.wearBar)],

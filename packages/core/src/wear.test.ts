@@ -130,3 +130,20 @@ describe('due date', () => {
     expect(wear(filter, coefficients, since, '2027-04-12').status).toBe('overdue');
   });
 });
+
+describe('days overdue', () => {
+  const since = '2027-01-01';
+  const read = (day: number) => wear(consumable(100), [], since, dayAfterNewYear(day));
+
+  it('counts from overdueOn, that day included', () => {
+    expect(read(101).overdueBy).toBe(1);
+    expect(read(102).overdueBy).toBe(2);
+    expect(wear(filter, coefficients, since, '2027-04-12').overdueBy).toBe(1);
+    expect(wear(consumable(365), [], '2023-07-27', '2026-12-19').overdueBy).toBe(876);
+  });
+
+  it('is absent until then, and with no data', () => {
+    expect(read(100)).not.toHaveProperty('overdueBy');
+    expect(wear(filter, [], undefined, since)).not.toHaveProperty('overdueBy');
+  });
+});

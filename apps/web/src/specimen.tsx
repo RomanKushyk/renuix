@@ -1,6 +1,7 @@
 import { formatItemPath } from '@renuix/core';
 import { colors, radius, text } from '@renuix/theme';
 import { useT } from './i18n/use-t';
+import { SpecimenParts } from './specimen-parts';
 
 type Colour = keyof typeof colors.light;
 type Role = keyof typeof text;
@@ -52,6 +53,8 @@ export function Specimen() {
   return (
     <main className="mx-auto flex max-w-widest flex-col gap-32 p-16">
       <h1 className="text-title">{t.name}</h1>
+
+      <SpecimenParts />
 
       <section className="flex flex-col gap-12">
         <h2 className="text-small text-muted">{t.specimen.palette}</h2>
