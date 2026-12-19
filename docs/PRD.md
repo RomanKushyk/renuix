@@ -306,7 +306,7 @@ On desktop the same structure becomes the sidebar shell: rooms in the sidebar, t
 - KPI cards over lists: overdue, due in 30 days, spares missing, spend this year. Every figure derived.
 - Manrope for prose, JetBrains Mono for data (part numbers, dates, figures), tabular numerals.
 - Shape system: no capsules; radius from size; nested radius = inner + gap. Wear bars follow the same rule.
-- Colour only from theme tokens, light and dark, plus status tokens for OK, due soon, overdue.
+- Colour only from theme tokens, light and dark. The neutrals are Quirenote's; the mark, the ink accent and the status tokens are Renuix's own: OK neutral, due soon amber, overdue red, and a green for success messages only. Values: `docs/specs/brand/`.
 - Fluid, soft motion; `prefers-reduced-motion` respected; undo over confirm.
 - Mobile: native lists, gestures and system sheets; item card as a bottom sheet with the primary action in thumb reach; 44 × 44 hit areas.
 - Accessibility: WCAG 2.2 AA contrast, screen-reader labels on wear bars ("72% worn, due 14.03.2027"), Dynamic Type / font scaling.
@@ -458,7 +458,6 @@ Each needs Roman's decision before the phase named; the recommendation is the de
 - [ ] **Label formats** (phase 2): which A4 sheet sizes and which thermal label printers to support first.
 - [ ] **Waitlist gate** (phase 3): what waitlist size justifies the store launch?
 - [ ] **Analytics provider**: a privacy-first, EU-hosted tool; which one?
-- [ ] **Brand identity**: a Quirenote sibling look, or Renuix's own mark and palette? Needs a design session before the first screen.
 - [ ] **Affiliate buy links** with Ukrainian retailers: terms not yet checked.
 - [ ] **Legal**: who publishes in the stores (individual or FOP), privacy policy and terms.
 - [ ] **renuix.app**: buy it as a redirect, or skip?
@@ -477,6 +476,7 @@ Each needs Roman's decision before the phase named; the recommendation is the de
 | Dec 2026 | Pricing proposal: Free (1 home, 25 items), Plus $1.99/mo or $14.99/yr, Family $24.99/yr |
 | 17.12.2026 | Backend region **Europe (Stockholm) `eu-north-1`**: every regional AWS resource there; data stays in the EEA |
 | 18.12.2026 | R-AUTH-1: the email fallback is a **one-time code**, not a magic link: it works in the app that asked for it and survives mail scanners (`docs/DECISIONS.md`, *Auth*) |
+| 19.12.2026 | Brand: **its own mark and accent on Quirenote's system**: an "r" with a loose part, ink as the accent, colour only for state (`docs/DECISIONS.md`, *Brand*) |
 
 ## Sources
 

@@ -49,6 +49,11 @@ Current state only, one topic per section: what is decided, why, and what stays 
 ## Interaction rules
 **Decision.** Every interaction has fluid, soft motion (Reanimated), and the OS reduced-motion setting is respected.
 
+## Brand
+**Decision.** Renuix is a product of its own on Quirenote's system: the type, the shape rules and the warm neutrals are shared; the mark, the accent and the status colours are its own. The mark is an "r" with a loose part. The accent is ink, so colour is kept for state: OK is neutral, due soon is amber, overdue is red, and one green is reserved for success messages and never marks wear. The values, the geometry and the rules are in `docs/specs/brand/`.
+**Why.** The two products do different jobs, and sharing the construction while giving each its own emblem is how small and large vendors keep such apart (Omni, *Unified app icon style*; Google Workspace's icons). Quirenote's bronze sits too close to due soon to tell a button from a warning, and its green too close to overdue for a colour-blind eye. Industrial displays keep the normal state grey so that the abnormal stands out (control.com on ISA-101, a secondary source), and a list of wear bars is read the same way.
+**Rejected.** A visible sibling on the bronze plate: two icons one letter apart. · Cool neutrals of its own: a second set to keep, for a common look. · OK in green: colour on every row, so overdue stands out less. · A hue for the accent: plum, blue and petrol each lead to a neighbour in the category. · The other mark forms and icon grounds: in the spec, each with its reason.
+
 ## Git model
 **Decision.** `dev` integrates; `main` is production and moves only by fast-forward, when a version is cut or on demand. Every change reaches `dev` on a `<type>/<kebab-title>` branch and arrives by squash-merge, no diff too small — `dependabot/…` is the one naming exception. No merge commits; rulesets hold both branches to linear history with no bypass actors. Every `gh` call runs under the pinned `GH_CONFIG_DIR` and `gh auth switch` is forbidden. No git artifact carries AI attribution.
 **Why.** "Small enough to skip the branch" drifts one commit at a time, and only in one direction. Two accounts share the machine's keyring, so switching the global default yanks another repository's session.
