@@ -1,0 +1,21 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/manrope';
+@import '@fontsource-variable/jetbrains-mono';
+@import './theme.css';
+
+/* Manrope for prose, JetBrains Mono for data. The data font has no ₴, which falls to Manrope
+   [Shared parts]. */
+@theme {
+  --font-prose: 'Manrope Variable', sans-serif;
+  --font-data: 'JetBrains Mono Variable', 'Manrope Variable', monospace;
+  --default-font-family: var(--font-prose);
+  --default-mono-font-family: var(--font-data);
+}
+
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  @apply bg-page text-body text-ink;
+}

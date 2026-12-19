@@ -14,11 +14,13 @@ pnpm workspace:
 | Path | What |
 | --- | --- |
 | `apps/mobile` | iOS and Android app, Expo (React Native) with Expo Router |
+| `apps/web` | Web dashboard, React with Vite and Tailwind; one specimen page of the theme so far |
 | `packages/core` | Pure domain layer shared by every app; no platform imports |
 | `packages/theme` | The signed colours, type, sizes and motion as plain values; a test holds them to `docs/specs/` |
+| `packages/lint` | The lint rules both apps share: no colour or text written in a component |
 | `infra` | AWS backend: SAM template, Lambda handlers, deploy roles; setup in `docs/reference/DEPLOYMENT.md` |
 
-A web dashboard (`apps/web`) comes later. The backend deploys from GitHub Actions; a repair may be deployed by hand (`docs/reference/DEPLOYMENT.md`, §5).
+The backend deploys from GitHub Actions; a repair may be deployed by hand (`docs/reference/DEPLOYMENT.md`, §5).
 
 ## Run
 
@@ -27,6 +29,7 @@ Requires Node 22+ and pnpm 10.
 ```sh
 pnpm install
 pnpm mobile        # Expo dev server; open in Expo Go or a dev build
+pnpm web           # the web app, http://localhost:3482
 pnpm lint
 pnpm typecheck
 pnpm test

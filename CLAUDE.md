@@ -1,9 +1,10 @@
 # Renuix — household supplies tracker
 
-Tracks the consumables in a home: rooms, a nested path to every part (closet › nightstand › filter › cartridge), exact part names with replacement history, wear with coefficients, reminders derived from it, adding by QR code. One pnpm workspace: `apps/mobile` the iOS and Android app (Expo, React Native, Expo Router), `packages/core` the pure domain layer every app imports, `packages/theme` the signed colours, type, sizes and motion, `infra/` the AWS backend (deployed from GitHub Actions, never from a machine, except a first deploy, a repair or a policy edit by hand on a short-lived `aws login` session: `docs/reference/DEPLOYMENT.md`). A web dashboard (`apps/web`) comes later. The product spec is the Renuix PRD, `docs/PRD.md`; its requirement IDs (`R-TREE-3`, `R-REM-2`…) are stable and issues cite them.
+Tracks the consumables in a home: rooms, a nested path to every part (closet › nightstand › filter › cartridge), exact part names with replacement history, wear with coefficients, reminders derived from it, adding by QR code. One pnpm workspace: `apps/mobile` the iOS and Android app (Expo, React Native, Expo Router), `apps/web` the web dashboard (React, Vite, Tailwind), a specimen of the theme until its first screens, `packages/core` the pure domain layer every app imports, `packages/theme` the signed colours, type, sizes and motion, `packages/lint` the lint rules the apps share, `infra/` the AWS backend (deployed from GitHub Actions, never from a machine, except a first deploy, a repair or a policy edit by hand on a short-lived `aws login` session: `docs/reference/DEPLOYMENT.md`). The product spec is the Renuix PRD, `docs/PRD.md`; its requirement IDs (`R-TREE-3`, `R-REM-2`…) are stable and issues cite them.
 
 ## Commands
 - `pnpm mobile` — the Expo dev server, port 3481. The owner usually has one running: check the port and attach before starting another.
+- `pnpm web` — the web app's dev server, port 3482; a taken port is an error, so attach to the one running.
 - Gates, all four before any merge: `pnpm lint && pnpm typecheck && pnpm test && pnpm format:check`.
 - Native packages go in with `pnpm --filter @renuix/mobile exec expo install <pkg>`, never a bare `pnpm add`, so versions match the Expo SDK. `apps/mobile/AGENTS.md` holds Expo's own rules: read it before touching an Expo or React Native API.
 
@@ -16,7 +17,7 @@ Tracks the consumables in a home: rooms, a nested path to every part (closet ›
 6. Squash-merge into `dev` with `Closes #N` in the body; push `dev`. The `work-issue` skill is this list as a procedure; `work-issues` runs a batch of up to five.
 
 ## Definition of Done
-Every acceptance criterion ticked · a behaviour change has a test, a bug fix started from a failing one · gates green · UI verified on the running app: Expo web at 360 and 768, and an iOS or Android simulator when the change is native · a changed decision rewritten in `docs/DECISIONS.md` in the same branch · reviewed within the cap · squash-merged with `Closes #N`, `dev` pushed.
+Every acceptance criterion ticked · a behaviour change has a test, a bug fix started from a failing one · gates green · UI verified on the running app: the web app at 360, 768 and 1440, Expo web at 360 and 768, and an iOS or Android simulator when the change is native · a changed decision rewritten in `docs/DECISIONS.md` in the same branch · reviewed within the cap · squash-merged with `Closes #N`, `dev` pushed.
 
 ## Git
 - `dev` integrates; `main` is production and moves only by fast-forward from `dev` when a version is cut. Never branch from `main`; never push to it directly.

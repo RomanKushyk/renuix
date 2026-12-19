@@ -1,0 +1,110 @@
+/* The signed values from packages/theme [Brand]; theme.test.ts compares this file with it, whole.
+   Tailwind's own theme is dropped, so its colours, sizes and breakpoints draw nothing. */
+@theme {
+  --*: initial;
+
+  --color-page: light-dark(#efeae2, #111110);
+  --color-card: light-dark(#f8f5ef, #19181a);
+  --color-panel: light-dark(#e7e0d5, #201f22);
+  --color-hairline: light-dark(#ddd5c8, #2a282c);
+  --color-ink: light-dark(#1c1a19, #eceae7);
+  --color-muted: light-dark(#5e5955, #a3a19e);
+  --color-accent: light-dark(#1c1a19, #eceae7);
+  --color-on-accent: light-dark(#f8f5ef, #1c1a19);
+  --color-ok-bar: light-dark(#847e77, #6e6a68);
+  --color-due-soon: light-dark(#8e5e01, #e5b15b);
+  --color-overdue: light-dark(#7f2828, #d8796f);
+  --color-success: light-dark(#217766, #87c7ae);
+  --color-error: light-dark(#7f2828, #d8796f);
+  --color-edge: light-dark(#847e77, #6e6a68);
+  --color-floating: light-dark(#f8f5ef, #201f22);
+  --color-scrim: light-dark(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.64));
+
+  /* In rem, so text follows the browser's own size, and the breakpoints with it [Foundations]. */
+  --text-title: 1.75rem;
+  --text-title--line-height: 2.125rem;
+  --text-title--font-weight: 600;
+  --text-title--letter-spacing: -0.01em;
+  --text-head: 1.25rem;
+  --text-head--line-height: 1.625rem;
+  --text-head--font-weight: 600;
+  --text-row: 1.0625rem;
+  --text-row--line-height: 1.375rem;
+  --text-row--font-weight: 600;
+  --text-body: 1rem;
+  --text-body--line-height: 1.375rem;
+  --text-body--font-weight: 400;
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.25rem;
+  --text-small--font-weight: 400;
+  --text-label: 0.75rem;
+  --text-label--line-height: 1rem;
+  --text-label--font-weight: 400;
+  --text-kpi: 1.5rem;
+  --text-kpi--line-height: 1.875rem;
+  --text-kpi--font-weight: 600;
+  --text-big: 2rem;
+  --text-big--line-height: 2.5rem;
+  --text-big--font-weight: 600;
+  --font-weight-medium: 500;
+  --font-weight-strong: 600;
+
+  --breakpoint-wide: 48rem;
+  --breakpoint-docked: 75rem;
+  --container-widest: 90rem;
+
+  /* Named by their px, so `p-16` is 16px, not Tailwind's usual 4rem. */
+  --spacing-4: 4px;
+  --spacing-8: 8px;
+  --spacing-12: 12px;
+  --spacing-16: 16px;
+  --spacing-20: 20px;
+  --spacing-24: 24px;
+  --spacing-32: 32px;
+  --spacing-48: 48px;
+
+  --radius-card: 16px;
+  --radius-sheet: 24px;
+  --radius-wear-bar: 2px;
+
+  --transition-duration-press-in: 120ms;
+  --transition-duration-press-out: 120ms;
+  --transition-duration-part-in: 220ms;
+  --transition-duration-part-out: 120ms;
+  --transition-duration-screen-in: 220ms;
+  --transition-duration-screen-out: 90ms;
+  --transition-duration-sheet-in: 260ms;
+  --transition-duration-sheet-out: 220ms;
+  --transition-duration-wear-bar: 400ms;
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-leave: cubic-bezier(0.4, 0, 1, 1);
+  --ease-fade: cubic-bezier(0, 0, 0.58, 1);
+}
+
+:root {
+  @media (width >= 48rem) {
+    --text-title: 1.625rem;
+    --text-title--line-height: 2rem;
+    --text-head: 1.125rem;
+    --text-head--line-height: 1.5rem;
+    --text-row: 0.9375rem;
+    --text-row--line-height: 1.25rem;
+    --text-body: 0.875rem;
+    --text-body--line-height: 1.25rem;
+    --text-small: 0.8125rem;
+    --text-small--line-height: 1.125rem;
+  }
+
+  /* A part that travels or scales drops that movement itself; what is left fades in this time. */
+  @media (prefers-reduced-motion: reduce) {
+    --transition-duration-press-in: 120ms;
+    --transition-duration-press-out: 120ms;
+    --transition-duration-part-in: 120ms;
+    --transition-duration-part-out: 120ms;
+    --transition-duration-screen-in: 120ms;
+    --transition-duration-screen-out: 120ms;
+    --transition-duration-sheet-in: 120ms;
+    --transition-duration-sheet-out: 120ms;
+    --transition-duration-wear-bar: 0ms;
+  }
+}

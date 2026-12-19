@@ -8,6 +8,7 @@
   },
   "scripts": {
     "mobile": "pnpm --filter @renuix/mobile start",
+    "web": "pnpm --filter @renuix/web dev",
     "lint": "pnpm -r lint",
     "typecheck": "tsc --noEmit && pnpm -r typecheck",
     "test": "vitest run && pnpm -r test",
