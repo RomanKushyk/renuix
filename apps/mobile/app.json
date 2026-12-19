@@ -25,7 +25,6 @@
       "package": "com.renuix.app"
     },
     "web": {
-      "output": "server",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
@@ -33,11 +32,76 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "backgroundColor": "#efeae2",
+          "dark": {
+            "backgroundColor": "#111110"
+          },
+          "ios": {
+            "image": "./assets/images/splash-icon-ios.png"
+          },
+          "android": {
+            "image": "./assets/images/splash-icon.png",
+            "imageWidth": 160,
+            "dark": {
+              "image": "./assets/images/splash-icon-dark.png"
+            }
+          }
         }
-      ]
+      ],
+      [
+        "expo-font",
+        {
+          "android": {
+            "fonts": [
+              {
+                "fontFamily": "Manrope",
+                "fontDefinitions": [
+                  {
+                    "path": "@expo-google-fonts/manrope/400Regular/Manrope_400Regular.ttf",
+                    "weight": 400
+                  },
+                  {
+                    "path": "@expo-google-fonts/manrope/500Medium/Manrope_500Medium.ttf",
+                    "weight": 500
+                  },
+                  {
+                    "path": "@expo-google-fonts/manrope/600SemiBold/Manrope_600SemiBold.ttf",
+                    "weight": 600
+                  }
+                ]
+              },
+              {
+                "fontFamily": "JetBrains Mono",
+                "fontDefinitions": [
+                  {
+                    "path": "@expo-google-fonts/jetbrains-mono/400Regular/JetBrainsMono_400Regular.ttf",
+                    "weight": 400
+                  },
+                  {
+                    "path": "@expo-google-fonts/jetbrains-mono/500Medium/JetBrainsMono_500Medium.ttf",
+                    "weight": 500
+                  },
+                  {
+                    "path": "@expo-google-fonts/jetbrains-mono/600SemiBold/JetBrainsMono_600SemiBold.ttf",
+                    "weight": 600
+                  }
+                ]
+              }
+            ]
+          },
+          "ios": {
+            "fonts": [
+              "@expo-google-fonts/manrope/400Regular/Manrope_400Regular.ttf",
+              "@expo-google-fonts/manrope/500Medium/Manrope_500Medium.ttf",
+              "@expo-google-fonts/manrope/600SemiBold/Manrope_600SemiBold.ttf",
+              "@expo-google-fonts/jetbrains-mono/400Regular/JetBrainsMono_400Regular.ttf",
+              "@expo-google-fonts/jetbrains-mono/500Medium/JetBrainsMono_500Medium.ttf",
+              "@expo-google-fonts/jetbrains-mono/600SemiBold/JetBrainsMono_600SemiBold.ttf"
+            ]
+          }
+        }
+      ],
+      "expo-localization"
     ],
     "experiments": {
       "typedRoutes": true,

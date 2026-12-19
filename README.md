@@ -35,7 +35,7 @@ pnpm format:check
 
 Add native packages with `pnpm --filter @renuix/mobile exec expo install <pkg>` so versions match the Expo SDK.
 
-The app's icons are drawn from the SVG files in `docs/specs/brand/`. After a change there, run `node scripts/app-icons.ts` and commit the PNGs; a test compares the two.
+The app's icons and launch images are drawn from the SVG files in `docs/specs/brand/`. After a change there, run `node scripts/app-icons.ts` and commit the PNGs; a test compares the two.
 
 ## How work is done
 

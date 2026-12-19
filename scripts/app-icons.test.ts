@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { colors } from '../packages/theme/src/index.ts';
 import { drawIcon, ICON_FILES, type IconFile, IMAGES } from './app-icons.ts';
 
 const MOBILE = join(IMAGES, '../..');
@@ -74,6 +75,47 @@ describe('the app icons', () => {
   );
 });
 
+/** The disc of a launch image: its colour, how much of the canvas it spans, and the mark on it. */
+function disc(file: IconFile) {
+  const { pixels, size } = drawIcon(file);
+  const centre = size / 2;
+  const ground = hex(pixels, centre * 4);
+  const mark = hex(pixels, (centre * size + Math.round(size * 0.33)) * 4);
+  const rows = { disc: [] as number[], mark: [] as number[] };
+  for (let i = 0; i < size * size; i++) {
+    if (pixels[i * 4 + 3]! < 128) continue;
+    const y = Math.floor(i / size);
+    const colour = hex(pixels, i * 4);
+    if (rows.disc.at(-1) !== y) rows.disc.push(y);
+    if (colour === mark && rows.mark.at(-1) !== y) rows.mark.push(y);
+  }
+  return {
+    ground,
+    mark,
+    cornerAlpha: pixels[3]!,
+    spans: rows.disc.length / size,
+    markHeight: rows.mark.length / size,
+    markCentre: (rows.mark[0]! + rows.mark.at(-1)! + 1) / 2 / size,
+  };
+}
+
+describe('the launch images', () => {
+  it.each([
+    ['splash-icon.png', '#f8f5ef', '#1c1a19'],
+    ['splash-icon-dark.png', '#201f22', '#eceae7'],
+  ] as const)('%s is a disc of %s with the mark in %s', (file, ground, mark) => {
+    const drawn = disc(file);
+    expect(drawn).toMatchObject({ ground, mark, cornerAlpha: 0, spans: 1 });
+    expect(drawn.markHeight).toBeCloseTo(2 / 3, 2);
+    expect(drawn.markCentre).toBeCloseTo(0.5, 2);
+  });
+
+  it('splash-icon-ios.png shows nothing', () => {
+    const { pixels } = drawIcon('splash-icon-ios.png');
+    expect(pixels.every((channel) => channel === 0)).toBe(true);
+  });
+});
+
 describe('apps/mobile', () => {
   const { expo } = JSON.parse(readFileSync(join(MOBILE, 'app.json'), 'utf8'));
 
@@ -92,11 +134,33 @@ describe('apps/mobile', () => {
     expect(expo.web.favicon).toBe('./assets/images/favicon.png');
   });
 
+  it('launches on the page colour, with the disc on Android and nothing on iOS', () => {
+    const splash = expo.plugins.find(
+      (plugin: unknown) => [plugin].flat()[0] === 'expo-splash-screen',
+    );
+    expect(splash[1]).toEqual({
+      backgroundColor: colors.light.page,
+      dark: { backgroundColor: colors.dark.page },
+      ios: { image: './assets/images/splash-icon-ios.png' },
+      android: {
+        image: './assets/images/splash-icon.png',
+        // The plugin's canvas is in dp, so this is the disc's own width.
+        imageWidth: 160,
+        dark: { image: './assets/images/splash-icon-dark.png' },
+      },
+    });
+  });
+
+  it('wears the signed colours alone', () => {
+    const signed: string[] = [...Object.values(colors.light), ...Object.values(colors.dark)];
+    const worn = JSON.stringify(expo).match(/#[0-9a-f]{3,8}\b/gi) ?? [];
+    expect(worn.filter((colour) => !signed.includes(colour))).toEqual([]);
+  });
+
   it('keeps no other file in assets', () => {
     const files = readdirSync(join(MOBILE, 'assets'), { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile())
       .map((entry) => entry.name);
-    // The launch screen's image is the launch screen's own.
-    expect(files.sort()).toEqual([...ICON_FILES, 'splash-icon.png'].sort());
+    expect(files.sort()).toEqual([...ICON_FILES].sort());
   });
 });
