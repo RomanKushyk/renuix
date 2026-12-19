@@ -1,5 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
-import { send, startClock, type Clock } from '@renuix/core';
+import { restamp, send, startClock, type Clock } from '@renuix/core';
 import { drizzle } from 'drizzle-orm/pglite';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -209,6 +209,26 @@ describe('POST /mutations', () => {
     expect(await everything()).toEqual(before);
     expect(await post([within])).toEqual(accepted([within]));
     expect((await everything()).nodes.map((n) => n.id)).toContain(HALL);
+  });
+
+  it('applies a refused op once when it comes again with its id and a new stamp', async () => {
+    const ops = setUp();
+    await post(ops);
+    const ahead = create(hall, NOW + 60 * MINUTE);
+    expect(await post([ahead])).toEqual([
+      200,
+      { results: [{ id: ahead.id, error: 'op.stampAhead' }] },
+    ]);
+
+    const again = restamp(clock, ops[3].stamp, [ahead], NOW).ops;
+    expect(again[0].id).toBe(ahead.id);
+    expect(await post(again)).toEqual(accepted(again));
+    const stored = await everything();
+    expect(stored.nodes.find((n) => n.id === HALL)?.stamps.id).toBe(again[0].stamp);
+    expect(stored.applied.filter((a) => a.id === ahead.id)).toHaveLength(1);
+
+    expect(await post(again)).toEqual(accepted(again));
+    expect(await everything()).toEqual(stored);
   });
 
   it('refuses a malformed creation with its key, as any other op', async () => {
