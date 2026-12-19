@@ -34,6 +34,8 @@ pnpm format:check
 
 Add native packages with `pnpm --filter @renuix/mobile exec expo install <pkg>` so versions match the Expo SDK.
 
+The app's icons are drawn from the SVG files in `docs/specs/brand/`. After a change there, run `node scripts/app-icons.ts` and commit the PNGs; a test compares the two.
+
 ## How work is done
 
 Issues and the `Renuix` project board are the task list; `CLAUDE.md` holds the rules and `.claude/skills/` the procedures (`triage-issue`, `plan-epic`, `order-milestone`, `work-issue`, `work-issues`). What the product must do: `docs/PRD.md`. Why things are the way they are: `docs/DECISIONS.md`.

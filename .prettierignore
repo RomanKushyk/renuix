@@ -2,8 +2,6 @@
 # one-word edit would rewrite the whole block.
 *.md
 pnpm-lock.yaml
-# Expo-generated asset manifests keep the shape Expo writes.
-apps/mobile/assets/
 # The dev server rewrites these on every run; prettier reads only the root .gitignore.
 apps/mobile/.expo/
 apps/mobile/expo-env.d.ts

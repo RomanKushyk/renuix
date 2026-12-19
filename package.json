@@ -15,6 +15,7 @@
     "format:check": "prettier --check ."
   },
   "devDependencies": {
+    "@resvg/resvg-wasm": "2.6.2",
     "@types/node": "^26.6.12",
     "prettier": "^3.10.3",
     "typescript": "~6.0.3",
