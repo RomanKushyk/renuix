@@ -59,7 +59,7 @@ An "r" in two pieces: a tall stem that stays, and a loose part beside it that ge
 | on accent | `#f8f5ef` | `#1c1a19` | text and icons on an accent or success fill |
 | OK bar | `#847e77` | `#6e6a68` | the wear bar while nothing is due |
 | due soon | `#8e5e01` | `#e5b15b` | bar, label and icon |
-| overdue | `#7f2828` | `#d8796f` | bar, label, icon and the overdue count |
+| overdue | `#7f2828` | `#d8796f` | bar, label, icon and the overdue count (and errors, under their own name: [*Foundations*](../foundations/README.md), *Colour names*) |
 | success | `#217766` | `#87c7ae` | reserved for confirming that an action worked; nothing uses it yet |
 
 The accent has ink's values and its own name, so the two can part later without a search through the code.
@@ -70,7 +70,7 @@ The accent has ink's values and its own name, so the two can part later without 
 - **A status is never colour alone.** It always has its word and an icon beside the bar (WCAG 2.2, 1.4.1).
 - **Ink looks like text, so a control needs a second sign:** a link is underlined and 600; a secondary button is filled with 13% accent over the card; a selected navigation row has the same fill, and its label is ink and 600 beside muted neighbours; focus is a 2 px accent outline, 2 px away.
 - **Contrast:** text at least 4.5:1 (WCAG 2.2, 1.4.3). Wear bars, the focus outline and any edge a control is recognised by, at least 3:1 against the page or card around them (1.4.11). A secondary button is recognised by its label, so its faint fill is not such an edge. The OK bar is below 3:1 against its own track, so the wear is always printed beside the bar as a percentage.
-- **Where status may stand:** status and success text and wear bars stand on page or card only. They fall short on the 13% fill, and due soon and success text also on the light panel. A selected row that shows wear is therefore not marked with that fill; its screen's brief settles how.
+- **Where status may stand:** status and success text and wear bars stand on page or card only. They fall short on the 13% fill, and due soon and success text also on the light panel. A selected row that shows wear is therefore not marked with that fill; its screen's brief settles how. (*Foundations*, *Colour names*, adds one ground: a floating surface, in both themes.)
 - **Separation:** due soon, overdue, the accent and the OK bar stay at least 10 apart from each other, and success at least 10 from due soon and overdue. The measure is OKLab distance × 100, the smallest across normal vision and full protanopia, deuteranopia and tritanopia (Machado et al.). The 10 is this project's threshold, not a standard. In light, success and the OK bar do not pass it, one more reason success is never a wear state.
 
 ## Rejected
@@ -117,4 +117,4 @@ The accent has ink's values and its own name, so the two can part later without 
 
 ## Not decided here
 
-The splash screen, the layout of any screen, the red badge on a room card, how a selected row with a wear bar is marked, illustrations and store artwork.
+The splash screen (since settled in [*Foundations*](../foundations/README.md), *The launch screen*), the layout of any screen, the red badge on a room card, how a selected row with a wear bar is marked, illustrations and store artwork.
