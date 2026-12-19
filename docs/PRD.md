@@ -313,9 +313,86 @@ On desktop the same structure becomes the sidebar shell: rooms in the sidebar, t
 
 ### Screens that need a design brief before code
 
-Room list and room screen with breadcrumbs · item card with wear bar and history · Supplies (urgency) list · scanner · QR label sheet · onboarding with room templates · notification actions · paywall with regional prices · desktop sidebar shell.
+Every screen, sheet, notification and printable of v1, one table per release, each in the order it is designed: a screen comes after the ones it is built from. *Design* names the section of `docs/specs/` and the issue that writes it, or the epic that plans the brief. *Waits on* names the open question the design cannot be finished without. Could requirements are not listed; they get an entry when they are taken.
 
-**Validate before building:** a tree test with five people on tasks such as "find the cartridge for the kitchen water filter", counting taps and failures.
+Every screen is built from two sections that come first: *Foundations* (#41), with the launch screen, and *Shared parts* (#42), with the empty, loading, offline, waiting, refused and failed states.
+
+#### Phase 2: web dashboard alpha
+
+| Screen | Requirements | Surface | Design | Waits on |
+| --- | --- | --- | --- | --- |
+| Desktop sidebar; phone shell with its tabs and header | R-PLAT-2 | Web | *Navigation and Home* (#48) | |
+| Home with its KPIs | R-PLAT-2, R-ITEM-6 | Web | *Navigation and Home* (#48) | |
+| Item card, as a side panel and a bottom sheet, with Replaced and undo | R-TREE-3, R-ITEM-2, R-ITEM-4, R-ITEM-5, R-ITEM-6, R-REPL-1, R-REPL-2, R-REPL-5, R-FIND-5 | Web | *Item card* (#49) | **Coefficient bounds** |
+| Changing a replacement's date, product, price or note, or deleting it with undo | R-REPL-2, R-REPL-3, R-REPL-5 | Web | *Item card* (#49) | |
+| An item's history | R-REPL-4 | Web | *Item card* (#49) | |
+| History tab with its filters | R-REPL-4 | Web | *Item card* (#49) | |
+| Supplies | R-FIND-1 | Web | *Supplies and rooms* (#50) | |
+| Rooms, with a card for each | R-TREE-2 | Web | *Supplies and rooms* (#50) | |
+| Room | R-TREE-3, R-TREE-5 | Web | *Supplies and rooms* (#50) | |
+| Level of a place, device or part | R-TREE-3, R-TREE-4 | Web | *Supplies and rooms* (#50) | |
+| Form for a room, place, device or part | R-TREE-1, R-SETUP-4 | Web | *Forms and organising* (#51) | |
+| Coefficient library | R-ITEM-4 | Web | *Forms and organising* (#51) | **Coefficient bounds** |
+| Item form, with the last-replaced date and the spare count | R-TREE-1, R-ITEM-1, R-ITEM-2, R-ITEM-3 (days), R-ITEM-4, R-ITEM-6, R-REPL-5, R-SETUP-4 | Web | *Forms and organising* (#51) | **Coefficient bounds** |
+| Moving and reordering | R-TREE-1, R-TREE-6 | Web | *Forms and organising* (#51) | |
+| Deleting, with undo | R-TREE-1, R-REPL-2 | Web | *Forms and organising* (#51) | |
+| Sign-in, with the return from Google | R-AUTH-1 | Web | *Sign-in and settings* (#52) | |
+| Entering the emailed code | R-AUTH-1 | Web | *Sign-in and settings* (#52) | |
+| Adding a passkey | R-AUTH-1 | Web | *Sign-in and settings* (#52) | |
+| Creating the first home, and the home while it is empty | R-PLAT-3 | Web | *Sign-in and settings* (#52) | **Language** |
+| Settings: language, theme, home, account | R-AUTH-1, R-PLAT-3, R-PLAT-4 | Web | *Sign-in and settings* (#52) | **Language** |
+| Data export, as JSON | R-PLAT-6 | Web | *Sign-in and settings* (#52) | |
+| Choosing what to print and on which sheet, with a preview | R-QR-1 | Web | *Label sheet* (#53) | **Label formats** |
+| The label and the printed sheet | R-QR-1 | Print | *Label sheet* (#53) | **Label formats** |
+
+#### Phase 3: demand check
+
+| Screen | Requirements | Surface | Design | Waits on |
+| --- | --- | --- | --- | --- |
+| Waitlist page: the form with its states, what a person agrees to when they leave an address, and the picture a shared link shows | R-NFR-6, R-NFR-8 | Web | #21 | **Analytics provider**, **Legal** |
+| Privacy policy and terms pages | R-NFR-6, R-NFR-8 | Web | #21 | **Analytics provider**, **Legal** |
+
+#### Phase 4: mobile v1
+
+| Screen | Requirements | Surface | Design | Waits on |
+| --- | --- | --- | --- | --- |
+| Native variants of the shared parts and of the phase 2 screens the phone shares | R-FIND-1, R-FIND-5 | Phone | #20 | |
+| Where the phone shows that it is offline, and the changes that wait or were refused | R-PLAT-1 | Phone | #20 | |
+| Search, with the last five items before anything is typed | R-FIND-2, R-FIND-3 | Phone, web | #20 | |
+| Adding a photo to a room or an item | R-TREE-2 | Phone, web | #20 | **Photos on Free** |
+| Sign in with Apple | R-AUTH-1 | Phone, web | #20 | |
+| Sign-in email with the code | R-AUTH-1 | Email | #20 | |
+| Deleting the account and all its data | R-AUTH-3 | Phone, web | #20 | |
+| Suggested interval in the item form | R-ITEM-1, R-SETUP-3 | Phone, web | #20 | **Default coefficient and interval values** |
+| Onboarding: rooms from a template, then their suggested consumables | R-SETUP-1, R-SETUP-2, R-SETUP-3 | Phone, web | #20 | **Default coefficient and interval values**, **Photos on Free** |
+| Scanner, with the camera permission and an unused label | R-QR-3 | Phone | #20 | |
+| The page a label opens without the app | R-QR-2 | Web | #20 | **Label without the app** |
+| Asking for the notification permission | R-REM-2, R-REM-3 | Phone | #20 | |
+| Weekly digest | R-REM-3 | Notification | #20 | |
+| Overdue alert, with Replaced and Snooze | R-REM-2, R-REM-3 | Notification | #20 | **Snooze** |
+| The plan's limit, the trial offer near it, the paywall with regional prices, and the current plan in settings with restoring a purchase | R-PLAT-5 | Phone, web | #20 | **Free tier contents**, **Free limit**, **Photos on Free**, **Web checkout**, **Lifetime unlock** |
+| Store listings: the texts, the screenshots and the Google Play feature graphic | R-PLAT-3 | Stores | #20 | **Legal** |
+
+The Shoulds follow, as time allows:
+
+| Screen | Requirements | Surface | Design | Waits on |
+| --- | --- | --- | --- | --- |
+| Units other than days, and entering a meter reading | R-ITEM-3 | Phone, web | #20 | |
+| Filling an item from a photo of its old label | R-ITEM-7 | Phone | #20 | |
+| Filling an item from its barcode | R-QR-4 | Phone | #20 | |
+| Printing blank labels | R-QR-5 | Web, print | #20 | |
+| Collections | R-TREE-7 | Phone, web | #20 | |
+| Search scopes | R-FIND-4 | Phone, web | #20 | |
+| Lead time and quiet hours, in settings | R-REM-4 | Phone | #20 | |
+| Home-screen widget | R-REM-6 | Phone | #20 | |
+| Shopping list | R-SHOP-1 | Phone, web | #20 | |
+
+#### No screen of their own
+
+- R-AUTH-2: where the session is held; a person only ever meets sign-in.
+- R-REM-1 and R-REM-5: how notifications are scheduled; what they show is listed above.
+
+**Validate on the web alpha:** a tree test with five people on tasks such as "find the cartridge for the kitchen water filter", counting taps and failures.
 
 ## Release plan and scope
 
@@ -454,8 +531,11 @@ Each needs Roman's decision before the phase named; the recommendation is the de
 - [ ] **Lifetime unlock** at about $39: offer it at launch? *Recommend after 3 months of data.*
 - [ ] **Coefficient bounds** (phase 1): clamp the effective interval, for example to between 25% and 200% of base, so stacked coefficients cannot produce absurd intervals? *Recommend yes.*
 - [ ] **Default coefficient and interval values** (phase 1): which sources back the library (manufacturer guidance per type)?
+- [ ] **Language** (phase 2): does the language belong to the home, as it is stored now, or to each person? *Recommend the person, with the device's language until they choose.*
 - [ ] **Label without the app** (phase 2): a scanned label opens sign-in, then the node; never a public page. *Recommend this, for privacy.*
 - [ ] **Label formats** (phase 2): which A4 sheet sizes and which thermal label printers to support first.
+- [ ] **Photos on Free** (phase 4): the plan table gives photos to Plus, yet every room card shows one (R-TREE-2). Which photos are free? *Recommend room photos on Free, item photos on Plus.*
+- [ ] **Snooze** (phase 4): how long does Snooze put an overdue alert off (R-REM-2)? *Recommend until the next day, at the alert time.*
 - [ ] **Waitlist gate** (phase 3): what waitlist size justifies the store launch?
 - [ ] **Analytics provider**: a privacy-first, EU-hosted tool; which one?
 - [ ] **Affiliate buy links** with Ukrainian retailers: terms not yet checked.
@@ -477,6 +557,7 @@ Each needs Roman's decision before the phase named; the recommendation is the de
 | 17.12.2026 | Backend region **Europe (Stockholm) `eu-north-1`**: every regional AWS resource there; data stays in the EEA |
 | 18.12.2026 | R-AUTH-1: the email fallback is a **one-time code**, not a magic link: it works in the app that asked for it and survives mail scanners (`docs/DECISIONS.md`, *Auth*) |
 | 19.12.2026 | Brand: **its own mark and accent on Quirenote's system**: an "r" with a loose part, ink as the accent, colour only for state (`docs/DECISIONS.md`, *Brand*) |
+| 19.12.2026 | Search on the web and adding photos ship in **phase 4**, designed with the phone's; the web alpha's room cards have no photo |
 
 ## Sources
 
