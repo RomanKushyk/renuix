@@ -130,7 +130,7 @@ A place, a device or a part, with everything inside it. It is a room's screen wi
 
 A place, a device or a part that holds one thing opens that thing (R-TREE-4).
 
-- **A room is never skipped,** however little is in it, and neither is the Rooms screen with one room. Core skips both today: #60.
+- **A room is never skipped,** however little is in it, and neither is the Rooms screen with one room.
 - **The heading names the whole way,** "Шафа › Тумба › **Зволожувач**" / "Closet › Nightstand › **Humidifier**": what is skipped muted and 400, what opens as any other heading.
 - **One that comes down to a single item,** at once or through others, opens that item's card. Its heading has its own name alone, and the levels between stand in the item's row.
 - **A step of a path opens its own level,** skipped or not (R-TREE-3), or nothing could ever be added to it.

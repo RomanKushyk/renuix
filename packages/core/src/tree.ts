@@ -56,13 +56,15 @@ export function breadcrumb(state: HomeState, nodeId: string): string[] | null {
   return [state.homeId, ...entries.map((entry) => entry.value.id).reverse()];
 }
 
-// Where a tap lands: down through every level with one live child (R-TREE-4). A crumb opens its
-// level as it is, not through this, or a skipped level could never get a second child.
+// Where a tap lands: past each place, device or part with one live child, never a room (R-TREE-4).
+// A crumb opens its level as it is, or a skipped level could never get a second child.
 export function drillDown(
   state: HomeState,
   nodeId: string,
 ): { levelId: string; skipped: string[] } | null {
-  if (nodeId !== state.homeId && !isLive(state, nodeId)) return null;
+  const isHome = nodeId === state.homeId;
+  if (!isHome && !isLive(state, nodeId)) return null;
+  if (isHome || state.nodes[nodeId]!.value.kind === 'room') return { levelId: nodeId, skipped: [] };
   const skipped: string[] = [];
   let levelId = nodeId;
   // `checkNesting` gives a consumable no children, so the walk always stops on it.

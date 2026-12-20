@@ -322,7 +322,7 @@ describe('the breadcrumb walks up to the home (R-TREE-3)', () => {
   });
 });
 
-describe('a level with one child opens the child (R-TREE-4)', () => {
+describe('a place, device or part with one child opens the child, a room never (R-TREE-4)', () => {
   const [BEDROOM, CLOSET, SHELF, DRAWER] = [0x20, 0x21, 0x22, 0x23].map(id);
   const home = run(
     emptyHome(HOME),
@@ -332,13 +332,36 @@ describe('a level with one child opens the child (R-TREE-4)', () => {
     node(DRAWER, 'place', CLOSET, 'Drawer'),
   );
 
-  it('skips a room with a lone closet and lands on the closet, the room kept in the path', () => {
-    expect(drillDown(home, BEDROOM)).toEqual({ levelId: CLOSET, skipped: [BEDROOM] });
-    expect(breadcrumb(home, CLOSET)).toEqual([HOME, BEDROOM, CLOSET]);
+  const item = (nodeId: string, parentId: string, name: string) =>
+    node(nodeId, 'consumable', parentId, name, { interval: { value: 30, unit: 'days' } });
+
+  it('opens a room itself, with one place in it or one item', () => {
+    expect(drillDown(home, BEDROOM)).toEqual({ levelId: BEDROOM, skipped: [] });
+    const bulb = run(
+      emptyHome(HOME),
+      node(BEDROOM, 'room', HOME, 'Bedroom'),
+      item(id(0x25), BEDROOM, 'Bulb'),
+    );
+    expect(drillDown(bulb, BEDROOM)).toEqual({ levelId: BEDROOM, skipped: [] });
   });
 
-  it('treats the home as a level: a lone room is opened too', () => {
-    expect(drillDown(home, HOME)).toEqual({ levelId: CLOSET, skipped: [HOME, BEDROOM] });
+  it('stays on a home with one room', () => {
+    expect(drillDown(home, HOME)).toEqual({ levelId: HOME, skipped: [] });
+  });
+
+  it('goes through a place, a device and a part down to a lone item, naming them in order', () => {
+    const [HUMIDIFIER, FILTER, CARTRIDGE] = [0x26, 0x27, 0x28].map(id);
+    const deep = run(
+      emptyHome(HOME),
+      node(BEDROOM, 'room', HOME, 'Bedroom'),
+      node(CLOSET, 'place', BEDROOM, 'Closet'),
+      node(HUMIDIFIER, 'device', CLOSET, 'Humidifier'),
+      node(FILTER, 'part', HUMIDIFIER, 'Filter'),
+      item(CARTRIDGE, FILTER, 'Cartridge'),
+    );
+    const skipped = [CLOSET, HUMIDIFIER, FILTER];
+    expect(drillDown(deep, CLOSET)).toEqual({ levelId: CARTRIDGE, skipped });
+    expect(breadcrumb(deep, CARTRIDGE)).toEqual([HOME, BEDROOM, ...skipped, CARTRIDGE]);
   });
 
   it('stays on a level with several children', () => {
@@ -347,10 +370,7 @@ describe('a level with one child opens the child (R-TREE-4)', () => {
 
   it('opens a lone consumable and never goes past it', () => {
     expect(drillDown(seeded, STAGE)).toEqual({ levelId: STAGE, skipped: [] });
-    const lone = run(
-      seeded,
-      node(id(0x24), 'consumable', STAGE, 'Membrane', { interval: { value: 30, unit: 'days' } }),
-    );
+    const lone = run(seeded, item(id(0x24), STAGE, 'Membrane'));
     expect(drillDown(lone, STAGE)).toEqual({ levelId: id(0x24), skipped: [STAGE] });
     expect(drillDown(lone, id(0x24))).toEqual({ levelId: id(0x24), skipped: [] });
   });
