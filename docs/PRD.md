@@ -191,9 +191,9 @@ Every requirement has a stable ID and a MoSCoW priority for v1; acceptance crite
 | ID | Requirement | v1 |
 | --- | --- | --- |
 | R-REPL-1 | One-tap Replaced logs today, the last product fitted, the user, and decrements spares | Must |
-| R-REPL-2 | Undo toast for 5 seconds instead of a confirmation dialog; after a delete it stays until it is closed or the next change is made | Must |
+| R-REPL-2 | Undo toast for 5 seconds instead of a confirmation dialog; after a delete it stays until it is closed or the next change is made. Deleting an item that has prices in its history first asks whether to take them out of the spending too | Must |
 | R-REPL-3 | Change date, product, price or note in one more tap when they differ | Must |
-| R-REPL-4 | History per item and a global History tab: who replaced what, when, with which product, at what price | Must |
+| R-REPL-4 | History per item and a global History tab: who replaced what, when, with which product, at what price. A deleted item's replacements stay in the tab, marked | Must |
 | R-REPL-5 | Backdate a replacement, including the "last replaced" date at setup | Must |
 
 ### Finding items (FIND)
@@ -302,7 +302,7 @@ On desktop the same structure becomes the sidebar shell: the four destinations a
 
 ### Design system (carried over from Quirenote)
 
-- Two shells, one breakpoint at 768 px. On a wide window the item card is docked beside the list. Type, spacing, radius, icons, motion, elevation, text at 200% and the look of an error: `docs/specs/foundations/`. Controls, rows, the path, sheets and messages, with every state: `docs/specs/shared-parts/`. The sidebar, the phone shell and Home: `docs/specs/navigation-and-home/`.
+- Two shells, one breakpoint at 768 px. On a wide window the item card is docked beside the list. Type, spacing, radius, icons, motion, elevation, text at 200% and the look of an error: `docs/specs/foundations/`. Controls, rows, the path, sheets and messages, with every state: `docs/specs/shared-parts/`. The sidebar, the phone shell and Home: `docs/specs/navigation-and-home/`. The item card, Replaced and the history: `docs/specs/item-card/`.
 - KPI cards over lists: overdue, due in 30 days, spares missing, spend this year. Every figure derived.
 - Manrope for prose, JetBrains Mono for data (part numbers, dates, figures), tabular numerals.
 - Shape system: no capsules; radius from size; nested radius = inner + gap. Wear bars follow the same rule.
@@ -359,6 +359,7 @@ Every screen is built from two sections that come first: *Foundations* (#41), wi
 | Native variants of the shared parts and of the phase 2 screens the phone shares | R-FIND-1, R-FIND-5 | Phone | #20 | |
 | Where the phone shows that it is offline, and the changes that wait or were refused | R-PLAT-1 | Phone | #20 | |
 | Search, with the last five items before anything is typed | R-FIND-2, R-FIND-3 | Phone, web | #20 | |
+| Search in the History tab | R-REPL-4 | Phone, web | *Item card* (#49) | |
 | Adding a photo to a room or an item | R-TREE-2 | Phone, web | #20 | **Photos on Free** |
 | Sign in with Apple | R-AUTH-1 | Phone, web | #20 | |
 | Sign-in email with the code | R-AUTH-1 | Email | #20 | |

@@ -2,7 +2,7 @@
 
 What stands around every screen, and the one screen that is about the home itself: the sidebar with the four destinations and the rooms, the phone's header and tab bar, the change between the two at 768, the place of the item panel, and Home with its four figures. Colours are in [*Brand*](../brand/README.md); type, spacing, radius, icons, motion and the widths of the shells in [*Foundations*](../foundations/README.md); the counter, the item row, the sheets and the messages in [*Shared parts*](../shared-parts/README.md).
 
-The lists, the room and the item in the pictures are specimens: Supplies and the rooms are designed in #50, the item in #49, settings in #52.
+The lists, the room and the item in the pictures are specimens: Supplies and the rooms are designed in #50, the item and the History tab in [*Item card*](../item-card/README.md), settings in #52.
 
 ## Renders
 
@@ -95,7 +95,7 @@ The address stays the same, so nothing that was open is lost. An open item chang
 - **The place** is as wide as the panel and as tall as the sidebar: a hairline and radius 16, with no fill. In its centre, in body and muted: "Оберіть річ зі списку, і тут буде її знос, запас та історія." / "Choose an item in the list to see its wear, spares and history here."
 - So the list keeps its width when an item opens and closes.
 - While the list has nothing to choose, because it is loading, empty or did not arrive, the place keeps its edge and has no words.
-- Supplies and a room have this place. Home has none, since nothing on it opens an item, and its cards take the width.
+- Supplies and a room have this place. Home has none, since nothing on it opens an item, and its cards take the width. (Neither has the History tab: [*Item card*](../item-card/README.md), *The History tab*.)
 
 ### Home
 
@@ -187,4 +187,4 @@ The title, the home's name 4 under it in small and muted, 16 under that the four
 
 ## Not decided here
 
-How Supplies shows that it is narrowed to one figure, the order of the rooms, what stands above a room's title, and what the sidebar marks while a level inside a room is open (#50). How History is narrowed to a year, whether the replacements of a deleted item stay in it, and so in the sum, and what stands in the panel's place there (#49). The same place on the Rooms screen, and the count on a room card (#50). Where a room or an item added from Home or the sidebar is shown while it waits, or when it was refused (#51). What stands when a person has no home yet, and what the settings row opens (#52). Search, and the scanner's own screens.
+How Supplies shows that it is narrowed to one figure, the order of the rooms, what stands above a room's title, and what the sidebar marks while a level inside a room is open (#50). How History is narrowed to a year, whether the replacements of a deleted item stay in it, and so in the sum, and what stands in the panel's place there: since settled in [*Item card*](../item-card/README.md). The same place on the Rooms screen, and the count on a room card (#50). Where a room or an item added from Home or the sidebar is shown while it waits, or when it was refused (#51). What stands when a person has no home yet, and what the settings row opens (#52). Search, and the scanner's own screens.

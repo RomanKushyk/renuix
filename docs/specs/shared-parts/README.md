@@ -101,7 +101,7 @@ The figure over its caption, on a card. It is a link to the list it counts, name
 
 ### History row
 
-- **What was replaced leads.** Inside an item that is the product that was fitted, and with none named, "Замінено" / "Replaced". In the History tab it is the item, and the product stands under it.
+- **What was replaced leads.** Inside an item that is the product that was fitted, and with none named, "Замінено" / "Replaced". In the History tab it is the item, and the product stands under it. (Which words of the product: [*Item card*](../item-card/README.md), *The history in the item*.)
 - The date is at the right, body and muted. Under them, small and muted: the person at the left, the price at the right, and the note on a line of its own. What was not entered takes no space.
 - What leads is the button that opens the replacement to change it, named by it and the date, and its area covers the row, as the link does in an item row. So the person, the price and the note are read on their own.
 - JetBrains Mono as Google Fonts serves it has no ₴, so the sign is set in Manrope, and the web loads Manrope's `cyrillic-ext` subset for it.
@@ -128,7 +128,7 @@ The figure over its caption, on a card. It is a link to the list it counts, name
 | Close button | no | yes |
 
 - **A name that a person typed is never bent or put in lower case.** Ukrainian therefore has it after a colon, since "замінено" asks for another case.
-- **Place:** on a phone 16 from the sides and above the tab bar; from 768 in the bottom left corner, 16 from the edges and 400 wide, or 360 while a panel lies over the page, so that it never covers it. On a phone it lies over a sheet's last button, so the sheet can be scrolled until that button is clear of it.
+- **Place:** on a phone 16 from the sides and above the tab bar; from 768 in the bottom left corner, 16 from the edges and 400 wide, or 360 while a panel lies over the page, so that it never covers it. On a phone it lies over a sheet's last button, so the sheet can be scrolled until that button is clear of it. (Over an item's card, whose button is pinned, it stands above that button: [*Item card*](../item-card/README.md), *What stays in sight*.)
 - **The 5 seconds wait** while the message is hovered or focused, or the tab is hidden. Replaced has a second way back, its row in history. A delete has none, so it has no time limit.
 - The action is "Повернути" / "Undo". The message is a `status`, so it is announced without taking focus, and Alt + T moves focus to it. While a sheet, a panel or a dialog is open, the message belongs to it for the keyboard and a screen reader.
 - The success green is for Replaced alone.
@@ -258,4 +258,4 @@ Words and one action, on a card with padding 20: a head, a sentence in body and 
 
 ## Not decided here
 
-The layout of any screen, and a read that failed (the shells, Home and their states: since settled in [*Navigation and Home*](../navigation-and-home/README.md)). Native variants of these parts (#20). Whether Replaced closes the sheet on a phone (#49). What happens to typed text when a form is closed (#51). The words for the other `auth.*` refusals (#52).
+The layout of any screen, and a read that failed (the shells, Home and their states: since settled in [*Navigation and Home*](../navigation-and-home/README.md)). Native variants of these parts (#20). Whether Replaced closes the sheet on a phone (it does not: [*Item card*](../item-card/README.md), *After Replaced*). What happens to typed text when a form is closed (#51). The words for the other `auth.*` refusals (#52).

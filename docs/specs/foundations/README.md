@@ -74,7 +74,7 @@ Buttons and fields are 48 tall, rows of navigation 44, and every target is at le
 | 18 | in a button, a menu, the sidebar, a message |
 | 22 | alone: the header, the tab bar |
 
-Set so far: overdue `triangle-alert`, due soon `clock`, OK `circle-check`, error `circle-alert`, Replaced `check`, Delete `trash-2`, Supplies `package`, Rooms `door-open`, History `history`, Home `house`, scan `scan-line`, search `search`, a step of a path `chevron-right`, Edit `pencil`, Add `plus`, Undo `undo-2`.
+Set so far: overdue `triangle-alert`, due soon `clock`, OK `circle-check`, error `circle-alert`, Replaced `check`, Delete `trash-2`, Supplies `package`, Rooms `door-open`, History `history`, Home `house`, scan `scan-line`, search `search`, a step of a path `chevron-right`, Edit `pencil`, Add `plus`, Undo `undo-2`. (More since: [*Item card*](../item-card/README.md).)
 
 ### Colour names
 
@@ -89,7 +89,7 @@ Every value but the scrim is one the palette already has: error is overdue's, ed
 
 - **An error** is a 2 px error border, and under the field its message: the icon and the words in error, 600. A failed action says so on a card: the icon and the first sentence in error, the rest in ink, and a link to try again.
 - **Error and overdue share one red.** The word and the icon tell them apart: overdue has the triangle and stands beside a wear bar, an error has the circle and says what to do. The rest of *Brand*'s rules hold for error as they do for overdue.
-- **Delete is ink with its icon.** It is a text button, or a row in a menu, and never the filled one. It happens at once and the undo bar offers it back, so there is no confirm dialog. What undo cannot bring back, such as an account, is settled by that screen's brief.
+- **Delete is ink with its icon.** It is a text button, or a row in a menu, and never the filled one. It happens at once and the undo bar offers it back, so there is no confirm dialog. What undo cannot bring back, such as an account, is settled by that screen's brief. (One question has a filled Delete: an item with prices in its history, [*Item card*](../item-card/README.md), *A deleted item*.)
 - **Status, success and error text and wear bars may stand on a floating surface** in both themes, and so may a field's edge: in dark, the panel value carries them all at the contrast *Brand* asks for. An inset panel in light still may not.
 
 ### Elevation
