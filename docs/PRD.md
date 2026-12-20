@@ -298,11 +298,11 @@ Five of the six ways to an item skip the tree; every one ends on the same item c
 | Red badge on a device needing attention | Wear badge per item; overdue count per room card |
 | Setup rights vs use rights | Owner edits the tree; members log replacements |
 
-On desktop the same structure becomes the sidebar shell: rooms in the sidebar, the selected room's tree and items in the main pane, the item card as a side panel. A global scan / search action sits in the mobile header.
+On desktop the same structure becomes the sidebar shell: the four destinations and the rooms in the sidebar, the selected room's tree and items in the main pane, the item card as a side panel. A global scan / search action sits in the mobile header.
 
 ### Design system (carried over from Quirenote)
 
-- Two shells, one breakpoint at 768 px. On a wide window the item card is docked beside the list. Type, spacing, radius, icons, motion, elevation, text at 200% and the look of an error: `docs/specs/foundations/`. Controls, rows, the path, sheets and messages, with every state: `docs/specs/shared-parts/`.
+- Two shells, one breakpoint at 768 px. On a wide window the item card is docked beside the list. Type, spacing, radius, icons, motion, elevation, text at 200% and the look of an error: `docs/specs/foundations/`. Controls, rows, the path, sheets and messages, with every state: `docs/specs/shared-parts/`. The sidebar, the phone shell and Home: `docs/specs/navigation-and-home/`.
 - KPI cards over lists: overdue, due in 30 days, spares missing, spend this year. Every figure derived.
 - Manrope for prose, JetBrains Mono for data (part numbers, dates, figures), tabular numerals.
 - Shape system: no capsules; radius from size; nested radius = inner + gap. Wear bars follow the same rule.
@@ -462,7 +462,7 @@ The product must feel instant on a phone, work in a basement with no signal, and
 | R-NFR-4 | Reliability | API availability ≥ 99.5% monthly; no data loss: point-in-time recovery on the database, versioned S3 |
 | R-NFR-5 | Security | TLS everywhere; tokens never reach web JavaScript; every op checks home membership on the server; photos served by short-lived signed URLs |
 | R-NFR-6 | Privacy | GDPR-grade by default: data minimisation, export and delete in-app, no third-party ad trackers, privacy-respecting analytics only; store privacy labels accurate |
-| R-NFR-7 | Accessibility | WCAG 2.2 AA; VoiceOver and TalkBack labels on every control; font scaling to 200% without loss; tab labels alone stop earlier (`docs/specs/foundations/`, *Text at 200%*) |
+| R-NFR-7 | Accessibility | WCAG 2.2 AA; VoiceOver and TalkBack labels on every control; font scaling to 200% without loss; the tab bar alone stops earlier (`docs/specs/foundations/`, *Text at 200%*) |
 | R-NFR-8 | Localisation | All strings in uk and en catalogues; no prose in `packages/core` (it returns keys); plural rules per language |
 | R-NFR-9 | Cost | Infra under $10 a month below 10,000 MAU (free tiers of DSQL, Cognito, Lambda) |
 | R-NFR-10 | Quality | Core logic unit-tested; the main flow covered by end-to-end tests on web and mobile; CI gates lint, typecheck, test, format |

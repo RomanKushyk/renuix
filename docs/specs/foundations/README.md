@@ -56,7 +56,7 @@ Two densities, one set of roles. Size / line height:
 | a sheet | 24, on the corners that do not touch the screen's edge |
 | a wear bar, 6 tall in a list and 8 in the item panel | 2 |
 
-A control that grows because its label wraps keeps the radius of its one-line height. There are no capsules.
+A control that grows because its label wraps keeps the radius of its one-line height. There are no capsules. (One thing is round, the count of what is overdue: [*Navigation and Home*](../navigation-and-home/README.md), *The count*.)
 
 ### Controls
 
@@ -118,7 +118,7 @@ Times are in ms. Movement enters on `cubic-bezier(.22,1,.36,1)` and leaves on `c
 | --- | --- | --- |
 | below 768 | one column, margin 16, the tab bar | a bottom sheet |
 | 768 to 1199 | the sidebar, 216, and one column | a panel over the page, 360 wide, at the right, 16 from the edges |
-| 1200 and wider | the sidebar, the list and the item panel | docked, 360 wide |
+| 1200 and wider | the sidebar, the list and the item panel (Home has no panel: [*Navigation and Home*](../navigation-and-home/README.md)) | docked, 360 wide |
 | wider than 1440 | the same, capped at 1440 with its margins and centred | docked |
 
 ### Text at 200%
@@ -127,7 +127,7 @@ Times are in ms. Movement enters on `cubic-bezier(.22,1,.36,1)` and leaves on `c
 - **A phone follows the system's text size** through the same roles, and past 200% by the same rules. Spacing stays.
 - **Nothing is cut, shortened or put in a smaller size to fit,** with the one exception below. What stands at the right of a line drops under what is at its left; counters side by side stack; fields, rows and buttons grow; a sheet scrolls.
 - **An icon in a line of text grows with the text, its line included:** on the web the drawn icon is scaled in CSS, on a phone both its size and its line are multiplied by the font scale. The icons of the header and the tab bar, and the lockup, do not.
-- **Tab labels stop at 150%, the one exception.** At 200% the four Ukrainian labels touch each other at 360. The app sets `maxFontSizeMultiplier`, the web `min(0.75rem, 18px)`; zooming the page still enlarges them there.
+- **Tab labels stop at 150%, the one exception.** At 200% the four Ukrainian labels touch each other at 360. The app sets `maxFontSizeMultiplier`, the web `min(0.75rem, 18px)`; zooming the page still enlarges them there. (Two more since: the count on a tab stops with its label, and the arrow of the settings row does not grow: [*Navigation and Home*](../navigation-and-home/README.md).)
 
 ### The launch screen
 
@@ -183,4 +183,4 @@ The disc is 160 dp across, centred. The mark takes two thirds of its height, as 
 
 ## Not decided here
 
-The states of a control (hover, pressed, disabled, loading) the fill of a field on a card or a floating surface, the form a sheet takes at 768 and wider, and the empty, offline and refused states: since settled in [*Shared parts*](../shared-parts/README.md). The icon for Move: the specimen borrows the one of Rooms. The layout of any screen. Illustrations.
+The states of a control (hover, pressed, disabled, loading) the fill of a field on a card or a floating surface, the form a sheet takes at 768 and wider, and the empty, offline and refused states: since settled in [*Shared parts*](../shared-parts/README.md). The icon for Move: the specimen borrows the one of Rooms. The layout of any screen (the two shells, the panel's place with nothing open, and Home: since settled in [*Navigation and Home*](../navigation-and-home/README.md)). Illustrations.

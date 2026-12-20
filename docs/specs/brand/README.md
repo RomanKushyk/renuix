@@ -45,6 +45,8 @@ An "r" in two pieces: a tall stem that stays, and a loose part beside it that ge
 | The phone header | 28 | 7 | 10 | 16 |
 | The desktop sidebar | 36 | 9 | 12 | 17 |
 
+(The phone's header has since lost its lockup: [*Navigation and Home*](../navigation-and-home/README.md), *The phone shell*. The phone size stays for a screen outside the shell.)
+
 ### The palette
 
 | Token | Light | Dark | Use |
@@ -56,7 +58,7 @@ An "r" in two pieces: a tall stem that stays, and a loose part beside it that ge
 | ink | `#1c1a19` | `#eceae7` | text |
 | muted | `#5e5955` | `#a3a19e` | secondary text, the OK label |
 | accent | `#1c1a19` | `#eceae7` | primary buttons, links, selection, focus, the plate |
-| on accent | `#f8f5ef` | `#1c1a19` | text and icons on an accent or success fill |
+| on accent | `#f8f5ef` | `#1c1a19` | text and icons on an accent or success fill (and the number on an overdue fill: [*Navigation and Home*](../navigation-and-home/README.md), *The count*) |
 | OK bar | `#847e77` | `#6e6a68` | the wear bar while nothing is due |
 | due soon | `#8e5e01` | `#e5b15b` | bar, label and icon |
 | overdue | `#7f2828` | `#d8796f` | bar, label, icon and the overdue count (and errors, under their own name: [*Foundations*](../foundations/README.md), *Colour names*) |
@@ -67,10 +69,10 @@ The accent has ink's values and its own name, so the two can part later without 
 ### The rules
 
 - **Colour is for attention.** OK is neutral. Only due soon and overdue colour a wear bar, and success never does.
-- **A status is never colour alone.** It always has its word and an icon beside the bar (WCAG 2.2, 1.4.1).
+- **A status is never colour alone.** It always has its word and an icon beside the bar (WCAG 2.2, 1.4.1). (The count of what is overdue is a number in a filled circle, with neither: [*Navigation and Home*](../navigation-and-home/README.md), *The count*.)
 - **Ink looks like text, so a control needs a second sign:** a link is underlined and 600; a secondary button is filled with 13% accent over the card; a selected navigation row has the same fill, and its label is ink and 600 beside muted neighbours; focus is a 2 px accent outline, 2 px away.
 - **Contrast:** text at least 4.5:1 (WCAG 2.2, 1.4.3). Wear bars, the focus outline and any edge a control is recognised by, at least 3:1 against the page or card around them (1.4.11). A secondary button is recognised by its label, so its faint fill is not such an edge. The OK bar is below 3:1 against its own track, so the wear is always printed beside the bar as a percentage.
-- **Where status may stand:** status and success text and wear bars stand on page or card only. They fall short on the 13% fill, and due soon and success text also on the light panel. A selected row that shows wear is therefore not marked with that fill; its screen's brief settles how (since settled in [*Shared parts*](../shared-parts/README.md), *Item row*). (*Foundations*, *Colour names*, adds one ground: a floating surface, in both themes.)
+- **Where status may stand:** status and success text and wear bars stand on page or card only. They fall short on the 13% fill, and due soon and success text also on the light panel. A selected row that shows wear is therefore not marked with that fill; its screen's brief settles how (since settled in [*Shared parts*](../shared-parts/README.md), *Item row*). (*Foundations*, *Colour names*, adds one ground: a floating surface, in both themes. The count of what is overdue may stand on the 13% fill, since its number has a ground of its own: [*Navigation and Home*](../navigation-and-home/README.md).)
 - **Separation:** due soon, overdue, the accent and the OK bar stay at least 10 apart from each other, and success at least 10 from due soon and overdue. The measure is OKLab distance × 100, the smallest across normal vision and full protanopia, deuteranopia and tritanopia (Machado et al.). The 10 is this project's threshold, not a standard. In light, success and the OK bar do not pass it, one more reason success is never a wear state.
 
 ## Rejected
@@ -117,4 +119,4 @@ The accent has ink's values and its own name, so the two can part later without 
 
 ## Not decided here
 
-The splash screen (since settled in [*Foundations*](../foundations/README.md), *The launch screen*), the layout of any screen, the red badge on a room card, how a selected row with a wear bar is marked (since settled in [*Shared parts*](../shared-parts/README.md), *Item row*), illustrations and store artwork.
+The splash screen (since settled in [*Foundations*](../foundations/README.md), *The launch screen*), the layout of any screen, the red badge on a room card (the count in the sidebar and on a tab since settled in [*Navigation and Home*](../navigation-and-home/README.md); the card is #50's), how a selected row with a wear bar is marked (since settled in [*Shared parts*](../shared-parts/README.md), *Item row*), illustrations and store artwork.
