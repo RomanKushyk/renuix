@@ -91,7 +91,7 @@ Name and percentage; path and part number; the bar; status and due date. Padding
 ### Path
 
 - **In a row it is text:** small and muted, with `chevron-right` of 12 between the steps. It wraps between two levels, never inside one that fits on a line.
-- **In an item it is navigation.** A path that fits on one line is shown whole, and each step is a link to its level.
+- **In an item it is navigation.** A path that fits on one line is shown whole, and each step is a link to its level. (Over the title of a level too: [*Supplies and rooms*](../supplies-and-rooms/README.md), *A level*.)
 - **One that does not fit** shows the parent, with `corner-left-up` of 16 before it, and a button "Усі 5 рівнів" / "All 5 levels" with a chevron. It opens the levels in place, from the room down: one a line, 44 high, each 16 further in and marked `corner-down-right`. Every one is a link.
 - It is a `nav` named "Шлях" / "Path", around an ordered list. The button carries `aria-expanded`.
 

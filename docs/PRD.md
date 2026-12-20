@@ -167,7 +167,7 @@ Every requirement has a stable ID and a MoSCoW priority for v1; acceptance crite
 | R-TREE-1 | Create, rename, reorder, move and delete rooms, places, devices, parts and consumables under the nesting rules | Must |
 | R-TREE-2 | Room cards show a photo, the room name, item count and an overdue / due-soon badge | Must |
 | R-TREE-3 | Every item shows its path as a breadcrumb; each crumb jumps to that level | Must |
-| R-TREE-4 | A level with exactly one child opens the child directly | Must |
+| R-TREE-4 | A place, device or part with exactly one child opens the child directly; a room is never skipped | Must |
 | R-TREE-5 | A room screen lists every consumable inside it flat, path as a grey subtitle, sorted by urgency | Must |
 | R-TREE-6 | Move a subtree to another parent; history and labels move with it | Must |
 | R-TREE-7 | Collections across rooms | Should |
@@ -264,7 +264,7 @@ Every requirement has a stable ID and a MoSCoW priority for v1; acceptance crite
 - [ ] Undo within 5 seconds restores the previous state exactly, including spare count and scheduled notification.
 - [ ] A consumable at 101 days of a 180-day interval with k = 0.7 and k = 0.8 shows Overdue on its card, its room badge, the Supplies tab and the widget.
 - [ ] A typed search for a part number with one wrong character finds the item and shows its full path.
-- [ ] A level with one child is skipped when drilling down; the breadcrumb still shows it.
+- [ ] A place, device or part with one child is skipped when drilling down, a room never; the breadcrumb still shows what was skipped.
 - [ ] With the phone offline, Replaced works, the item updates, and the op syncs once online with no duplicate.
 
 ## Key flows and UX
@@ -302,8 +302,8 @@ On desktop the same structure becomes the sidebar shell: the four destinations a
 
 ### Design system (carried over from Quirenote)
 
-- Two shells, one breakpoint at 768 px. On a wide window the item card is docked beside the list. Type, spacing, radius, icons, motion, elevation, text at 200% and the look of an error: `docs/specs/foundations/`. Controls, rows, the path, sheets and messages, with every state: `docs/specs/shared-parts/`. The sidebar, the phone shell and Home: `docs/specs/navigation-and-home/`. The item card, Replaced and the history: `docs/specs/item-card/`.
-- KPI cards over lists: overdue, due in 30 days, spares missing, spend this year. Every figure derived.
+- Two shells, one breakpoint at 768 px. On a wide window the item card is docked beside the list. Type, spacing, radius, icons, motion, elevation, text at 200% and the look of an error: `docs/specs/foundations/`. Controls, rows, the path, sheets and messages, with every state: `docs/specs/shared-parts/`. The sidebar, the phone shell and Home: `docs/specs/navigation-and-home/`. The item card, Replaced and the history: `docs/specs/item-card/`. Supplies, the rooms and the levels inside them: `docs/specs/supplies-and-rooms/`.
+- KPI cards on Home, each opening its list: overdue, due in 30 days, spares missing, spend this year. Every figure derived.
 - Manrope for prose, JetBrains Mono for data (part numbers, dates, figures), tabular numerals.
 - Shape system: no capsules; radius from size; nested radius = inner + gap. Wear bars follow the same rule.
 - Colour only from theme tokens, light and dark. The neutrals are Quirenote's; the mark, the ink accent and the status tokens are Renuix's own: OK neutral, due soon amber, overdue red, and a green for success messages only. Values: `docs/specs/brand/`.
@@ -559,6 +559,7 @@ Each needs Roman's decision before the phase named; the recommendation is the de
 | 18.12.2026 | R-AUTH-1: the email fallback is a **one-time code**, not a magic link: it works in the app that asked for it and survives mail scanners (`docs/DECISIONS.md`, *Auth*) |
 | 19.12.2026 | Brand: **its own mark and accent on Quirenote's system**: an "r" with a loose part, ink as the accent, colour only for state (`docs/DECISIONS.md`, *Brand*) |
 | 19.12.2026 | Search on the web and adding photos ship in **phase 4**, designed with the phone's; the web alpha's room cards have no photo |
+| 20.12.2026 | R-TREE-4: **a room is never skipped**, however little is in it (`docs/DECISIONS.md`, *Supplies and rooms*) |
 
 ## Sources
 

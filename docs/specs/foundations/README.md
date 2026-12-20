@@ -44,7 +44,7 @@ Two densities, one set of roles. Size / line height:
 
 ### Spacing
 
-4, 8, 12, 16, 20, 24, 32, 48, and nothing between them. The screen's margin is 16, the gap between panes 20, the gap between cards 12, and 8 between counters on a phone. An icon stands 8 from its word, or 12 in a menu, the sidebar and a message. The lockup keeps the gaps of *Brand*.
+4, 8, 12, 16, 20, 24, 32, 48, and nothing between them. The screen's margin is 16, the gap between panes 20, the gap between cards 12, and 8 between counters on a phone. (The cards of rooms are 8 apart on a phone too: [*Supplies and rooms*](../supplies-and-rooms/README.md), *Rooms*.) An icon stands 8 from its word, or 12 in a menu, the sidebar and a message. The lockup keeps the gaps of *Brand*.
 
 ### Radius
 
@@ -56,11 +56,11 @@ Two densities, one set of roles. Size / line height:
 | a sheet | 24, on the corners that do not touch the screen's edge |
 | a wear bar, 6 tall in a list and 8 in the item panel | 2 |
 
-A control that grows because its label wraps keeps the radius of its one-line height. There are no capsules. (One thing is round, the count of what is overdue: [*Navigation and Home*](../navigation-and-home/README.md), *The count*.)
+A control that grows because its label wraps keeps the radius of its one-line height. There are no capsules. (One thing is round, the count of what is overdue: [*Navigation and Home*](../navigation-and-home/README.md), *The count*. A room's picture is 8: [*Supplies and rooms*](../supplies-and-rooms/README.md).)
 
 ### Controls
 
-Buttons and fields are 48 tall, rows of navigation 44, and every target is at least 44 × 44, so icons side by side in the header stand 44 apart, centre to centre. These heights are minimums, so text can grow them. A field on the page is filled with card.
+Buttons and fields are 48 tall, rows of navigation 44, and every target is at least 44 × 44, so icons side by side in the header stand 44 apart, centre to centre. These heights are minimums, so text can grow them. (The buttons over a list, filters, grouping and Add, are 44: [*Item card*](../item-card/README.md), *The History tab*; [*Supplies and rooms*](../supplies-and-rooms/README.md), *Add*.) A field on the page is filled with card.
 
 ### Icons
 
@@ -70,9 +70,9 @@ Buttons and fields are 48 tall, rows of navigation 44, and every target is at le
 | --- | --- |
 | 12 | between the steps of a path |
 | 14 | in a line of small text, such as a status |
-| 16 | beside a field's error |
+| 16 | beside a field's error (and in the buttons over a list, from 768 in Add: [*Supplies and rooms*](../supplies-and-rooms/README.md)) |
 | 18 | in a button, a menu, the sidebar, a message |
-| 22 | alone: the header, the tab bar |
+| 22 | alone: the header, the tab bar (Add beside a title on a phone is 18: [*Supplies and rooms*](../supplies-and-rooms/README.md), *Add*) |
 
 Set so far: overdue `triangle-alert`, due soon `clock`, OK `circle-check`, error `circle-alert`, Replaced `check`, Delete `trash-2`, Supplies `package`, Rooms `door-open`, History `history`, Home `house`, scan `scan-line`, search `search`, a step of a path `chevron-right`, Edit `pencil`, Add `plus`, Undo `undo-2`. (More since: [*Item card*](../item-card/README.md).)
 

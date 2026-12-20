@@ -119,4 +119,4 @@ The accent has ink's values and its own name, so the two can part later without 
 
 ## Not decided here
 
-The splash screen (since settled in [*Foundations*](../foundations/README.md), *The launch screen*), the layout of any screen, the red badge on a room card (the count in the sidebar and on a tab since settled in [*Navigation and Home*](../navigation-and-home/README.md); the card is #50's), how a selected row with a wear bar is marked (since settled in [*Shared parts*](../shared-parts/README.md), *Item row*), illustrations and store artwork.
+The splash screen (since settled in [*Foundations*](../foundations/README.md), *The launch screen*), the layout of any screen, the red badge on a room card (the count in the sidebar and on a tab since settled in [*Navigation and Home*](../navigation-and-home/README.md); the card in [*Supplies and rooms*](../supplies-and-rooms/README.md)), how a selected row with a wear bar is marked (since settled in [*Shared parts*](../shared-parts/README.md), *Item row*), illustrations and store artwork.
