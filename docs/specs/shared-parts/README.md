@@ -175,6 +175,7 @@ The second says why, by the key that core or the API returned:
 | `op.unstorableText` | У тексті є символ, який не можна зберегти. Наберіть текст заново. | The text has a character that can't be saved. Type it again. | Редагувати / Edit |
 | `ean.invalidCheckDigit` | У штрихкоді є помилка. Перевірте цифри. | The barcode has a mistake. Check its digits. | Редагувати / Edit |
 | `date.yearZero` | Такої дати не буває. Вкажіть іншу. | There is no such date. Enter another one. | Редагувати / Edit |
+| `date.inFuture` | Ця дата ще не настала. Вкажіть сьогоднішню або ранішу. | That day hasn't come yet. Enter today or an earlier one. | Редагувати / Edit |
 | `interval.unitNotSupported` | Строк поки що можна вказати лише в днях. | For now, an interval can only be in days. | Редагувати / Edit |
 | `op.invalid`, `op.invalidEntity`, `op.fieldNotWritable`, `op.idTaken`, `coefficients.duplicate`, `stamp.invalidTime`, `api.requestInvalid` | У застосунку сталася помилка. Оновіть його і спробуйте ще раз. | Something went wrong in the app. Update it and try again. | Спробувати ще раз / Try again |
 | `api.notAMember` | Ви більше не маєте доступу до цього дому. | You no longer have access to this home. | Оновити / Refresh |

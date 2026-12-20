@@ -92,6 +92,12 @@ describe('wear status (R-ITEM-5)', () => {
     expect(wear(consumable(90), [hardWater], since, dayAfterNewYear(63)).status).toBe('dueSoon');
   });
 
+  // In an earlier time zone, the person who logged it is already in that day.
+  it("reads a replacement dated the reader's tomorrow as day 0", () => {
+    const result = wear(consumable(100), [], dayAfterNewYear(1), since);
+    expect(result).toMatchObject({ share: 0, status: 'ok', dueOn: dayAfterNewYear(101) });
+  });
+
   it('reads No data with no last replacement and no install date', () => {
     const result = wear(filter, coefficients, undefined, '2027-06-01');
     expect(result.status).toBe('noData');

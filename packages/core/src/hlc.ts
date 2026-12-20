@@ -76,25 +76,3 @@ export function receive(clock: Clock, remote: Stamp, now: number): Clock {
           : 0;
   return tick(clock, millis, counter);
 }
-
-/**
- * After an `op.stampAhead` refusal: the clock started again from `now`, and `ops` stamped anew in
- * their order, each under its own id. `seen` is the latest stamp this device knows the server has
- * stored, its own included. `ops` are those refused or never sent; what the client does before and
- * after this call is in Op model and merge.
- */
-export function restamp<T extends { readonly stamp: Stamp }>(
-  clock: Clock,
-  seen: Stamp | null,
-  ops: readonly T[],
-  now: number,
-): { clock: Clock; ops: T[] } {
-  let next = startClock(clock.node);
-  if (seen !== null) next = receive(next, seen, now);
-  const stamped = ops.map((op) => {
-    const sent = send(next, now);
-    next = sent.clock;
-    return { ...op, stamp: sent.stamp };
-  });
-  return { clock: next, ops: stamped };
-}

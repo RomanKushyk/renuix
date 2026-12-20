@@ -15,7 +15,7 @@ const STAGE = id(6);
 const HOOD = id(7);
 const FAN = id(8);
 const TODAY = '2027-05-01';
-const T = Date.parse('2026-12-17T10:00:00.000Z');
+const T = Date.parse('2027-05-01T10:00:00.000Z');
 
 let opCount = 0;
 const opId = () => `0193e1a2-0000-7000-9000-${String(++opCount).padStart(12, '0')}`;

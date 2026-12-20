@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { send, startClock, type Clock } from './hlc';
-import { OpSchema, apply, emptyHome, parseOp, type HomeState, type Op } from './ops';
+import { isTooFarAhead, send, startClock, type Clock, type Stamp } from './hlc';
+import { OpSchema, apply, emptyHome, parseOp, restamp, type HomeState, type Op } from './ops';
 
 const HOME = '0193e1a2-0000-7000-8000-000000000000';
 const KITCHEN = '0193e1a2-0000-7000-8000-000000000001';
@@ -357,6 +357,155 @@ describe('apply: refusals carry keys', () => {
     const before = JSON.parse(JSON.stringify(seeded)) as unknown;
     apply(seeded, phone(T + 1000, { op: 'node.move', nodeId: FILTER, parentId: HOME }));
     expect(seeded).toEqual(before);
+  });
+});
+
+// T begins 17.12 at UTC+14, the first place a day comes to; at UTC-12 it is still 15.12.
+describe('apply: a replacement dated on a day that has not come', () => {
+  const logOn = (date: string, at = T) =>
+    phone(at, {
+      op: 'replacement.log',
+      replacement: { id: LOG_B, consumableId: FILTER, date, product: {} },
+    });
+  const editTo = (fields: Record<string, unknown>, at = T + 1000, write = phone) =>
+    write(at, { op: 'replacement.edit', replacementId: LOG_A, fields });
+  const refusal = { ok: false, error: 'date.inFuture' };
+
+  it('is refused, logged or edited so (R-REPL-1, R-REPL-3)', () => {
+    for (const date of ['2026-12-18', '2027-12-16']) {
+      expect(apply(seeded, logOn(date))).toEqual(refusal);
+      expect(apply(seeded, editTo({ date }))).toEqual(refusal);
+    }
+    const aMomentEarlier = editTo({ date: '2026-12-17' }, T - 1, device('00000000000000C3'));
+    expect(apply(seeded, aMomentEarlier)).toEqual(refusal);
+  });
+
+  it.each([
+    ["is today's at UTC+14", '2026-12-17'],
+    ["is today's at UTC-12", '2026-12-15'],
+    ['is earlier', '2020-02-29'],
+  ])('is not a date that %s (R-REPL-5)', (_, date) => {
+    expect(run(seeded, logOn(date)).replacements[LOG_B]?.value.date).toBe(date);
+    expect(run(seeded, editTo({ date })).replacements[LOG_A]?.value.date).toBe(date);
+  });
+
+  it('keeps its other fields open to edits when it is already stored', () => {
+    const entry = seeded.replacements[LOG_A]!;
+    const value = { ...entry.value, date: '2027-12-16' };
+    const stored = { ...seeded, replacements: { [LOG_A]: { ...entry, value } } };
+    const noted = run(stored, editTo({ note: 'hard water' }));
+    expect(noted.replacements[LOG_A]?.value).toEqual({ ...value, note: 'hard water' });
+    const corrected = run(stored, editTo({ date: '2026-12-16' }));
+    expect(corrected.replacements[LOG_A]?.value.date).toBe('2026-12-16');
+  });
+
+  it('is refused whether or not a later edit came first', () => {
+    const early = editTo({ date: '2027-12-16', note: 'early' }, T + 1000, tablet);
+    const late = editTo({ date: '2026-12-10' }, T + 2000);
+    expect(apply(seeded, early)).toEqual(refusal);
+    expect(apply(run(seeded, late), early)).toEqual(refusal);
+  });
+
+  it.each(['2027-13-45', null, 20271216])('is not %s, which is no date', (date) => {
+    expect(apply(seeded, editTo({ date }))).toEqual({ ok: false, error: 'op.invalidEntity' });
+  });
+});
+
+// The server's clock reads T throughout; `isTooFarAhead` at T is its refusal.
+describe('restamp: a device whose clock ran fast', () => {
+  const PHONE = '00000000000000A1';
+  const TABLET = '00000000000000B2';
+  const MINUTE = 60_000;
+  const HOUR = 60 * MINUTE;
+  const refused = (ops: { stamp: Stamp }[]) => ops.map(({ stamp }) => isTooFarAhead(stamp, T));
+
+  /** Three ops in the queue's order, their ids in another, and the clock that wrote them. */
+  function write(from: Clock, now: number) {
+    let clock = from;
+    const ops = ['c', 'a', 'b'].map((id) => {
+      const sent = send(clock, now);
+      clock = sent.clock;
+      return { id, stamp: sent.stamp, op: 'node.delete' as const, nodeId: id };
+    });
+    return { clock, ops };
+  }
+  const stampsOf = (ops: { stamp: Stamp }[]) => ops.map(({ stamp }) => stamp);
+  const contentOf = (ops: { stamp: Stamp }[]) => ops.map(({ stamp: _, ...rest }) => rest);
+
+  it('is heard again once its time is corrected, and so is what it writes next', () => {
+    const fast = write(startClock(PHONE), T + HOUR);
+    expect(refused(fast.ops)).toEqual([true, true, true]);
+
+    const again = restamp(fast.clock, null, fast.ops, T, '2026-12-16');
+    expect(refused(again.ops)).toEqual([false, false, false]);
+    const { stamp } = send(again.clock, T);
+    expect(isTooFarAhead(stamp, T)).toBe(false);
+    expect(stamp > again.ops[2].stamp).toBe(true);
+  });
+
+  it('keeps the order of a queue only the end of which was refused', () => {
+    const near = write(startClock(PHONE), T + 4 * MINUTE);
+    const ops = [...near.ops, ...write(near.clock, T + HOUR).ops];
+    const again = restamp(near.clock, null, ops, T, '2026-12-16');
+    const stamps = stampsOf(again.ops);
+    expect([...stamps].sort()).toEqual(stamps);
+    expect(stamps.every((stamp) => stamp.endsWith(PHONE))).toBe(true);
+  });
+
+  it('keeps the order and the ids of its ops, and repeats no stamp the server has stored', () => {
+    const stored = write(startClock(PHONE), T + 4 * MINUTE);
+    expect(refused(stored.ops)).toEqual([false, false, false]);
+    const fast = write(stored.clock, T + HOUR);
+
+    // The very millisecond the stored stamps took.
+    const again = restamp(fast.clock, stored.ops[2].stamp, fast.ops, T + 4 * MINUTE, '2026-12-16');
+    expect(contentOf(again.ops)).toEqual(contentOf(fast.ops));
+    const stamps = [...stampsOf(stored.ops), ...stampsOf(again.ops)];
+    expect([...stamps].sort()).toEqual(stamps);
+    expect(new Set(stamps).size).toBe(stamps.length);
+  });
+
+  it('writes after the latest stamp it has seen from another device', () => {
+    const seen = send(startClock(TABLET), T + 4 * MINUTE).stamp;
+    const fast = write(startClock(PHONE), T + HOUR);
+    const again = restamp(fast.clock, seen, fast.ops, T, '2026-12-16');
+    expect(again.ops.every(({ stamp }) => stamp > seen)).toBe(true);
+    expect(refused(again.ops)).toEqual([false, false, false]);
+  });
+
+  it('is refused again while its clock is still fast, and loses no op', () => {
+    const fast = write(startClock(PHONE), T + HOUR);
+    const still = restamp(fast.clock, null, fast.ops, T + HOUR, '2026-12-16');
+    expect(refused(still.ops)).toEqual([true, true, true]);
+    expect(contentOf(still.ops)).toEqual(contentOf(fast.ops));
+
+    const again = restamp(still.clock, null, still.ops, T, '2026-12-16');
+    expect(refused(again.ops)).toEqual([false, false, false]);
+    expect(contentOf(again.ops)).toEqual(contentOf(fast.ops));
+  });
+
+  it('has the dates it wrote that have not come set to the corrected today', () => {
+    const fast = device(PHONE);
+    const aYearFast = (body: object) => fast(T + 365 * 86_400_000, { ...body });
+    const logs = (dates: string[]) =>
+      dates.map((date) => ({
+        op: 'replacement.log',
+        replacement: { id: LOG_B, consumableId: FILTER, date, product: { brand: 'Brita' } },
+      }));
+    const edits = (all: object[]) =>
+      all.map((fields) => ({ op: 'replacement.edit', replacementId: LOG_A, fields }));
+    const note = 'hard water';
+
+    const waiting = [
+      ...logs(['2027-12-16', '2026-12-16', '2026-12-15', '2026-11-01']),
+      ...edits([{ date: '2027-12-16', note }, { date: '2026-11-01' }, { note }]),
+    ].map(aYearFast);
+    // The person's own day, west of UTC, where T is already 16.12.
+    const { ops } = restamp(startClock(PHONE), null, waiting, T, '2026-12-15');
+    expect(ops.map(({ id: _, stamp: __, ...body }) => body)).toEqual([
+      ...logs(['2026-12-15', '2026-12-15', '2026-12-15', '2026-11-01']),
+      ...edits([{ date: '2026-12-15', note }, { date: '2026-11-01' }, { note }]),
+    ]);
   });
 });
 

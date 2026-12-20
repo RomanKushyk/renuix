@@ -12,7 +12,7 @@ import {
   type Replacement,
   type TreeNode,
 } from './entities';
-import { StampSchema, type Stamp } from './hlc';
+import { StampSchema, receive, send, startClock, type Clock, type Stamp } from './hlc';
 import { checkNesting, type NodeKind } from './nesting';
 import { isWithin } from './tree';
 
@@ -181,6 +181,17 @@ function putReplacement(state: HomeState, entry: ReturnType<typeof write>): Appl
   return { ok: true, state: { ...state, replacements } };
 }
 
+// A day comes first at UTC+14 (Pacific/Kiritimati): by that day nobody is refused their own today.
+const FIRST_ZONE = 14 * 3_600_000;
+
+// Read off the op, not the merged record, so the answer is the same in any arrival order.
+/** True for a date that had come nowhere on Earth when the op was stamped. */
+function isInFuture(date: unknown, stamp: Stamp): boolean {
+  const { data } = ReplacementSchema.shape.date.safeParse(date);
+  const latest = new Date(Date.parse(stamp.slice(0, 24)) + FIRST_ZONE).toISOString().slice(0, 10);
+  return data !== undefined && data > latest;
+}
+
 const onlyWritable = (fields: Record<string, unknown>, allowed: Set<string>) =>
   Object.keys(fields).every((key) => allowed.has(key));
 
@@ -231,6 +242,7 @@ export function apply(state: HomeState, op: Op): ApplyResult {
       if (existing) return created(state, existing, op.stamp);
       const target = get(state.nodes, op.replacement.consumableId);
       if (!target || target.value.kind !== 'consumable') return refuse('op.targetNotFound');
+      if (isInFuture(op.replacement.date, op.stamp)) return refuse('date.inFuture');
       return putReplacement(
         state,
         write(undefined, { ...op.replacement, [DELETED]: false }, op.stamp),
@@ -240,6 +252,7 @@ export function apply(state: HomeState, op: Op): ApplyResult {
       const replacement = get(state.replacements, op.replacementId);
       if (!replacement) return refuse('op.targetNotFound');
       if (!onlyWritable(op.fields, REPLACEMENT_FIELDS)) return refuse('op.fieldNotWritable');
+      if (isInFuture(op.fields.date, op.stamp)) return refuse('date.inFuture');
       return putReplacement(state, write(replacement, op.fields, op.stamp));
     }
     case 'replacement.delete': {
@@ -263,4 +276,37 @@ export function apply(state: HomeState, op: Op): ApplyResult {
       return putLabel(state, write(label, { nodeId: op.nodeId }, op.stamp));
     }
   }
+}
+
+/** The op with a replacement's date that is after `today` set to it. */
+function redated(op: Op, today: string): Op {
+  if (op.op === 'replacement.log' && op.replacement.date > today)
+    return { ...op, replacement: { ...op.replacement, date: today } };
+  if (op.op === 'replacement.edit' && typeof op.fields.date === 'string' && op.fields.date > today)
+    return { ...op, fields: { ...op.fields, date: today } };
+  return op;
+}
+
+/**
+ * After an `op.stampAhead` refusal: the clock started again from `now`, and `ops` stamped anew in
+ * their order, each under its own id. `seen` is the latest stamp this device knows the server has
+ * stored, its own included. `ops` are those refused or never sent; what the client does before and
+ * after this call is in Op model and merge. `today` is the person's own ISO date at `now`: a
+ * replacement the fast clock dated after it becomes today's.
+ */
+export function restamp(
+  clock: Clock,
+  seen: Stamp | null,
+  ops: readonly Op[],
+  now: number,
+  today: string,
+): { clock: Clock; ops: Op[] } {
+  let next = startClock(clock.node);
+  if (seen !== null) next = receive(next, seen, now);
+  const stamped = ops.map((op) => {
+    const sent = send(next, now);
+    next = sent.clock;
+    return { ...redated(op, today), stamp: sent.stamp };
+  });
+  return { clock: next, ops: stamped };
 }

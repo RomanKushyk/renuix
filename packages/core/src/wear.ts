@@ -72,7 +72,8 @@ export function wear(
   const interval = effectiveInterval(consumable, coefficients);
   if (since === undefined) return { interval, status: 'noData' };
   const start = epochDay(since);
-  const share = (epochDay(today) - start) / interval.days;
+  // A replacement logged in an earlier time zone may be dated the reader's tomorrow: day 0.
+  const share = Math.max(0, epochDay(today) - start) / interval.days;
   const status = share > 1 ? 'overdue' : share >= DUE_SOON_FROM ? 'dueSoon' : 'ok';
   // Elapsed days are whole, so the first one above `interval.days` is the next whole day.
   const overdueFrom = start + Math.floor(interval.days) + 1;

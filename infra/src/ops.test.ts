@@ -1,5 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
-import { restamp, send, startClock, type Clock } from '@renuix/core';
+import { OpSchema, restamp, send, startClock, type Clock } from '@renuix/core';
 import { drizzle } from 'drizzle-orm/pglite';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -220,7 +220,8 @@ describe('POST /mutations', () => {
       { results: [{ id: ahead.id, error: 'op.stampAhead' }] },
     ]);
 
-    const again = restamp(clock, ops[3].stamp, [ahead], NOW).ops;
+    const waiting = [OpSchema.parse(ahead)];
+    const again = restamp(clock, ops[3].stamp, waiting, NOW, '2026-12-18').ops;
     expect(again[0].id).toBe(ahead.id);
     expect(await post(again)).toEqual(accepted(again));
     const stored = await everything();
@@ -229,6 +230,21 @@ describe('POST /mutations', () => {
 
     expect(await post(again)).toEqual(accepted(again));
     expect(await everything()).toEqual(stored);
+  });
+
+  it('refuses a replacement dated on a day to come with its key, and goes on', async () => {
+    await post(setUp());
+    const date = '2027-12-18';
+    const bad = [
+      op({ op: 'replacement.log', replacement: { ...log, id: id(8), date } }),
+      op({ op: 'replacement.edit', replacementId: LOG, fields: { date } }),
+    ];
+    const next = op({ op: 'replacement.edit', replacementId: LOG, fields: { note: 'Again' } });
+    const refused = bad.map((o) => ({ id: o.id, error: 'date.inFuture' }));
+    expect(await post([...bad, next])).toEqual([200, { results: [...refused, { id: next.id }] }]);
+    const [, { replacements }] = await read('/homes/{homeId}/replacements');
+    expect(Object.keys(replacements)).toEqual([LOG]);
+    expect(valueOf(replacements, LOG)).toEqual({ ...log, note: 'Again' });
   });
 
   it('refuses a malformed creation with its key, as any other op', async () => {

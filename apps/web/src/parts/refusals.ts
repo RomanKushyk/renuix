@@ -26,6 +26,7 @@ export const REFUSALS: Readonly<Record<string, Refusal>> = {
   'op.unstorableText': { why: 'badCharacter', step: 'edit' },
   'ean.invalidCheckDigit': { why: 'barcode', step: 'edit' },
   'date.yearZero': { why: 'noDate', step: 'edit' },
+  'date.inFuture': { why: 'dayToCome', step: 'edit' },
   'interval.unitNotSupported': { why: 'onlyDays', step: 'edit' },
   'op.invalid': APP_FAULT,
   'op.invalidEntity': APP_FAULT,

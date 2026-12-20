@@ -19,7 +19,7 @@ const KETTLE = id(2);
 const USER = id(0x100);
 const TODAY = '2027-05-01'; // a Saturday
 const NOW = `${TODAY}T10:00`;
-const T = Date.parse('2026-12-17T10:00:00.000Z');
+const T = Date.parse('2027-05-01T10:00:00.000Z');
 // The digest is Monday 09:00, so the next one falls on 2027-05-03.
 const INPUT: ScheduleInput = {
   now: NOW,
