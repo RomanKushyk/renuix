@@ -1,0 +1,165 @@
+import { CircleAlert, CloudOff, CloudUpload } from 'lucide-react';
+import { type ReactNode, useEffect, useState } from 'react';
+import type { Dict } from '../i18n/messages';
+import { useT } from '../i18n/use-t';
+import { Icon } from './icon';
+import { LinkButton } from './link';
+import { refusalOf } from './refusals';
+import { Rows } from './rows';
+
+/** One line at the top of the list: it is about the app, so it is said once [Shared parts]. */
+export function Offline({ offline }: { offline: boolean }) {
+  const t = useT();
+  // The region is there before its words, or a screen reader may miss them.
+  return (
+    <div role="status">
+      {offline && (
+        <p className="fade-part flex items-center gap-12 rounded-[12px] bg-panel p-16 text-small">
+          <Icon of={CloudOff} size={18} />
+          <span>
+            <span className="font-strong">{t.offline.lead}</span> {t.offline.rest}
+          </span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** On the item whose change has not been sent yet. */
+export function Waiting() {
+  const t = useT();
+  return (
+    <p role="status" className="flex items-center gap-8 text-small text-muted">
+      <Icon of={CloudUpload} size={16} />
+      {t.offline.waiting}
+    </p>
+  );
+}
+
+/** On the item it is about: what was undone, why, and what to do. Never on panel [Foundations]. */
+export function ChangeError({
+  change,
+  error,
+  onStep,
+}: {
+  change: keyof Dict['refusal']['undone'];
+  /** The key core or the API answered with. */
+  error: string;
+  onStep: () => void;
+}) {
+  const { refusal } = useT();
+  const { why, step, unsaved } = refusalOf(error);
+  return (
+    <div role="alert" className="flex items-start gap-8 text-small">
+      <span className="flex h-(--text-small--line-height) items-center text-error">
+        <Icon of={CircleAlert} size={16} />
+      </span>
+      <div>
+        <p>
+          <span className="font-strong text-error">
+            {unsaved ? refusal.unsaved : refusal.undone[change]}
+          </span>{' '}
+          {refusal.why[why]}
+        </p>
+        <p className="mt-12">
+          <LinkButton onClick={onStep}>{refusal.step[step]}</LinkButton>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** A message with no item to stand on; one about the whole home has no name. */
+export const MessageCard = ({ name, children }: { name?: string; children: ReactNode }) => (
+  <div className="flex flex-col gap-8 rounded-card border border-hairline bg-card p-16">
+    {name && <p className="text-row wrap-anywhere">{name}</p>}
+    {children}
+  </div>
+);
+
+/** Nothing under a second, or a quick answer flashes shapes that go at once. */
+const QUIET = 1000;
+const NAMES = ['w-[62%]', 'w-[48%]', 'w-[70%]'];
+const PLACES = ['w-[44%]', 'w-[52%]', 'w-[38%]'];
+
+/** A first visit alone: a list that is being refreshed keeps its rows. */
+export function Loading() {
+  const t = useT();
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), QUIET);
+    return () => clearTimeout(timer);
+  }, []);
+
+  return (
+    <>
+      {/* Beside the busy list, not in it: what changes in a busy region may go unsaid. */}
+      <p role="status" className="sr-only">
+        {late && t.loading}
+      </p>
+      <div aria-busy="true">
+        {late && (
+          <div aria-hidden className="fade-part">
+            <Rows>
+              {NAMES.map((name, i) => (
+                <li key={name} className="p-16">
+                  <div className="breathe">
+                    <Shapes line="row" height="h-16" left={name} right="w-[12%]" />
+                    <div className="mt-4">
+                      <Shapes line="small" height="h-12" left={PLACES[i]!} right="w-[22%]" />
+                    </div>
+                    <div className="mt-12 h-[6px] rounded-wear-bar bg-hairline" />
+                    <div className="mt-8">
+                      <Shapes line="small" height="h-12" left="w-[29%]" right="w-[38%]" />
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </Rows>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+const LINES = {
+  row: 'h-(--text-row--line-height)',
+  small: 'h-(--text-small--line-height)',
+};
+
+/** Two bars on a line as tall as the text that will stand there, so the rows do not jump. */
+const Shapes = ({
+  line,
+  height,
+  left,
+  right,
+}: {
+  line: keyof typeof LINES;
+  height: string;
+  left: string;
+  right: string;
+}) => (
+  <div className={`flex items-center justify-between ${LINES[line]}`}>
+    {[left, right].map((width, i) => (
+      <div key={i} className={`rounded-[4px] bg-hairline ${height} ${width}`} />
+    ))}
+  </div>
+);
+
+/** A head, a sentence and one action: nothing yet, nothing found, nothing due. */
+export const Empty = ({
+  title,
+  text,
+  children,
+}: {
+  title: string;
+  text: ReactNode;
+  children: ReactNode;
+}) => (
+  <div className="rounded-card border border-hairline bg-card p-20">
+    <h2 className="text-head wrap-anywhere">{title}</h2>
+    <p className="mt-4 max-w-[80ch] text-body wrap-anywhere text-muted">{text}</p>
+    <div className="mt-16">{children}</div>
+  </div>
+);

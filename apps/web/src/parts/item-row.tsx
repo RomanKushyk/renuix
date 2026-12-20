@@ -1,6 +1,6 @@
 import type { ItemPath, Wear } from '@renuix/core';
 import { Tooltip } from 'radix-ui';
-import { type ComponentProps, useId, useState } from 'react';
+import { type ComponentProps, type ReactNode, useId, useState } from 'react';
 import { date, percent } from '../format';
 import { useLanguage, useT } from '../i18n/use-t';
 import { PathText } from './path';
@@ -14,6 +14,7 @@ export function ItemRow({
   partNumber,
   wear,
   open = false,
+  note,
   'data-show': show,
   ...link
 }: {
@@ -23,6 +24,8 @@ export function ItemRow({
   wear: Wear;
   /** Whether this item is the one in the panel. */
   open?: boolean;
+  /** A change of this item's that waits, was refused or failed. */
+  note?: ReactNode;
   'data-show'?: 'hover' | 'active' | 'focus-visible';
 } & Pick<ComponentProps<'a'>, 'href' | 'onClick'>) {
   const t = useT();
@@ -81,6 +84,7 @@ export function ItemRow({
               </Tooltip.Trigger>
             )}
           </div>
+          {note && <div className="mt-12">{note}</div>}
           <Tooltip.Portal>
             <Tooltip.Content
               id={labelId}

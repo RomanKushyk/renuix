@@ -1,6 +1,6 @@
 import { type Consumable, type Replacement, wear } from '@renuix/core';
 import { Check, Trash2, X } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import { percent } from './format';
 import { useLanguage, useT } from './i18n/use-t';
 import { Button, IconButton } from './parts/button';
@@ -29,7 +29,7 @@ function worn(interval: number, since?: string) {
   return wear(part, [], since, TODAY);
 }
 
-const SUPPLIES = [
+export const SUPPLIES = [
   { item: 'battery', partNumber: 'CR123A', wear: worn(365, '2023-07-27') },
   { item: 'osmosis', partNumber: 'PP-10-5M', wear: worn(180, '2026-06-02') },
   { item: 'air', partNumber: 'F7-287×130', wear: worn(180, '2026-07-05') },
@@ -38,7 +38,7 @@ const SUPPLIES = [
 ] as const;
 const [BATTERY, , AIR, BAG, HUMIDIFIER] = SUPPLIES;
 
-const CARTRIDGE: Pick<Replacement, 'date' | 'product' | 'price'> = {
+export const CARTRIDGE: Pick<Replacement, 'date' | 'product' | 'price'> = {
   date: '2026-06-02',
   product: { brand: 'Aquafilter', partNumber: 'PP-10-5M' },
   price: { amountMinor: 18900, currency: 'UAH' },
@@ -51,7 +51,7 @@ const HELD = [
   ['focus', 'focus-visible'],
 ] as const;
 
-const Section = ({ title, children }: { title: string; children: ReactNode }) => (
+export const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="flex flex-col gap-16">
     <h2 className="text-head">{title}</h2>
     {children}
@@ -64,7 +64,7 @@ const Grid = ({ children }: { children: ReactNode }) => (
   </div>
 );
 
-const Wide = ({ children }: { children: ReactNode }) => (
+export const Wide = ({ children }: { children: ReactNode }) => (
   <div className="grid items-start gap-16 wide:grid-cols-2">{children}</div>
 );
 
@@ -79,12 +79,11 @@ const Shown = ({ as, children }: { as: string; children: ReactNode }) => (
   </div>
 );
 
-/** Every shared part in every state, the held ones beside the live ones [Shared parts]. */
+/** Every control and row in every state, the held ones beside the live ones [Shared parts]. */
 export function SpecimenParts() {
   const t = useT();
   const language = useLanguage();
   const s = t.specimen;
-  const [opened, setOpened] = useState<string>();
   const levels = (names: readonly string[]) =>
     names.map((name, i) => ({ name, href: `#level-${i + 1}` }));
   const row = ({ item, ...rest }: (typeof SUPPLIES)[number]) => ({
@@ -120,13 +119,13 @@ export function SpecimenParts() {
           {HELD.map(([state, show]) => (
             <Shown key={state} as={s.states[state]}>
               <span>
-                <IconButton icon={X} label={s.close} data-show={show} />
+                <IconButton icon={X} label={t.close} data-show={show} />
               </span>
             </Shown>
           ))}
           <Shown as={s.states.busy}>
             <span>
-              <IconButton icon={X} label={s.close} busy />
+              <IconButton icon={X} label={t.close} busy />
             </span>
           </Shown>
         </Grid>
@@ -219,22 +218,6 @@ export function SpecimenParts() {
             </Rows>
           </Shown>
         </Wide>
-      </Section>
-
-      <Section title={s.list}>
-        <Rows>
-          {SUPPLIES.map((supply) => (
-            <ItemRow
-              key={supply.item}
-              {...row(supply)}
-              open={opened === supply.item}
-              onClick={(event) => {
-                event.preventDefault();
-                setOpened(supply.item);
-              }}
-            />
-          ))}
-        </Rows>
       </Section>
 
       <Section title={s.step}>

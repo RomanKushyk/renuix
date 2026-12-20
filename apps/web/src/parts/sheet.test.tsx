@@ -1,0 +1,262 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Sheet } from './sheet';
+import { type Undoable, UndoMessage } from './undo-message';
+
+/** jsdom has no layout: whether the window is wide enough to dock the item. */
+const wide = { matches: false, changed: new Set<() => void>() };
+const resize = async (docked: boolean) => {
+  wide.matches = docked;
+  act(() => wide.changed.forEach((changed) => changed()));
+  await tick();
+};
+
+/** jsdom plays no animation. With a name for each state, Radix waits for the end of one. */
+const animate = () => {
+  const style = document.createElement('style');
+  style.textContent =
+    '[data-state=open] { animation-name: enter } [data-state=closed] { animation-name: leave }';
+  document.head.append(style);
+};
+
+function Page({ message }: { message?: Undoable }) {
+  const [item, setItem] = useState(false);
+  const [form, setForm] = useState(false);
+  return (
+    <>
+      <button onClick={() => setItem(true)}>row</button>
+      <Sheet holds="item" open={item} title="Cartridge" onClose={() => setItem(false)}>
+        <button onClick={() => setForm(true)}>edit</button>
+        <Sheet holds="form" open={form} title="Change" onClose={() => setForm(false)}>
+          <input aria-label="Name" />
+        </Sheet>
+      </Sheet>
+      <UndoMessage message={message} onClose={() => {}} />
+    </>
+  );
+}
+
+/** Radix acts on a press outside, and gives focus back, a few timers later, each set by the one before.
+ *  A timer of the same length set after them fires after them, however slow the machine. */
+const tick = async () => {
+  for (let turn = 0; turn < 5; turn++) await act(() => new Promise((next) => setTimeout(next, 0)));
+};
+const press = async (name: string) => {
+  const button = screen.getByRole('button', { name });
+  button.focus();
+  fireEvent.click(button);
+  await tick();
+};
+const escape = async () => {
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  await tick();
+};
+const scrims = () => [...document.querySelectorAll<HTMLElement>('[data-scrim]')];
+const heading = (name: string) => screen.getByRole('heading', { name });
+
+beforeEach(() => {
+  wide.matches = false;
+  vi.stubGlobal('matchMedia', () => ({
+    get matches() {
+      return wide.matches;
+    },
+    addEventListener: (_: string, changed: () => void) => wide.changed.add(changed),
+    removeEventListener: (_: string, changed: () => void) => wide.changed.delete(changed),
+  }));
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en']);
+});
+afterEach(() => {
+  cleanup();
+  document.head.replaceChildren();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('a sheet over the page', () => {
+  it('is a dialog named by its heading, which has the focus', async () => {
+    render(<Page />);
+    await press('row');
+    expect(screen.getByRole('dialog', { name: 'Cartridge' })).toBeTruthy();
+    expect(document.activeElement).toBe(heading('Cartridge'));
+  });
+
+  it.each([
+    ['its button', () => press('Close')],
+    ['Escape', escape],
+    [
+      'a press on the scrim',
+      async () => {
+        fireEvent.pointerDown(scrims()[0]!, { button: 0 });
+        fireEvent.click(scrims()[0]!);
+        await tick();
+      },
+    ],
+  ])('closed by %s, gives focus back to what opened it', async (_, close) => {
+    render(<Page />);
+    await press('row');
+    await close();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'row' }));
+  });
+
+  it('stays open after a press inside it', async () => {
+    render(<Page />);
+    await press('row');
+    fireEvent.pointerDown(heading('Cartridge'), { button: 0 });
+    fireEvent.click(heading('Cartridge'));
+    await tick();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+});
+
+describe('a form over an item', () => {
+  it('starts in its first field, under one scrim, and returns to the item', async () => {
+    render(<Page />);
+    await press('row');
+    await press('edit');
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Name' }));
+    expect(scrims().map((scrim) => scrim.hasAttribute('data-covered'))).toEqual([true, false]);
+    await escape();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'edit' }));
+    expect(scrims().map((scrim) => scrim.hasAttribute('data-covered'))).toEqual([false]);
+  });
+
+  it('takes no second press while it leaves, and the item does not take it either', async () => {
+    animate();
+    render(<Page />);
+    await press('row');
+    await press('edit');
+    const scrim = scrims()[1]!;
+    await press('Close');
+    expect(scrim.isConnected).toBe(true);
+    expect(document.querySelector('input')!.closest('[inert]')).toBeTruthy();
+    fireEvent.pointerDown(scrim, { button: 0 });
+    fireEvent.click(scrim);
+    await tick();
+    expect(scrims()[0]!.dataset.state).toBe('open');
+  });
+
+  it.each([
+    ['narrower', true],
+    ['wider', false],
+  ])('keeps its text and the item its shape in a window made %s', async (_, docked) => {
+    wide.matches = docked;
+    const shape = (is: boolean) => (is ? 'region' : 'dialog');
+    render(<Page />);
+    await press('row');
+    await press('edit');
+    const field = document.activeElement as HTMLInputElement;
+    fireEvent.change(field, { target: { value: 'typed' } });
+    await resize(!docked);
+    expect(document.activeElement).toBe(field);
+    expect(field.value).toBe('typed');
+    await escape();
+    expect(screen.queryByRole('dialog', { name: 'Change' })).toBeNull();
+    expect(screen.queryByRole(shape(docked), { name: 'Cartridge' })).toBeNull();
+    expect(screen.getByRole(shape(!docked), { name: 'Cartridge' })).toBeTruthy();
+    expect(document.activeElement).toBe(heading('Cartridge'));
+  });
+});
+
+describe('a docked item', () => {
+  beforeEach(() => {
+    wide.matches = true;
+  });
+
+  it('is a region with no scrim, and has the focus', async () => {
+    render(<Page />);
+    await press('row');
+    expect(screen.getByRole('region', { name: 'Cartridge' })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(scrims()).toEqual([]);
+    expect(document.activeElement).toBe(heading('Cartridge'));
+  });
+
+  it.each([
+    ['its button', () => press('Close')],
+    ['Escape', escape],
+  ])('closed by %s, gives focus back to what opened it', async (_, close) => {
+    render(<Page />);
+    await press('row');
+    await close();
+    expect(screen.queryByRole('region')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'row' }));
+  });
+
+  it('closes on Escape though a label on the page has taken the key too', async () => {
+    // Radix's tooltip does so while one is open: it listens on the document and prevents the default.
+    const taken = (event: Event) => event.preventDefault();
+    document.addEventListener('keydown', taken, { capture: true });
+    render(<Page />);
+    await press('row');
+    await escape();
+    document.removeEventListener('keydown', taken, { capture: true });
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+
+  it('stays when Escape closes the form over it', async () => {
+    render(<Page />);
+    await press('row');
+    await press('edit');
+    expect(screen.getByRole('dialog', { name: 'Change' })).toBeTruthy();
+    await escape();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Cartridge' })).toBeTruthy();
+  });
+});
+
+describe('the undo message while a sheet is open', () => {
+  const message: Undoable = { kind: 'deleted', name: 'Bag', undo: () => {} };
+
+  it('belongs to the sheet, and leaves Escape to it', async () => {
+    const { rerender } = render(<Page />);
+    await press('row');
+    rerender(<Page message={message} />);
+    const undo = () => within(screen.getByRole('dialog')).getByRole('button', { name: 'Undo' });
+    act(() => undo().focus());
+    await tick();
+    expect(document.activeElement).toBe(undo());
+    await escape();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
+  });
+
+  it('has its place on the page heard while a sheet covers the page', async () => {
+    // A delete closes its sheet, and the message is there before the page is uncovered.
+    render(<Page />);
+    const place = screen.getByRole('status');
+    await press('row');
+    expect(place.closest('[aria-hidden=true]')).toBeNull();
+  });
+
+  it('keeps counting when a sheet opens', async () => {
+    vi.useFakeTimers();
+    const onClose = vi.fn();
+    const replaced: Undoable = { kind: 'replaced', name: 'Bag', undo: () => {} };
+    const page = (open: boolean) => (
+      <>
+        <Sheet holds="item" open={open} title="Cartridge" onClose={() => {}}>
+          {null}
+        </Sheet>
+        <UndoMessage message={replaced} onClose={onClose} />
+      </>
+    );
+    const { rerender } = render(page(false));
+    act(() => vi.advanceTimersByTime(3000));
+    rerender(page(true));
+    act(() => vi.advanceTimersByTime(1999));
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+});

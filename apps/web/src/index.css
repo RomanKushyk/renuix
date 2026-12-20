@@ -80,6 +80,66 @@ body {
   }
 }
 
+/* What moves takes its times from --in and --out; with reduced motion it fades in place instead. */
+@utility travel {
+  animation: travel-in var(--in) var(--ease-enter);
+
+  &[data-state='closed'] {
+    animation: travel-out var(--out) var(--ease-leave) forwards;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    animation: fade-in var(--in) var(--ease-fade);
+
+    &[data-state='closed'] {
+      animation: fade-out var(--out) var(--ease-fade) forwards;
+    }
+  }
+}
+
+/* The same over a short way, so it fades as well. */
+@utility rise {
+  --away: 0 16px;
+  animation:
+    travel-in var(--in) var(--ease-enter),
+    fade-in var(--in) var(--ease-fade);
+
+  &[data-state='closed'] {
+    animation:
+      travel-out var(--out) var(--ease-leave) forwards,
+      fade-out var(--out) var(--ease-fade) forwards;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    animation: fade-in var(--in) var(--ease-fade);
+
+    &[data-state='closed'] {
+      animation: fade-out var(--out) var(--ease-fade) forwards;
+    }
+  }
+}
+
+/* The scrim fades with the sheet on it. */
+@utility scrim-part {
+  animation: fade-in var(--transition-duration-sheet-in) var(--ease-fade);
+
+  &[data-state='closed'] {
+    animation: fade-out var(--transition-duration-sheet-out) var(--ease-fade) forwards;
+  }
+}
+
+/* Changes nothing, for as long as the sheet inside takes to leave: Radix removes a dialog when an
+   animation of its own ends. */
+@utility stay {
+  animation: stay var(--transition-duration-sheet-out) forwards;
+}
+
+@utility breathe {
+  animation: half 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
 @utility spinner {
   animation: turn 1s linear infinite;
 
@@ -96,6 +156,21 @@ body {
 @keyframes fade-out {
   to {
     opacity: 0;
+  }
+}
+@keyframes travel-in {
+  from {
+    translate: var(--away);
+  }
+}
+@keyframes travel-out {
+  to {
+    translate: var(--away);
+  }
+}
+@keyframes stay {
+  to {
+    visibility: visible;
   }
 }
 @keyframes turn {

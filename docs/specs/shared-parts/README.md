@@ -116,7 +116,7 @@ The figure over its caption, on a card. It is a link to the list it counts, name
 
 - **The dialog** is a floating surface with radius 24 and padding 20, on the scrim. It rises 16 and fades in, at a sheet's times. When it opens over an item's panel there is one scrim, above the panel, never two.
 - **The close button** is `x` of 18 in a target of 44, at the right of the first line, on every sheet, panel and dialog: "Закрити" / "Close". Escape closes them too, and so does a press on the scrim.
-- All but the docked panel are modal: `role="dialog"`, `aria-modal`, named by their heading, with focus kept inside. Focus goes to the first field of a form, or to the name of an item, and back to what opened it on closing. The docked panel is a region named by the item.
+- All but the docked panel are modal: `role="dialog"`, `aria-modal`, named by their heading, with focus kept inside. Focus goes to the first field of a form, or to the name of an item, and back to what opened it on closing. The docked panel is a region named by the item. When the window grows or shrinks past 1200 with a form open over an item, the item changes its shape once the form is closed.
 
 ### Undo message
 
@@ -128,7 +128,7 @@ The figure over its caption, on a card. It is a link to the list it counts, name
 | Close button | no | yes |
 
 - **A name that a person typed is never bent or put in lower case.** Ukrainian therefore has it after a colon, since "замінено" asks for another case.
-- **Place:** on a phone 16 from the sides and above the tab bar; from 768 in the bottom left corner, 16 from the edges and 400 wide, or 360 while a panel lies over the page, so that it never covers it.
+- **Place:** on a phone 16 from the sides and above the tab bar; from 768 in the bottom left corner, 16 from the edges and 400 wide, or 360 while a panel lies over the page, so that it never covers it. On a phone it lies over a sheet's last button, so the sheet can be scrolled until that button is clear of it.
 - **The 5 seconds wait** while the message is hovered or focused, or the tab is hidden. Replaced has a second way back, its row in history. A delete has none, so it has no time limit.
 - The action is "Повернути" / "Undo". The message is a `status`, so it is announced without taking focus, and Alt + T moves focus to it. While a sheet, a panel or a dialog is open, the message belongs to it for the keyboard and a screen reader.
 - The success green is for Replaced alone.
@@ -251,7 +251,7 @@ Words and one action, on a card with padding 20: a head, a sentence in body and 
 - **No disabled look.** GOV.UK, [Button](https://design-system.service.gov.uk/components/button/): disabled buttons "have poor contrast and can confuse some users".
 - **The form in the centre.** Primer, [Dialog](https://primer.style/product/components/dialog/guidelines/). The close button, focus and Escape: W3C, [Dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/).
 - **The path.** W3C, [Breadcrumb pattern](https://www.w3.org/WAI/ARIA/apg/patterns/breadcrumb/); Nielsen Norman Group, [Breadcrumbs](https://www.nngroup.com/articles/breadcrumbs/), against wrapping on a phone.
-- **Time to undo.** WCAG 2.2, [2.2.1](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html). Waiting while hovered, focused or hidden, and Alt + T, are what Sonner does.
+- **Time to undo.** WCAG 2.2, [2.2.1](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html). Waiting while hovered or hidden, and Alt + T, are what Sonner does; React Aria's toast also waits while focused, and gives focus back.
 - **Messages.** WCAG 2.2, [4.1.3](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html); web.dev, [Offline UX](https://web.dev/articles/offline-ux-design-guidelines); PowerSync, [Handling validation errors](https://docs.powersync.com/handling-writes/handling-write-validation-errors), on telling the person about a refusal.
 - **A typed name after a colon.** W3C, [Working with composite messages](https://www.w3.org/International/articles/composite-messages/): a topic and a comment survive translation where a sentence built around a name does not.
 - **Loading.** Primer, [Loading](https://primer.style/product/ui-patterns/loading/): nothing under a second. Nielsen Norman Group, [Skeleton screens](https://www.nngroup.com/articles/skeleton-screens/). **Empty:** Nielsen Norman Group, [Empty states](https://www.nngroup.com/articles/empty-state-interface-design/).
