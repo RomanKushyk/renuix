@@ -667,6 +667,64 @@ describe('apply: the home', () => {
     const other = phone(T, { op: 'home.create', home: { ...home, id: KITCHEN } });
     expect(apply(emptyHome(HOME), other)).toEqual({ ok: false, error: 'op.targetNotFound' });
   });
+
+  describe('is edited by an op', () => {
+    // The shared clocks have moved on, and here it matters whose op is later.
+    const freshPair = () => [device('00000000000000C3'), device('00000000000000D4')] as const;
+    const [create] = freshPair();
+    const created = run(seeded, create(T, { op: 'home.create', home }));
+    const edit = (fields: object) => ({ op: 'home.update', fields });
+
+    it('that changes its name, address label and currency, and clears the address label', () => {
+      const [p] = freshPair();
+      const fields = { name: 'Квартира', addressLabel: 'Львів', currency: 'EUR' };
+      const change = p(T + 1000, edit(fields));
+      const edited = run(created, change);
+      expect(edited.home).toMatchObject({ value: { id: HOME, ...fields }, deleted: false });
+      expect(run(edited, change)).toEqual(edited);
+
+      const cleared = run(edited, p(T + 2000, edit({ addressLabel: null })));
+      expect(cleared.home?.value).toEqual({ id: HOME, name: 'Квартира', currency: 'EUR' });
+    });
+
+    // R-NFR-3.
+    it('merged per field, in either order', () => {
+      const [p, t] = freshPair();
+      const first = p(T + 1000, edit({ name: 'Early', addressLabel: 'Львів' }));
+      const second = t(T + 2000, edit({ name: 'Late', currency: 'EUR' }));
+      const merged = run(created, first, second);
+      expect(merged.home?.value).toEqual({
+        id: HOME,
+        name: 'Late',
+        addressLabel: 'Львів',
+        currency: 'EUR',
+      });
+      expect(run(created, second, first)).toEqual(merged);
+    });
+
+    it('that leaves every price in the history as it was', () => {
+      const [p] = freshPair();
+      const price = { amountMinor: 24900, currency: 'UAH' };
+      const priced = run(
+        created,
+        p(T + 1000, { op: 'replacement.edit', replacementId: LOG_A, fields: { price } }),
+      );
+      const after = run(priced, p(T + 2000, edit({ currency: 'EUR' })));
+      expect(after.home?.value.currency).toBe('EUR');
+      expect(after.replacements[LOG_A]?.value.price).toEqual(price);
+      expect(after.replacements).toEqual(priced.replacements);
+    });
+
+    it.each<[string, HomeState, object, string]>([
+      ['its id', created, { id: KITCHEN }, 'op.fieldNotWritable'],
+      ['an empty name', created, { name: '' }, 'op.invalidEntity'],
+      ['a blank name', created, { name: '  ' }, 'op.invalidEntity'],
+      ['a home not created yet', seeded, { name: 'Дім' }, 'op.targetNotFound'],
+    ])('that is refused for %s', (_, state, fields, error) => {
+      const [p] = freshPair();
+      expect(apply(state, p(T + 1000, edit(fields)))).toEqual({ ok: false, error });
+    });
+  });
 });
 
 describe('parseOp', () => {

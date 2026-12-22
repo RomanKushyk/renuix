@@ -184,6 +184,37 @@ describe('POST /mutations', () => {
     }
   });
 
+  it("stores a member's edit of the home once, and refuses anyone else's", async () => {
+    const ops = setUp();
+    await post(ops);
+    const before = await everything();
+    const fields = { name: 'Квартира', addressLabel: null, currency: 'EUR' };
+    const edit = op({ op: 'home.update', fields });
+    expect(await post([edit], { user: TARAS })).toEqual([403, { error: 'api.notAMember' }]);
+    expect(await everything()).toEqual(before);
+
+    expect(await post([edit])).toEqual(accepted([edit]));
+    const stamps = Object.fromEntries(
+      ['id', ...Object.keys(fields), 'deleted'].map((k) => [k, edit.stamp]),
+    );
+    expect(await read('/homes')).toEqual([
+      200,
+      {
+        homes: {
+          [HOME]: {
+            value: { id: HOME, name: 'Квартира', currency: 'EUR' },
+            deleted: false,
+            stamps: { ...stamps, id: ops[0].stamp, deleted: ops[0].stamp },
+          },
+        },
+      },
+    ]);
+    const stored = await everything();
+    expect(stored.replacements).toEqual(before.replacements);
+    expect(await post([edit])).toEqual(accepted([edit]));
+    expect(await everything()).toEqual(stored);
+  });
+
   // R-ITEM-4.
   it('stores a coefficient, its edit, its delete and its restore, each once', async () => {
     const stored = async () => {

@@ -45,6 +45,7 @@ const AnyOp = z.discriminatedUnion('op', [
     op: z.literal('home.create'),
     home: z.strictObject(HomeSchema.shape),
   }),
+  z.strictObject({ ...base, op: z.literal('home.update'), fields: Fields }),
   z.strictObject({ ...base, op: z.literal('node.create'), node: NodeSchema }),
   z.strictObject({ ...base, op: z.literal('node.update'), nodeId: Id, fields: Fields }),
   z.strictObject({
@@ -123,6 +124,7 @@ const DELETED = 'deleted';
 const FIXED = new Set(['id', 'kind', 'parentId', 'sortKey', 'consumableId']);
 const writable = (schema: z.ZodObject) =>
   new Set(Object.keys(schema.shape).filter((k) => !FIXED.has(k)));
+const HOME_FIELDS = writable(HomeSchema);
 const [ContainerSchema, ConsumableSchema] = NodeSchema.options;
 const CONTAINER_FIELDS = writable(ContainerSchema);
 const CONSUMABLE_FIELDS = writable(ConsumableSchema);
@@ -237,6 +239,11 @@ export function apply(state: HomeState, op: Op): ApplyResult {
       if (op.home.id !== state.homeId) return refuse('op.targetNotFound');
       if (state.home) return created(state, state.home, op.stamp);
       return putHome(state, write(undefined, { ...op.home, [DELETED]: false }, op.stamp));
+    }
+    case 'home.update': {
+      if (!state.home) return refuse('op.targetNotFound');
+      if (!onlyWritable(op.fields, HOME_FIELDS)) return refuse('op.fieldNotWritable');
+      return putHome(state, write(state.home, op.fields, op.stamp));
     }
     case 'node.create': {
       const existing = get(state.nodes, op.node.id);
