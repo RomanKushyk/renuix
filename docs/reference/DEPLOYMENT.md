@@ -113,7 +113,7 @@ curl -fsS "$(aws cloudformation describe-stacks --stack-name renuix-backend-dev 
 
 It runs as the administrator, but CloudFormation still acts as the execution role, so a missing grant fails here just as it would in the workflow.
 
-**The sign-in check** runs a client with a software passkey against the live stack: a code, a wrong code, the session, a passkey registered, listed, used and deleted, a sign-out. It asks for the code it has sent, and the address must be verified while SES is in the sandbox (§7). It deletes the passkey it registers; the Google check below leaves its own, and Cognito caps the passkeys of one user, so delete that test user now and then.
+**The sign-in check** runs a client with a software passkey against the live stack: a code, a wrong code, the session, a passkey registered, listed, used and deleted, a sign-out, a passkey asked for with addresses that have no account. It asks for the code it has sent, and the address must be verified while SES is in the sandbox (§7). It deletes the passkey it registers; the Google check below leaves its own, and Cognito caps the passkeys of one user, so delete that test user now and then.
 
 ```sh
 node infra/scripts/auth-check.ts <ApiUrl> <address>          # from the root of the clone

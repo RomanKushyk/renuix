@@ -47,7 +47,7 @@ In this order: Google, "або" / "or" between two hairlines, the address with i
 | the passkey, a text button with `user-key` | Увійти з ключем доступу | Sign in with a passkey |
 
 - **Google's button is Google's:** 48 tall and the full width, its G of 20 in its own colours, "Google Sans" 500 at 16 / 22, in its light theme (`#ffffff`, edge `#747775`, text `#1f1f1f`) or its dark one (`#131314`, `#8e918f`, `#e3e3e3`). It is the one place in the app where a colour is not a state. Busy, the spinner takes the G's place.
-- **The passkey takes the address from the same field,** since Cognito gives a challenge only for a named account. Pressed with the field empty, it asks for the address as "Отримати код" does.
+- **The passkey takes the address from the same field,** since Cognito gives a challenge only for a named address. Pressed with the field empty, it asks for the address as "Отримати код" does.
 - **A browser that cannot keep a passkey is not offered one.** The button is not there, and neither is the offer or "Додати ключ доступу" in settings.
 - **Back from Google** the same screen stands with Google's button busy until the answer comes, and a refusal is said on it.
 - **An address not typed, or not one,** is said under the field on a press: "Введіть електронну пошту." / "Enter your email."; "Введіть адресу на зразок name@example.com." / "Enter an address like name@example.com."
@@ -178,7 +178,7 @@ Every key of `infra/src/auth.ts`. A refusal is the failed action of *Foundations
 | `auth.unavailable`, or no answer at all | the offer, the account | Ключ доступу не додано. · Ключ не видалено. · Не вдалося вийти. Then: Сервер не відповідає. | The passkey was not added. · The passkey was not deleted. · Couldn't sign out. Then: The server isn't responding. |
 | `auth.requestInvalid` | the step in hand | У застосунку сталася помилка. Оновіть його і спробуйте ще раз. | Something went wrong in the app. Update it and try again. |
 
-- **Nothing here says whether an address has an account.** Every address is told "Ми надіслали код на …", because every one is sent a code. A passkey that failed and an account that has none get the same words, and so does a window that was closed.
+- **Nothing here says whether an address has an account.** Every address is told "Ми надіслали код на …", because every one is sent a code. A passkey that failed and an account that has none get the same words, and so does a window that was closed. An address with no account gets them too: at once, or after the browser's window has opened for a key that does not exist.
 - **What each window's closing means is not guessed at:** the browser gives one error for several causes.
 
 ### States
@@ -250,4 +250,4 @@ Language and theme have none of these: nothing is sent.
 
 ## Not decided here
 
-Whether Google's review accepts a button with our radius: its page supplies rectangles and pills and does not say. The label Google itself puts on a Ukrainian button. Whether the app takes "Google Sans" from `@fontsource/google-sans`, as Quirenote does. What Cognito answers when a passkey is asked for with an address it has never seen: it has to reach the screen as `auth.passkeyRefused`, like an account without one. The route that reads labels (#58, with the NFC tags that carry them): until it exists the file is not yet all the data R-PLAT-6 asks for. Whether changes not sent outlive a session that ended. The sign-in email, Sign in with Apple, deleting the account, and the native variants, where language and theme follow the phone (#20). A second home, and who is in one. Export as CSV.
+Whether Google's review accepts a button with our radius: its page supplies rectangles and pills and does not say. The label Google itself puts on a Ukrainian button. Whether the app takes "Google Sans" from `@fontsource/google-sans`, as Quirenote does. The route that reads labels (#58, with the NFC tags that carry them): until it exists the file is not yet all the data R-PLAT-6 asks for. Whether changes not sent outlive a session that ended. The sign-in email, Sign in with Apple, deleting the account, and the native variants, where language and theme follow the phone (#20). A second home, and who is in one. Export as CSV.

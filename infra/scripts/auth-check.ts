@@ -2,6 +2,7 @@
 //   node infra/scripts/auth-check.ts <ApiUrl> <email>
 // The code is typed in, or written to the file named by CODE_FILE. With LATE=1 it only checks that
 // a code is refused past its ten minutes.
+import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import { call, email, expect, readCode, report, session } from './client.ts';
 import { createPasskey } from './passkey.ts';
@@ -51,9 +52,10 @@ expect('a cookie copied before the sign-out', after, 401, 'auth.sessionExpired')
 
 const asks = await call('POST', '/auth/passkey/start', { email });
 expect('passkey sign-in starts', asks, 200);
-const answer = ({ challenge, options }: { challenge: string; options: { challenge: string } }) =>
+type Asked = { challenge: string; options: { challenge: string } };
+const answer = ({ challenge, options }: Asked, from = email) =>
   call('POST', '/auth/passkey/verify', {
-    email,
+    email: from,
     challenge,
     credential: passkey.authenticate(options),
   });
@@ -73,6 +75,28 @@ expect('the same passkey again', twice, 404, 'auth.passkeyUnknown');
 const { status, body } = await call('POST', '/auth/passkey/start', { email });
 const refusedKey = status === 200 ? await answer(body) : { status, body };
 expect('the deleted passkey', refusedKey, 401, 'auth.passkeyRefused');
+
+// An address with no account gets either answer a real one gets, by chance but the same on every
+// try (Auth), so several are asked, until one gets a made-up challenge.
+const startAs = async (from: string) => {
+  await wait(500); // The route's throttle is two a second.
+  return call('POST', '/auth/passkey/start', { email: from });
+};
+// By the keys' ids: the order of a key's transports changes from one try to the next.
+const told = ({ status, body }: Awaited<ReturnType<typeof call>>) =>
+  [status, body.error, body.options?.allowCredentials.map((key: { id: string }) => key.id)].join();
+let madeUp: Asked | undefined;
+let unknown = '';
+for (let tries = 0; !madeUp && tries < 30; tries++) {
+  unknown = `${randomUUID()}@example.com`;
+  const first = await startAs(unknown);
+  const second = await startAs(unknown);
+  if (first.status === 200 && first.body.options.challenge) madeUp = first.body;
+  else expect('an address with no account', first, 401, 'auth.passkeyRefused');
+  report('the same on a second try', told(first) === told(second), second.status);
+}
+if (!madeUp) throw new Error('no address with no account got a challenge');
+expect('a made-up challenge', await answer(madeUp, unknown), 401, 'auth.passkeyRefused');
 if (CODE_FILE) {
   console.log('waiting for the session to be expired in the database');
   await readCode();

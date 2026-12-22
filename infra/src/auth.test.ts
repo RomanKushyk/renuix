@@ -248,6 +248,14 @@ describe('a passkey', () => {
     }
   });
 
+  it('is refused alike for an address with no account that Cognito says has a password to reset', async () => {
+    answers.InitiateAuthCommand = () => {
+      throw refusal('PasswordResetRequiredException', 'Password reset required for the user');
+    };
+    const res = await call('POST /auth/passkey/start', { email: EMAIL });
+    expect([res.statusCode, keyOf(res)]).toEqual([401, 'auth.passkeyRefused']);
+  });
+
   it('is not registered without a session, nor on a sign-in too old for Cognito', async () => {
     const without = await call('POST /auth/passkey/register/start');
     expect([without.statusCode, keyOf(without)]).toEqual([401, 'auth.sessionExpired']);

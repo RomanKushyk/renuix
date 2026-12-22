@@ -84,6 +84,8 @@ const CODE_REFUSALS = {
   ExpiredCodeException: 'auth.codeExpired',
   NotAuthorizedException: 'auth.codeExpired',
 } as const;
+// Cognito makes this up for some addresses with no account; none of ours has a password to reset.
+const PASSKEY_START_REFUSALS = { PasswordResetRequiredException: 'auth.passkeyRefused' } as const;
 const PASSKEY_REFUSALS = {
   InvalidParameterException: 'auth.requestInvalid',
   CodeMismatchException: 'auth.passkeyRefused',
@@ -175,7 +177,7 @@ export const createRelay = (deps: {
       AuthParameters: { ...(await identified(username)), PREFERRED_CHALLENGE: preferred },
     });
     const asked = await idp.send(command).catch((err: unknown) => {
-      throw refusedAs(err, {});
+      throw refusedAs(err, preferred === 'WEB_AUTHN' ? PASSKEY_START_REFUSALS : {});
     });
     return asked.ChallengeName === preferred && asked.Session ? asked : undefined;
   };
