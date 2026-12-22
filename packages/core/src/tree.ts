@@ -1,7 +1,8 @@
 // Reads of the tree. A delete marks its root only; everything under it is dead by derivation, so
 // a move out of a deleted subtree keeps its children (Op model and merge).
 import type { TreeNode } from './entities';
-import type { Entry, HomeState } from './ops';
+import type { Stamp } from './hlc';
+import type { Entry, HomeState, Op } from './ops';
 
 /** The node and its ancestors up to the home, or null when a link is missing or loops. */
 function chain(state: HomeState, nodeId: string): Entry<TreeNode>[] | null {
@@ -36,22 +37,86 @@ export function isWithin(state: HomeState, nodeId: string, rootId: string): bool
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-// Sort keys compare by code unit, as fractional indexes are generated; equal keys fall back to
-// the id so every replica lists the same order, and a node with no key goes last.
-function siblingOrder(a: TreeNode, b: TreeNode): number {
-  if (a.sortKey === b.sortKey) return compare(a.id, b.id);
-  if (a.sortKey === undefined) return 1;
-  if (b.sortKey === undefined) return -1;
-  return compare(a.sortKey, b.sortKey);
+// Siblings compare by this string, by code unit. A node with no key stands where the stamp that
+// placed it says, so the last one placed is last; the id parts equal keys.
+const position = ({ value, stamps }: Entry<TreeNode>) =>
+  `${value.sortKey ?? `~${stamps.parentId}`} ${value.id}`;
+
+function siblings(state: HomeState, parentId: string): Entry<TreeNode>[] {
+  if (parentId !== state.homeId && !isLive(state, parentId)) return [];
+  return Object.values(state.nodes)
+    .filter((entry) => !entry.deleted && entry.value.parentId === parentId)
+    .sort((a, b) => compare(position(a), position(b)));
 }
 
 /** The live children of a node or of the home, in sibling order. */
 export function children(state: HomeState, parentId: string): TreeNode[] {
-  if (parentId !== state.homeId && !isLive(state, parentId)) return [];
-  return Object.values(state.nodes)
-    .filter((entry) => !entry.deleted && entry.value.parentId === parentId)
-    .map((entry) => entry.value)
-    .sort(siblingOrder);
+  return siblings(state, parentId).map((entry) => entry.value);
+}
+
+// A key's digits are printable ASCII, from the space that ends a key in a position to the tilde.
+const FIRST_DIGIT = 0x20;
+const PAST_LAST_DIGIT = 0x7f;
+// A tilde and a whole stamp, whose width is fixed.
+const ANCHOR = 1 + 46;
+
+/**
+ * A key after position `a` and before `b`, and never the start of `b`: its id comes after it. After
+ * a thing placed by its stamp, the key begins with all of that stamp, so `rekey` can follow it.
+ */
+function keyBetween(a: string, b: string): string {
+  let key = a.startsWith('~') ? a.slice(0, ANCHOR) : '';
+  let isBelow = !b.startsWith(key);
+  for (let i = key.length; ; i++) {
+    const low = i < a.length ? a.charCodeAt(i) : FIRST_DIGIT;
+    const high: number = isBelow ? PAST_LAST_DIGIT : b.charCodeAt(i);
+    if (high - low > 1) return key + String.fromCharCode((low + high) >> 1);
+    key += String.fromCharCode(low);
+    isBelow ||= low < high;
+  }
+}
+
+/** The key after the same thing, when `restamp` gave that thing a new stamp. */
+export function rekey(key: string, renewed: ReadonlyMap<Stamp, Stamp>): string {
+  const stamp = key.startsWith('~') && renewed.get(key.slice(1, ANCHOR));
+  return stamp ? `~${stamp}${key.slice(ANCHOR)}` : key;
+}
+
+/** A `node.move` before the device gives it an id and a stamp. */
+export type Reorder = Omit<Extract<Op, { op: 'node.move' }>, 'id' | 'stamp'>;
+
+const isItem = ({ value }: Entry<TreeNode>) => value.kind === 'consumable';
+
+/** Those a node is ordered among, itself included: items are listed apart from places. */
+function peers(state: HomeState, nodeId: string): Entry<TreeNode>[] {
+  if (!isLive(state, nodeId)) return [];
+  const node = state.nodes[nodeId]!;
+  return siblings(state, node.value.parentId).filter((entry) => isItem(entry) === isItem(node));
+}
+
+/** The move that makes a node the `index`th of its peers; null when it is, or cannot be. */
+export function moveToIndex(state: HomeState, nodeId: string, index: number): Reorder | null {
+  const all = peers(state, nodeId);
+  if (!(index in all) || all[index]!.value.id === nodeId) return null;
+  const { parentId } = all[index]!.value;
+  const others = all.filter((entry) => entry.value.id !== nodeId);
+  const [before, after] = [others[index - 1], others[index]];
+  const body = { op: 'node.move', nodeId, parentId } as const;
+  // The end takes no key: one made up could sort after what is added next.
+  if (!after) return body;
+  return { ...body, sortKey: keyBetween(before ? position(before) : '', position(after)) };
+}
+
+/** The same by the words of the menu; null is what the menu leaves out. */
+export function reorder(
+  state: HomeState,
+  nodeId: string,
+  to: 'top' | 'up' | 'down' | 'bottom',
+): Reorder | null {
+  const all = peers(state, nodeId);
+  const index = all.findIndex((entry) => entry.value.id === nodeId);
+  const target = { top: 0, up: index - 1, down: index + 1, bottom: all.length - 1 };
+  return moveToIndex(state, nodeId, target[to]);
 }
 
 /** Level ids from the home down to the node, home first; null when the node is not live. */

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { isTooFarAhead, send, startClock, type Clock, type Stamp } from './hlc';
 import { OpSchema, apply, emptyHome, parseOp, restamp, type HomeState, type Op } from './ops';
+import { children, moveToIndex } from './tree';
 
 const HOME = '0193e1a2-0000-7000-8000-000000000000';
 const KITCHEN = '0193e1a2-0000-7000-8000-000000000001';
@@ -652,6 +653,83 @@ describe('restamp: a device whose clock ran fast', () => {
     const again = restamp(still.clock, null, still.ops, T, '2026-12-16');
     expect(refused(again.ops)).toEqual([false, false, false]);
     expect(contentOf(again.ops)).toEqual(contentOf(fast.ops));
+  });
+
+  it('keeps every reorder made among what the fast clock placed, and what is added next is last', () => {
+    const room = (n: number) => `0193e1a2-0000-7000-8000-0000000000e${n}`;
+    const create = (n: number) => ({
+      op: 'node.create',
+      node: { id: room(n), kind: 'room', parentId: HOME, name: `Room ${n}` },
+    });
+    const order = (state: HomeState) => children(state, HOME).map(({ id }) => id);
+    const server = [1, 2].map((n) => phone(T, create(n)));
+    const stored = run(emptyHome(HOME), ...server);
+
+    for (const from of [0, 1, 2, 3, 4])
+      for (const to of [0, 1, 2, 3]) {
+        let clock = startClock(TABLET);
+        let state = stored;
+        const waiting: Op[] = [];
+        const write = (body: object | null) => {
+          if (!body) return;
+          const sent = send(clock, T + HOUR);
+          clock = sent.clock;
+          waiting.push(OpSchema.parse({ id: opId(), stamp: sent.stamp, ...body }));
+          state = run(state, waiting.at(-1)!);
+        };
+        [3, 4, 5].forEach((n) => write(create(n)));
+        write(moveToIndex(state, order(state)[from], to));
+        // Into the same gap, and then beside a key made there.
+        write(moveToIndex(state, order(state)[4], to));
+        write(moveToIndex(state, order(state)[4], to + 1));
+
+        const seen = server[1].stamp;
+        const still = restamp(clock, seen, waiting, T + HOUR, '2026-12-16');
+        const again = restamp(still.clock, seen, still.ops, T, '2026-12-16');
+        const recovered = run(stored, ...again.ops);
+        expect(order(recovered)).toEqual(order(state));
+        const next = OpSchema.parse({
+          id: opId(),
+          stamp: send(again.clock, T + MINUTE).stamp,
+          ...create(6),
+        });
+        expect(order(run(recovered, next)).at(-1)).toBe(room(6));
+      }
+  });
+
+  it('keeps a reorder beside the thing it follows, whatever other devices stored meanwhile', () => {
+    const room = (n: number) => `0193e1a2-0000-7000-8000-0000000000e${n}`;
+    const create = (n: number) => ({
+      op: 'node.create',
+      node: { id: room(n), kind: 'room', parentId: HOME, name: `Room ${n}` },
+    });
+    const order = (state: HomeState) => children(state, HOME).map(({ id }) => id);
+    const other = device(TABLET);
+    let clock = startClock(PHONE);
+    let stored = run(emptyHome(HOME), other(T, create(1)));
+    let state = stored;
+    const waiting: Op[] = [];
+    const write = (now: number, body: object | null) => {
+      const sent = send(clock, now);
+      clock = sent.clock;
+      waiting.push(OpSchema.parse({ id: opId(), stamp: sent.stamp, ...body }));
+      state = run(state, waiting.at(-1)!);
+    };
+    [2, 3, 4].forEach((n) => write(T + HOUR, create(n)));
+    write(T + HOUR, moveToIndex(state, room(4), 2));
+    expect(order(state)).toEqual([1, 2, 4, 3].map(room));
+
+    // Two hours on, later than the refused stamps, another device's rooms are stored and heard of.
+    const heard = [7, 8].map((n) => other(T + 2 * HOUR, create(n)));
+    stored = run(stored, ...heard);
+    const late = restamp(clock, heard[1].stamp, waiting, T + 2 * HOUR, '2026-12-16');
+    expect(order(run(stored, ...late.ops))).toEqual([1, 7, 8, 2, 4, 3].map(room));
+
+    state = run(state, ...heard);
+    write(T + 3 * HOUR, moveToIndex(state, room(3), 4));
+    expect(order(state)).toEqual([1, 2, 4, 7, 3, 8].map(room));
+    const last = restamp(clock, heard[1].stamp, waiting, T + 2 * HOUR, '2026-12-16');
+    expect(order(run(stored, ...last.ops))).toEqual([1, 7, 3, 8, 2, 4].map(room));
   });
 
   it('has the dates it wrote that have not come set to the corrected today', () => {

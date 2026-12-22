@@ -4,7 +4,7 @@ import { send, startClock, type Clock } from './hlc';
 import { OpSchema, apply, emptyHome, type HomeState, type Op } from './ops';
 import { formatItemPath } from './index';
 import { history } from './replacements';
-import { breadcrumb, children, drillDown, isLive } from './tree';
+import { breadcrumb, children, drillDown, isLive, moveToIndex, reorder } from './tree';
 
 const id = (n: number) => `0193e1a2-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
 const HOME = id(0);
@@ -161,6 +161,169 @@ describe('siblings keep an explicit order (R-TREE-1)', () => {
   it('breaks a tie by id and puts siblings without a key last', () => {
     const tied = run(rooms, move(T + 1000, BATH, HOME, 'a0'), move(T + 2000, HALL, HOME));
     expect(ids(tied, HOME)).toEqual([KITCHEN, BATH, HALL]);
+  });
+});
+
+describe('a thing added or moved with no key lands last (R-TREE-6)', () => {
+  // The newcomer has the smallest id, so a read by id would put it first.
+  const [NEW, FIRST, SECOND, KEYED] = [0x30, 0x3f, 0x3e, 0x3d].map(id);
+  const closet = run(
+    seeded,
+    node(FIRST, 'place', HALL, 'First'),
+    node(SECOND, 'place', HALL, 'Second'),
+    node(KEYED, 'place', HALL, 'Keyed', { sortKey: 'a0' }),
+  );
+
+  it('lists an added one after its siblings, with a key and without', () => {
+    const added = run(closet, node(NEW, 'place', HALL, 'New'));
+    expect(ids(added, HALL)).toEqual([KEYED, FIRST, SECOND, NEW]);
+  });
+
+  it('lists one moved in from another parent the same way, whenever it was added', () => {
+    const before = run(seeded, node(NEW, 'place', KITCHEN, 'New'));
+    const after = run(
+      before,
+      node(FIRST, 'place', HALL, 'First'),
+      node(KEYED, 'place', HALL, 'Keyed', { sortKey: 'a0' }),
+      move(T + 1000, NEW, HALL),
+    );
+    expect(ids(after, HALL)).toEqual([KEYED, FIRST, NEW]);
+  });
+});
+
+describe('a reorder is one move op that lands where it says (R-TREE-1)', () => {
+  const ROOMS = [0x4d, 0x4c, 0x4b, 0x4a].map(id);
+  const PLACES = ['top', 'up', 'down', 'bottom'] as const;
+  const mixes = [
+    ['no sibling has a key', [undefined, undefined, undefined, undefined]],
+    ['every sibling has one', ['a0', 'a1', 'a2', 'a3']],
+    ['some have one', ['a0', 'a1', undefined, undefined]],
+    ['some have the same one', ['a0', 'a0', 'a0', undefined]],
+  ] as const;
+
+  const homeOf = (keys: readonly (string | undefined)[]) =>
+    run(
+      emptyHome(HOME),
+      ...ROOMS.map((room, i) => node(room, 'room', HOME, `Room ${i}`, { sortKey: keys[i] })),
+    );
+  /** The order with the room taken out and put in at `index`. */
+  const placed = (order: string[], room: string, index: number) => {
+    const rest = order.filter((other) => other !== room);
+    return [...rest.slice(0, index), room, ...rest.slice(index)];
+  };
+  const target = { top: () => 0, up: (i: number) => i - 1, down: (i: number) => i + 1 };
+
+  describe.each(mixes)('when %s', (_, keys) => {
+    const home = homeOf(keys);
+    const order = ids(home, HOME);
+    const last = order.length - 1;
+
+    it.each(PLACES)('moves each room %s, or gives nothing when it is there already', (to) => {
+      order.forEach((room, i) => {
+        const index = to === 'bottom' ? last : target[to](i);
+        const body = reorder(home, room, to);
+        if (index === i || index < 0 || index > last) return expect(body).toBeNull();
+        expect(body).toMatchObject({ op: 'node.move', nodeId: room, parentId: HOME });
+        expect(ids(run(home, phone(T, { ...body })), HOME)).toEqual(placed(order, room, index));
+      });
+    });
+
+    it('drops each room at every other index', () => {
+      for (const [i, room] of order.entries())
+        for (const index of order.keys()) {
+          const body = moveToIndex(home, room, index);
+          if (index === i) expect(body).toBeNull();
+          else
+            expect(ids(run(home, phone(T, { ...body })), HOME)).toEqual(placed(order, room, index));
+        }
+    });
+  });
+
+  it('keeps what is added after a move to the bottom under it', () => {
+    const home = homeOf(['a0', 'a1', undefined, undefined]);
+    const moved = run(home, phone(T, { ...reorder(home, ROOMS[0]!, 'bottom') }));
+    const added = run(moved, node(id(0x40), 'room', HOME, 'New'));
+    expect(ids(added, HOME).slice(-2)).toEqual([ROOMS[0], id(0x40)]);
+  });
+
+  it('gives nothing for an index outside the list, or a node that is not live', () => {
+    const home = homeOf(['a0', 'a1', undefined, undefined]);
+    for (const index of [-1, 4, 0.5]) expect(moveToIndex(home, ROOMS[1]!, index)).toBeNull();
+    const gone = run(home, phone(T, { op: 'node.delete', nodeId: ROOMS[1] }));
+    for (const nodeId of [ROOMS[1]!, id(0xff), HOME])
+      expect(reorder(gone, nodeId, 'top')).toBeNull();
+  });
+});
+
+describe('places are ordered among places, items among items (R-TREE-1)', () => {
+  // A room's headings are its places; the items straight in it are listed apart from them.
+  const [PLACE_A, PLACE_B, ITEM_A, ITEM_B, ITEM_C] = [0x6a, 0x6b, 0x6c, 0x6d, 0x6e].map(id);
+  const interval = { value: 90, unit: 'days' };
+  const room = run(
+    seeded,
+    node(ITEM_A, 'consumable', HALL, 'Bulb', { interval }),
+    node(PLACE_A, 'place', HALL, 'Shelf'),
+    node(ITEM_B, 'consumable', HALL, 'Salt', { interval }),
+    node(PLACE_B, 'device', HALL, 'Kettle'),
+    node(ITEM_C, 'consumable', HALL, 'Soap', { interval }),
+  );
+  const ofKind = (state: HomeState, isItem: boolean) =>
+    children(state, HALL)
+      .filter((n) => (n.kind === 'consumable') === isItem)
+      .map((n) => n.id);
+
+  it('moves a place past the next place, whatever items stand between them', () => {
+    const up = run(room, phone(T, { ...reorder(room, PLACE_B, 'up') }));
+    expect(ofKind(up, false)).toEqual([PLACE_B, PLACE_A]);
+    expect(ofKind(up, true)).toEqual([ITEM_A, ITEM_B, ITEM_C]);
+    const down = run(room, phone(T, { ...reorder(room, ITEM_A, 'down') }));
+    expect(ofKind(down, true)).toEqual([ITEM_B, ITEM_A, ITEM_C]);
+    expect(ofKind(down, false)).toEqual([PLACE_A, PLACE_B]);
+  });
+
+  it('gives nothing past the first and the last place', () => {
+    for (const to of ['top', 'up'] as const) expect(reorder(room, PLACE_A, to)).toBeNull();
+    for (const to of ['down', 'bottom'] as const) expect(reorder(room, PLACE_B, to)).toBeNull();
+  });
+});
+
+describe('two replicas list siblings in the same order (R-TREE-1)', () => {
+  const [A, B, C, D, E, F] = [0x5f, 0x5e, 0x5d, 0x5c, 0x5b, 0x5a].map(id);
+  const home = run(
+    emptyHome(HOME),
+    ...[A, B, C, D].map((room) => node(room, 'room', HOME, `Room ${room}`)),
+  );
+  const orders = <T>(items: T[]): T[][] =>
+    items.length < 2
+      ? [items]
+      : items.flatMap((item, i) =>
+          orders(items.filter((_, j) => j !== i)).map((rest) => [item, ...rest]),
+        );
+
+  const room = (roomId: string) => ({ id: roomId, kind: 'room', parentId: HOME, name: 'New' });
+  // Offline together, both put a room between A and B, and both add one.
+  const offline = () => {
+    const [p, t] = freshPair();
+    const ops = [
+      p(T + 60_000, { ...moveToIndex(home, C, 1) }),
+      t(T + 60_000, { ...moveToIndex(home, D, 1) }),
+      p(T + 61_000, { op: 'node.create', node: room(E) }),
+      t(T + 62_000, { op: 'node.create', node: room(F) }),
+    ];
+    return { ops, merged: run(home, ...ops), p };
+  };
+
+  it('whatever order the ops arrive in', () => {
+    const { ops } = offline();
+    for (const order of orders(ops))
+      expect(ids(run(home, ...order), HOME)).toEqual([A, D, C, B, E, F]);
+  });
+
+  it('and a room still goes between the two that got the same key', () => {
+    const { merged, p } = offline();
+    expect(merged.nodes[C]?.value.sortKey).toBe(merged.nodes[D]?.value.sortKey);
+    const between = p(T + 120_000, { ...moveToIndex(merged, B, 2) });
+    expect(ids(run(merged, between), HOME)).toEqual([A, D, B, C, E, F]);
   });
 });
 

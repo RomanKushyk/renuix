@@ -42,7 +42,8 @@ const NodeBase = {
   parentId: Id,
   name: Name,
   photo: z.string().min(1).optional(),
-  // Fractional index: siblings sort by this string, so a move rewrites one node only.
+  // Fractional index: siblings sort by this string, so a move rewrites one node only. With none,
+  // the stamp that placed the node says where it stands (`tree.ts`).
   sortKey: z.string().min(1).optional(),
   // A delete's answer, read only while the node is deleted: whether the prices of what
   // is on it and under it left the spending too (Op model and merge).

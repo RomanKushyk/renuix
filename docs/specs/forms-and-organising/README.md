@@ -240,4 +240,4 @@ The keys in brackets keep the words *Shared parts* gave them, so a field says th
 
 ## Not decided here
 
-An order key for a thing added or moved, which core leaves empty, so that the first reorder among keyless siblings does what it says. The library's place in settings (it has none, it stays on Home: [*Sign-in and settings*](../sign-in-and-settings/README.md), *Settings: the pages*). Import, photos, the scanner and suggested intervals; the native variants (#20).
+The library's place in settings (it has none, it stays on Home: [*Sign-in and settings*](../sign-in-and-settings/README.md), *Settings: the pages*). Import, photos, the scanner and suggested intervals; the native variants (#20).

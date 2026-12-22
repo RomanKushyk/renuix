@@ -16,7 +16,7 @@ import {
 } from './entities';
 import { StampSchema, receive, send, startClock, type Clock, type Stamp } from './hlc';
 import { checkNesting, type NodeKind } from './nesting';
-import { isWithin } from './tree';
+import { isWithin, rekey } from './tree';
 
 const Id = ReplacementSchema.shape.id;
 // Field name to value; `null` clears an optional field. The merged entity is validated in `apply`.
@@ -377,7 +377,7 @@ function redated(op: Op, today: string): Op {
  * their order, each under its own id. `seen` is the latest stamp this device knows the server has
  * stored, its own included. `ops` are those refused or never sent; what the client does before and
  * after this call is in Op model and merge. `today` is the person's own ISO date at `now`: a
- * replacement the fast clock dated after it becomes today's.
+ * replacement the fast clock dated after it becomes today's. A reorder stays after what it followed.
  */
 export function restamp(
   clock: Clock,
@@ -388,10 +388,14 @@ export function restamp(
 ): { clock: Clock; ops: Op[] } {
   let next = startClock(clock.node);
   if (seen !== null) next = receive(next, seen, now);
+  const renewed = new Map<Stamp, Stamp>();
   const stamped = ops.map((op) => {
     const sent = send(next, now);
     next = sent.clock;
-    return { ...redated(op, today), stamp: sent.stamp };
+    const again = { ...redated(op, today), stamp: sent.stamp };
+    if (again.op === 'node.move' && again.sortKey) again.sortKey = rekey(again.sortKey, renewed);
+    renewed.set(op.stamp, sent.stamp);
+    return again;
   });
   return { clock: next, ops: stamped };
 }
