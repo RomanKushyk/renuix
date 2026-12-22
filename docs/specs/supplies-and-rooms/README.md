@@ -2,7 +2,7 @@
 
 The screens between the shell and the item card: Supplies, where every item of the home stands by urgency; Rooms, a card for each; a room, with everything in it; and the level of a place, a device or a part. Colours are in [*Brand*](../brand/README.md); type, spacing, radius, icons and motion in [*Foundations*](../foundations/README.md); the item row, the path, the empty card, the messages and the words of every refusal in [*Shared parts*](../shared-parts/README.md); the shells, the count in its circle and the panel's place in [*Navigation and Home*](../navigation-and-home/README.md); the card a row opens, and the form of filters in History, in [*Item card*](../item-card/README.md).
 
-What "Add" opens is designed in #51. The photos in the pictures are samples: adding one is #20.
+What "Add" opens is in [*Forms and organising*](../forms-and-organising/README.md). The photos in the pictures are samples: adding one is #20.
 
 ## Renders
 
@@ -233,4 +233,4 @@ It stands on the title's line at the right, on the first line of a long title.
 
 ## Not decided here
 
-What Add opens, what it offers inside a room or a level, moving, reordering, renaming and deleting, and where a refused change to a place or a device itself is shown (#51). Adding a photo, and who may (#20, and the PRD's open question *Photos on Free*); what a photo looks like while it loads. Search and collections (#20). The native variants (#20).
+What Add opens, what it offers inside a room or a level, moving, reordering, renaming and deleting, and where a refused change to a place or a device itself is shown: since settled in [*Forms and organising*](../forms-and-organising/README.md). Adding a photo, and who may (#20, and the PRD's open question *Photos on Free*); what a photo looks like while it loads. Search and collections (#20). The native variants (#20).

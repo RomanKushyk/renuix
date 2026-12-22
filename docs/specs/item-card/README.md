@@ -2,7 +2,7 @@
 
 The card every main flow ends on: how worn the item is, what exactly to fit, whether a spare is left, Replaced and its correction, and the replacements behind it; and the History tab, where those of the whole home are read. Colours are in [*Brand*](../brand/README.md); type, spacing, radius, icons and motion in [*Foundations*](../foundations/README.md); the sheet, the panel, the wear bar, the path, the history row, the undo message and the words of every refusal in [*Shared parts*](../shared-parts/README.md); the two shells in [*Navigation and Home*](../navigation-and-home/README.md).
 
-The lists behind the card are specimens: Supplies and the rooms are designed in [*Supplies and rooms*](../supplies-and-rooms/README.md), the item's own form in #51.
+The lists behind the card are specimens: Supplies and the rooms are designed in [*Supplies and rooms*](../supplies-and-rooms/README.md), the item's own form in [*Forms and organising*](../forms-and-organising/README.md).
 
 ## Renders
 
@@ -225,4 +225,4 @@ Built in phase 4, with the search over all items (#20). Until then its place is 
 
 ## Not decided here
 
-The item's own form, and where Delete stands in it; deleting a room or a device that holds items with prices; what Replaced logs once the product is changed in the item's form (#51). The words for an interval that its coefficients make unusually short or long (#51, #56). How a deleted record comes back (#54). The native variants, and the scanner (#20). Who did it, until a second member can join.
+The item's own form, and where Delete stands in it; deleting a room or a device that holds items with prices; the words for an interval that its coefficients make unusually short or long: since settled in [*Forms and organising*](../forms-and-organising/README.md), which leaves what Replaced logs once the product is changed to core. The rule for such an interval (#56). How a deleted record comes back (#54). The native variants, and the scanner (#20). Who did it, until a second member can join.

@@ -259,4 +259,4 @@ Words and one action, on a card with padding 20: a head, a sentence in body and 
 
 ## Not decided here
 
-The layout of any screen, and a read that failed (the shells, Home and their states: since settled in [*Navigation and Home*](../navigation-and-home/README.md)). Native variants of these parts (#20). Whether Replaced closes the sheet on a phone (it does not: [*Item card*](../item-card/README.md), *After Replaced*). What happens to typed text when a form is closed (#51). The words for the other `auth.*` refusals (#52).
+The layout of any screen, and a read that failed (the shells, Home and their states: since settled in [*Navigation and Home*](../navigation-and-home/README.md)). Native variants of these parts (#20). Whether Replaced closes the sheet on a phone (it does not: [*Item card*](../item-card/README.md), *After Replaced*). What happens to typed text when a form is closed (it is offered back: [*Forms and organising*](../forms-and-organising/README.md), *Closing with typed text*). The words for the other `auth.*` refusals (#52).

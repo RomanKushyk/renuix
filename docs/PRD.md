@@ -302,7 +302,7 @@ On desktop the same structure becomes the sidebar shell: the four destinations a
 
 ### Design system (carried over from Quirenote)
 
-- Two shells, one breakpoint at 768 px. On a wide window the item card is docked beside the list. Type, spacing, radius, icons, motion, elevation, text at 200% and the look of an error: `docs/specs/foundations/`. Controls, rows, the path, sheets and messages, with every state: `docs/specs/shared-parts/`. The sidebar, the phone shell and Home: `docs/specs/navigation-and-home/`. The item card, Replaced and the history: `docs/specs/item-card/`. Supplies, the rooms and the levels inside them: `docs/specs/supplies-and-rooms/`.
+- Two shells, one breakpoint at 768 px. On a wide window the item card is docked beside the list. Type, spacing, radius, icons, motion, elevation, text at 200% and the look of an error: `docs/specs/foundations/`. Controls, rows, the path, sheets and messages, with every state: `docs/specs/shared-parts/`. The sidebar, the phone shell and Home: `docs/specs/navigation-and-home/`. The item card, Replaced and the history: `docs/specs/item-card/`. Supplies, the rooms and the levels inside them: `docs/specs/supplies-and-rooms/`. Adding, changing, moving, ordering and deleting, and the coefficient library: `docs/specs/forms-and-organising/`.
 - KPI cards on Home, each opening its list: overdue, due in 30 days, spares missing, spend this year. Every figure derived.
 - Manrope for prose, JetBrains Mono for data (part numbers, dates, figures), tabular numerals.
 - Shape system: no capsules; radius from size; nested radius = inner + gap. Wear bars follow the same rule.

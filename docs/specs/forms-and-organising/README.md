@@ -1,0 +1,243 @@
+# Forms and organising: adding, changing, moving, ordering and deleting
+
+How the home is built and kept in order: the item form, the form for a room, a place, a device or a part, choosing where a thing stands, which is also how it moves, the order of rooms and places, deleting with undo, the last-replaced date, the spare count and the coefficient library. Colours are in [*Brand*](../brand/README.md); type, spacing, radius, icons and motion in [*Foundations*](../foundations/README.md); the field, the button, the sheet, the undo message and the words of every refusal in [*Shared parts*](../shared-parts/README.md); Home's card in [*Navigation and Home*](../navigation-and-home/README.md); the item card, the form of a replacement and the question about prices in [*Item card*](../item-card/README.md); Supplies, the rooms, the levels and Add in [*Supplies and rooms*](../supplies-and-rooms/README.md).
+
+## Renders
+
+![The shortest way to a new item at 360: Add, the empty form, three typed, after Add](renders/new-item.png)
+![The item form at 360: the coefficients, the unusual mark, More, changing an item](renders/item-form.png)
+![Changing a room and a device; a new device and a new room](renders/containers.png)
+![Field errors at 360](renders/errors.png)
+![The place field: typed, loading, did not arrive](renders/place.png)
+![Reordering: a room card's menu, a card dragged, a by-place heading](renders/order.png)
+![Deleted, with prices inside, added in sight, waiting, refused, a refused move, closed with text](renders/after.png)
+![The coefficient library: Home, the library, empty, loading, did not arrive, a new one, changing one](renders/library.png)
+![768, light](renders/768-light.png)
+![1440, light](renders/1440-light.png)
+![360, dark](renders/phone-dark.png)
+![768, dark](renders/768-dark.png)
+![1440, dark](renders/1440-dark.png)
+![In English](renders/english.png)
+![Text at 200%, 360 wide](renders/text-200.png)
+
+## Signed
+
+Sizes are px on the web and dp or pt on a phone. Words are given in Ukrainian and in English. Every form here is the sheet of *Shared parts*: a bottom sheet below 768, a dialog 480 wide from 768, with its close button, Escape and the scrim, and focus on its first field.
+
+### What Add opens
+
+| Where Add is pressed | What opens | Where it stands |
+| --- | --- | --- |
+| a room, a level | the item form, with the switch | the room or the level |
+| Supplies | the item form, with the switch | empty, to be chosen |
+| Rooms | "Нова кімната" / "New room": the name alone | the home |
+
+- **The switch** is the first thing in the form: "Річ" / "Item", "Місце" / "Place", "Пристрій" / "Device", "Частина" / "Part", the segmented control of Supplies' figures across the width. It begins on Item.
+- **Switched to a place, a device or a part,** the title becomes "Нове місце" / "New place", "Новий пристрій" / "New device" or "Нова частина" / "New part", a small muted line under the switch says what it is ("Як-от шафа чи полиця" / "Such as a cupboard or a shelf", "Як-от фільтр води чи пилосос" / "Such as a water filter or a vacuum", "Частина пристрою, як-от колба" / "Part of a device, such as a housing"), and the form keeps the name and the place alone. What was typed in them stays when the switch moves.
+- **Add** is the filled button, pinned to the bottom as Save is in the form of a replacement.
+- **A kind is fixed once added** (core never changes it), so a form that changes a thing has no switch and names the kind in its title.
+
+### Edit, beside Add
+
+On a room and a level `pencil` stands before Add, on the same line: below 768 alone, 18 in a target of 44, named "Редагувати" / "Edit"; from 768 a secondary button 44 tall with `pencil` of 16 and the word. It is not there while the level loads, did not arrive, cannot be reached any more or is gone; it stays on an empty room or level, where the empty card stands in for Add, since its form is the only way to rename or delete it. It opens the form of the room or level that is open:
+
+| | Ukrainian | English |
+| --- | --- | --- |
+| title | Змінити кімнату · Змінити місце · Змінити пристрій · Змінити частину | Change the room · Change the place · Change the device · Change the part |
+| fields | Назва; Де, but not for a room | Name; Where, but not for a room |
+| actions | Зберегти, filled; Видалити, ink with `trash-2` | Save, filled; Delete, ink with `trash-2` |
+
+An item is changed from its card's "Редагувати" (*Item card*), in "Змінити річ" / "Change the item": every field of the item form in sight, no switch, no More, Save and Delete pinned.
+
+### The item form
+
+From the top: the switch, then three fields, the coefficients, and "Більше" / "More", which opens the rest in place under it and stays open until the form closes.
+
+| Field | Ukrainian | English | |
+| --- | --- | --- | --- |
+| name | Назва | Name | focused on opening |
+| where | Де | Where | the place field, below |
+| interval | Строк, днів | Interval, days | `inputmode="numeric"` |
+| coefficients | Коефіцієнти | Coefficients | below |
+| *under More, the heading* | Що ставити | What to fit | in row type, 8 above |
+| brand | Марка | Brand | |
+| product | Точна назва товару | Exact product name | |
+| part number | Артикул | Part number | |
+| barcode | Штрихкод | Barcode | `inputmode="numeric"` |
+| buy link | Де купити | Where to buy | `inputmode="url"` |
+| last replaced | Остання заміна | Last replacement | below |
+| spares | Запас, шт. | Spares | below |
+
+- **Only the first three are asked for.** Nothing is marked optional: what stands behind More is optional by being there.
+- **More** is a text button in body and 600 with `chevron-down` of 16, which turns to `chevron-up` when open, as "All 12 replacements" on an item's card.
+- **The last replacement** is the date field of a replacement's form: `dd.MM.yyyy` typed, `calendar-days` inside at the right. It begins empty. Filled, it is logged as the item's first replacement (R-REPL-5); left empty, the item is in the card's "no data" state, which asks for the date.
+- **In "Змінити річ"** spares shows what is left now, as the card counts it, and a changed number is a new count from today. The last replacement stands only while the item has no replacement; after that its history is changed on the card (*Item card*).
+- **Spares** is a field with `minus` and `plus` inside its right edge, each a target of 44: "Одну менше" / "One fewer", "Одну більше" / "One more". Empty means spares are not counted.
+- **What to fit.** The brand, the product, the part number and the barcode are what to fit from now on: the card shows them at once, and the next Replaced logs them. Core does not hold this yet (*Not decided here*).
+
+### The coefficients in the form
+
+- **The heading** "Коефіцієнти" / "Coefficients" in small and muted; under it each coefficient of the whole home as a muted small line, "Для всього дому: Жорстка вода" / "For the whole home: Hard water", with its factor at the right, since it applies to every item and cannot be unticked here.
+- **Each coefficient for single items** is a checkbox row: the box of *Item card*'s question, the name, the factor at the right in the data font and muted, "× 0,7" / "× 0.7". The whole row is the target, 44 tall. A new item begins with none ticked.
+- **Under them, once an interval is typed,** what it comes to, in body and 500: "З коефіцієнтами: 26 днів" / "With the coefficients: 26 days". It is the interval times every factor, counted as core counts the due date: rounded up to a whole day, never under 1.
+- **The unusual mark.** Under 25% or over 200% of the interval, a line follows in small and muted with `info` of 16: "Незвично короткий строк: 11 з 60 днів. Перевірте коефіцієнти." / "An unusually short interval: 11 of 60 days. Check the coefficients.", and "Незвично довгий строк: 150 з 60 днів. …" / "An unusually long interval: 150 of 60 days. …". It is neither due-soon amber, which means wear, nor the error red: Add still adds (#56).
+- **With an empty library** only the home's lines stand, or nothing at all when there are none.
+
+### The place field
+
+Pressed, the field becomes a search over every room and place the thing can stand in, with the list open under it in the menu's floating surface.
+
+- **A row** is the name in body, and under it, small and muted, its way from the room: "Кухня › Шафа під мийкою". The current place is in 600 with `check` of 16 at the right. A row is 44 at the least.
+- **Typing** keeps the rows whose name holds what is typed, in any case. No row left: "Такого місця немає." / "No such place." in the list.
+- **Left out** are the thing itself and everything inside it, the parts that get replaced, and for anything but a room the home. A room has no place field. Core still refuses what slips through (`nesting.*`), and its words stand where *After Save* says.
+- **The keyboard** is the combobox of W3C's pattern: arrows move, Enter chooses, Escape closes the list and keeps the old place.
+- **Moving is this field.** Changing it and saving moves the thing with everything in it (R-TREE-6), so a move never needs a drag.
+- **While the places load** the list holds four row shapes; **when they did not arrive**, "Не завантажено. Сервер не відповідає." with "Спробувати ще раз", as a read that failed on Home.
+
+### Reordering
+
+The order is the person's in two places: the cards on Rooms, and the headings of a room or a level grouped "За місцями" / "By place".
+
+- **The grip.** `grip-vertical` in a target of 44 at the right of each room card, and at the right end of each such heading, after its count: "Перемістити: Кухня" / "Move: Kitchen". Alone among its siblings a thing has no grip.
+- **Pressed,** or with Enter or Space, it opens a menu: "На початок" / "Move to the top", "Вище" / "Move up", "Нижче" / "Move down", "У кінець" / "Move to the bottom". What cannot happen is left out: the first has no top or up. In a grid of two or three, up and down are earlier and later in the order.
+- **Dragged,** the card lifts: the floating colour and its shadow. A 2 px accent line, radius 1, marks where it will land. Escape puts it back. Dropped, or moved from the menu, the focus stays on its grip, and the change is announced: "Кухня: 2 з 6" / "Kitchen: 2 of 6".
+- **A reorder is a move:** core writes the parent and the order together. A thing added, or moved to another place, lands last among its new siblings.
+
+### Deleting
+
+From the form of the thing, at once, as an item is (*Item card*). The form closes, and a deleted level gives way to the one above it.
+
+| What was inside | The undo message |
+| --- | --- |
+| nothing | "Видалено: Спальня" / "Bedroom deleted" |
+| items | "Видалено: Спальня (усередині 3 речі)" / "Bedroom deleted (3 items inside)" |
+| a coefficient | "Видалено: Спека (діяв на 3 речі)" / "Hot weather deleted (applied to 3 items)" |
+
+- **What is counted** is the items, at every depth under it. The count stands in brackets because a room's name has no gender to agree with: "з нею" or "в ньому" would.
+- **When anything inside has prices,** the question of *Item card* comes first, for all of it: "Видалити «Кухня»?" / "Delete “Kitchen”?", "Усередині 14 речей. Їхні заміни лишаться в історії закресленими." / "There are 14 items inside. Their replacements stay in history, crossed out.", the box "Також видалити з витрат 4 230 ₴" / "Also remove ₴4,230 from spending" with the sum of everything inside, then "Видалити" / "Delete", filled, and "Не видаляти" / "Keep it". One answer covers all of it (#59).
+- **Undo** brings everything back, with its rows and its sums (#54). A deleted coefficient applies again where it did (#26).
+
+### After Save
+
+- **When the new or moved thing lands in sight,** its row is marked once: a veil of ink at 7% that fades over 1 s, beginning 400 ms after the sheet has gone. For a screen reader the same words as the message below are announced, politely, without a message on screen.
+- **When it lands out of sight,** in another room or below the fold, a message takes the undo message's place: "Додано: Картридж глечика" / "Pitcher cartridge added", or "Переміщено: …" / "… moved", with "Показати" / "Show". It has no sign, since success green is Replaced's alone, and no close button; it stays 5 seconds, as Replaced's does, with the same pauses. An add or a move is a change, so it takes a delete's message's place, as every change does (*Shared parts*, *Undo message*). Show opens the level where it landed, scrolls to it, and marks it.
+- **A change waits** under the row, as every change does: "Чекає на зв'язок" / "Waiting for a connection".
+- **A refused add** leaves no row to stand on, so the refusal of *Shared parts* stands on a card at the top of the page that was open, named by what was typed: "Картридж глечика", "Не додано. Сервер не знайшов цього місця.", "Обрати інше місце". Its step reopens the form with everything typed.
+- **A refused move or change** stands under the row or the card, as every refusal does: "Переміщення скасовано. Річ не можна покласти в саму себе або в те, що лежить у ній." with "Обрати інше місце".
+
+### Closing with typed text
+
+A form left by its close button, Escape, the scrim or a swipe closes at once, whatever is in it. When something was typed or changed, the message offers it back: "Не збережено: Картридж глечика" / "Pitcher cartridge not saved", with "Повернути" / "Undo", which reopens the form as it was, and the close button. It stays until it is closed or the next change takes its place. Nothing typed, nothing is said. Closing is not a change: while a delete's message stands, it keeps its place, and the typed text is not offered back.
+
+### The coefficient library
+
+- **The way to it** is a row on Home's card, over Settings, the same row: `sliders-horizontal` of 18, "Коефіцієнти" / "Coefficients", `chevron-right`. On a phone "Дім" / "Home" stands over the title as "Кімнати" does over a room; the sidebar marks Home.
+- **The screen** has the title and Add ("Додати коефіцієнт" / "Add a coefficient", `plus` alone below 768), then two headings, "Для всього дому" / "For the whole home" and "Для окремих речей" / "For single items", each over a card of rows.
+- **A row** is the name in row type, under it in small and muted "Усі речі" / "Every item", or how many it applies to: "3 речі" / "3 items", or "Не застосовано" / "Not applied"; at the right the factor, "× 0,7", in the data font, never broken. The whole row opens its form.
+- **Its form**: "Новий коефіцієнт" / "New coefficient" or "Змінити коефіцієнт" / "Change the coefficient"; "Назва" / "Name"; "Множник" / "Factor" with `inputmode="decimal"` and under it "Менше 1: міняти частіше. Більше 1: рідше." / "Under 1: replace sooner. Over 1: later."; "Для чого" / "What it is for", a switch of "Весь дім" / "The whole home" and "Окремі речі" / "Single items"; once it exists, "Діє на 3 речі." / "Applies to 3 items."; Add, or Save with Delete under it.
+
+### Field errors
+
+Checked on Add or Save with core's own schemas, then again as the field is corrected (*Shared parts*, *Field*). Each stands under its field with `circle-alert`.
+
+| Field | When | Ukrainian | English |
+| --- | --- | --- | --- |
+| a name | empty | Вкажіть назву. | Enter a name. |
+| where | empty, on Supplies | Оберіть, де це. | Choose where it is. |
+| interval | not a whole number of days, 1 to 36 500 | Вкажіть ціле число днів, від 1 до 36 500. | Enter a whole number of days, 1 to 36,500. |
+| barcode | not 8 or 12 to 14 digits | Штрихкод має 8 або 12–14 цифр. | A barcode has 8 or 12 to 14 digits. |
+| barcode | its check digit is wrong (`ean.invalidCheckDigit`) | У штрихкоді є помилка. Перевірте цифри. | The barcode has a mistake. Check its digits. |
+| where to buy | not `https://` or `http://` | Посилання має починатися з https:// або http://. | A link starts with https:// or http://. |
+| last replacement | not a date as typed | Вкажіть дату так: 22.12.2026. | Enter the date like this: 22.12.2026. |
+| last replacement | no such date (`date.yearZero`) | Такої дати не буває. Вкажіть іншу. | There is no such date. Enter another one. |
+| last replacement | a day to come (`date.inFuture`) | Ця дата ще не настала. Вкажіть сьогоднішню або ранішу. | That day hasn't come yet. Enter today or an earlier one. |
+| spares | not a whole number, 0 or more | Вкажіть ціле число, від 0. | Enter a whole number, 0 or more. |
+| factor | not from 0,1 to 10 | Вкажіть число від 0,1 до 10, як-от 0,8. | Enter a number from 0.1 to 10, such as 0.8. |
+| any text | too long (`op.tooLarge`) | Забагато тексту. Скоротіть його. | There is too much text. Make it shorter. |
+| any text | a character that cannot be kept (`op.unstorableText`) | У тексті є символ, який не можна зберегти. Наберіть текст заново. | The text has a character that can't be saved. Type it again. |
+
+The keys in brackets keep the words *Shared parts* gave them, so a field says the same as a refusal from the server.
+
+### Refusals in their place
+
+| Key | Where it stands |
+| --- | --- |
+| `nesting.ownParent`, `nesting.ownDescendant`, `nesting.itemNeedsRoom`, `nesting.roomOnlyUnderHome`, `nesting.consumableHasNoChildren`, `op.parentNotFound` | left out of the place field before they can happen; from the server, under the moved row or card, or on the card of a refused add, with "Обрати інше місце" / "Choose another place" |
+| `ean.invalidCheckDigit`, `date.yearZero`, `date.inFuture`, `op.tooLarge`, `op.unstorableText` | under their field, as in the table above; from the server, under the row with "Редагувати" / "Edit", which reopens the form as typed |
+| `interval.unitNotSupported` | under the row, with "Редагувати" / "Edit" |
+| `op.targetNotFound` | under the row or card, with "Оновити" / "Refresh" |
+| any other | under the row or card, in the words of *Shared parts* for a fault of the app |
+
+### States
+
+| State | A form | The place field | The library |
+| --- | --- | --- | --- |
+| loading | the form opens at once; only its lists load | four row shapes in the list | two headings and four rows as shapes |
+| nothing yet | | | "Коефіцієнтів ще немає" / "No coefficients yet", "Коефіцієнт робить строк коротшим чи довшим: для жорсткої води, для великої сім’ї." / "A coefficient makes an interval shorter or longer: for hard water, for a large family.", filled "Додати коефіцієнт" with `plus` |
+| did not arrive | the coefficients: the same message in their place; the item can still be added | "Не завантажено." with "Спробувати ще раз" in the list | the same, under the title |
+| offline | Add and Save keep working: the change waits | the places already read | the line of *Shared parts* over the rows |
+| refused | as *After Save* says | | under the row |
+
+### Reduced motion and text at 200%
+
+*Foundations*' rules hold: the sheet and the menu fade in place, a dragged card does not lift, and the mark of a new row is drawn and taken away without a fade. At 200% the switch takes two lines, a place's way wraps under its name, a factor stays whole beside a name that wraps, and the undo message's actions drop under its words.
+
+## Rejected
+
+**What Add opens**
+- *A menu of the four first:* a press more for the thing added most.
+- *The item form with a link "Not an item, a place":* the three containers hidden behind one sentence.
+
+**Where a room or a place is changed from**
+- *A "More" menu beside Add:* Edit, Move and Delete behind a press, where Move is the form's own field.
+- *The title itself as the way in:* nothing says a title can be pressed.
+
+**The item form**
+- *The three alone, the rest added later from the card:* a second visit for the product.
+- *Everything in sight, marked optional:* twelve fields in a 480 dialog to add a filter.
+- *The product changed in the form waits for the next Replaced:* the card goes on saying the old one.
+
+**The place field**
+- *One level at a time:* a press per level, and the way back is a second control.
+- *A tree:* the tallest of the three, with two targets on every row.
+- *The places it cannot go shown, muted:* rows that can never be chosen, in every move.
+
+**The coefficients in the form**
+- *The chosen ones as rows, with a menu to add:* a press to see what exists.
+- *One field opening its own sheet:* a sheet over a sheet, and the factors out of sight.
+- *The mark in ink and 600:* the heaviest thing in the form but an error, for what is most often a typing mistake. *A sentence with no icon:* it reads as the result's second line.
+
+**The library**
+- *Managed only from the item form:* changing a factor means starting to add an item.
+- *A section of Home:* Home grows with the library.
+
+**Reordering**
+- *A mode with arrows:* a press in and a press out, and the cards are not links while it is on.
+- *"Comes after" in the form:* a form opened for one step.
+
+**Deleting**
+- *The thing alone in the message:* a room with fourteen items reads as an empty one.
+
+**After Save**
+- *Always a message:* nothing in sight changes even when the row is there.
+- *Always following it:* a jump after every add.
+
+**Closing with typed text**
+- *A question first:* the one question the app would ask for what can be given back. *A draft kept:* a stale one turns up days later.
+
+## Settled by research
+
+- **Few fields first, the rest folded.** Sortly, [Add items](https://help.sortly.com/how-to-add-items): "Only two are required"; Snipe-IT folds "Optional Information" in its [asset form](https://github.com/grokability/snipe-it/blob/master/resources/views/hardware/edit.blade.php); Nielsen Norman Group, [Progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/).
+- **The kind chosen in the form.** Homebox sets it in its [create dialog](https://github.com/sysadminsmedia/homebox/blob/main/frontend/components/Entity/CreateModal.vue); Google Drive asks first, under [New](https://support.google.com/drive/answer/2375091).
+- **A searchable list of places with their way, the impossible ones hidden.** Homebox, [location selector](https://github.com/sysadminsmedia/homebox/blob/main/frontend/components/Location/Selector.vue); Atlassian's [tree move dialog](https://github.com/atlassian/pragmatic-drag-and-drop/blob/main/packages/documentation/examples/pieces/tree/move-dialog.tsx). The keyboard: W3C, [Combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/).
+- **Reordering without a drag.** WCAG 2.2, [2.5.7](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html); Atlassian, [Drag and drop accessibility](https://atlassian.design/components/pragmatic-drag-and-drop/accessibility-guidelines): "add inline menu items for each available outcome".
+- **Deleting at once, with what was inside named.** Primer, [Delete](https://primer.style/product/scenario-patterns/delete): "Show what gets deleted and whether it can be recovered"; Apple, [Alerts](https://developer.apple.com/design/human-interface-guidelines/alerts): no alert for "common, undoable actions".
+- **A warning that does not block.** Microsoft, [Data validation](https://support.microsoft.com/en-us/office/more-on-data-validation-f38dee73-9900-4ca6-9301-8a5f6e1f0c4c): Warning, "without preventing"; Carbon, [Text input](https://github.com/carbon-design-system/carbon-website/blob/main/src/pages/components/text-input/usage.mdx). A base at a stated condition, shortened accordingly: Brita, [Filter FAQ](https://www.brita.co.uk/faq/filters-cartridges).
+- **A library of its own.** GitHub, [Managing labels](https://docs.github.com/en/issues/using-labels-and-milestones-to-track-work/managing-labels): a page of their own, and "Deleting a label will remove the label from issues".
+- **Where the moved thing is shown.** Gmail keeps the view and recaps with [a bar](https://support.google.com/mail/answer/7046); Atlassian, [Drag and drop design](https://atlassian.design/components/pragmatic-drag-and-drop/design-guidelines): what moved stays visible.
+- **Closing a form.** Primer, [Delete](https://primer.style/product/scenario-patterns/delete): "An undo protects someone who makes a mistake without interrupting someone who doesn't." Linear keeps [a temporary draft](https://linear.app/docs/creating-issues).
+- **When a field is checked.** GOV.UK, [Validation](https://design-system.service.gov.uk/patterns/validation/): on submit, never on leaving a field. **Steppers:** Nielsen Norman Group, [Input steppers](https://www.nngroup.com/articles/input-steppers/).
+
+## Not decided here
+
+What to fit, changed in the item form, becoming what the card shows and what the next Replaced logs: core keeps the product on each replacement alone, and needs a field of the item's for it. The bounds of an interval and a factor, which core's schemas do not hold yet: past them the due date cannot be written as a date. An order key for a thing added or moved, which core leaves empty, so that the first reorder among keyless siblings does what it says. The rule for an extreme stack of coefficients, and the PRD's *Coefficient bounds* (#56). Restoring a deleted node (#54), coefficient ops (#26), a deleted item's prices (#59). The library's place in settings (#52). Import, photos, the scanner and suggested intervals; the native variants (#20).
