@@ -1,6 +1,5 @@
 // The reminder schedule, rebuilt whole from the data at every reschedule (Derived, not stored;
 // R-REM-1, R-REM-3, R-REM-5): a weekly digest and one alert per consumable, under stable ids.
-import type { Coefficient } from './entities';
 import type { HomeState } from './ops';
 import { supplies } from './urgency';
 
@@ -57,16 +56,12 @@ function digestDay({ now, digest }: ScheduleInput): string {
  * The entries to schedule: the digest first, then the alerts that turn overdue soonest. The ids
  * hold only the home or the consumable, so a rebuilt entry replaces the pending one.
  */
-export function reminderSchedule(
-  state: HomeState,
-  coefficients: readonly Coefficient[],
-  input: ScheduleInput,
-): Reminder[] {
+export function reminderSchedule(state: HomeState, input: ScheduleInput): Reminder[] {
   const today = input.now.slice(0, 10);
   const day = digestDay(input);
 
   // The digest lists what is due on its own day, not today's: wear is derived for any date.
-  const due = supplies(state, state.homeId, coefficients, day)
+  const due = supplies(state, state.homeId, day)
     .filter((s) => s.wear.status === 'overdue' || s.wear.status === 'dueSoon')
     .map((s) => s.consumable.id);
   const digest: DigestReminder[] =
@@ -84,7 +79,7 @@ export function reminderSchedule(
 
   // One alert on the first overdue day. An item already overdue, whose alert moment has passed,
   // is left to the digest; no data has no overdue day.
-  const alerts = supplies(state, state.homeId, coefficients, today)
+  const alerts = supplies(state, state.homeId, today)
     .flatMap((s): OverdueReminder[] => {
       if (s.wear.overdueOn === undefined) return [];
       const at = `${s.wear.overdueOn}T${input.alertTime}`;

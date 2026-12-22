@@ -1,6 +1,7 @@
 // Wear, status and due date for day intervals, derived on every read and never stored
 // (Derived, not stored). The PRD's Wear calculation is the formula and the status table.
 import type { Coefficient, Consumable } from './entities';
+import type { HomeState } from './ops';
 
 export const WEAR_STATUSES = ['ok', 'dueSoon', 'overdue', 'noData'] as const;
 export type WearStatus = (typeof WEAR_STATUSES)[number];
@@ -33,6 +34,14 @@ export interface Wear {
 
 const DUE_SOON_FROM = 0.8;
 const DAY_MS = 86_400_000;
+
+/** The home's coefficients that are not deleted, by id, so every replica lists the same order. */
+export function liveCoefficients(state: HomeState): Coefficient[] {
+  return Object.values(state.coefficients)
+    .filter((entry) => !entry.deleted)
+    .map((entry) => entry.value)
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
 
 /**
  * Every home-wide coefficient, then the item ones the consumable lists. `coefficients` are the

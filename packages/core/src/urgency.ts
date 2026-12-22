@@ -1,10 +1,10 @@
 // Urgency lists and room badges, derived on every read (Derived, not stored): the Supplies tab
 // (R-FIND-1), the room card's badge (R-TREE-2) and the room screen's flat list (R-TREE-5).
-import type { Coefficient, Consumable } from './entities';
+import type { Consumable } from './entities';
 import type { HomeState } from './ops';
 import { lastReplacedOn } from './replacements';
 import { children } from './tree';
-import { wear, type Wear, type WearStatus } from './wear';
+import { liveCoefficients, wear, type Wear, type WearStatus } from './wear';
 
 export interface Supply {
   readonly consumable: Consumable;
@@ -33,12 +33,8 @@ function byUrgency(a: Supply, b: Supply): number {
 }
 
 /** Every live consumable under `rootId` (the home, or a room), most urgent first. */
-export function supplies(
-  state: HomeState,
-  rootId: string,
-  coefficients: readonly Coefficient[],
-  today: string,
-): Supply[] {
+export function supplies(state: HomeState, rootId: string, today: string): Supply[] {
+  const coefficients = liveCoefficients(state);
   const found: Supply[] = [];
   const walk = (parentId: string, path: readonly string[]) => {
     for (const node of children(state, parentId)) {
@@ -55,13 +51,8 @@ export function supplies(
 }
 
 /** Overdue and due-soon counts over every live consumable under the room, at any depth. */
-export function roomBadge(
-  state: HomeState,
-  roomId: string,
-  coefficients: readonly Coefficient[],
-  today: string,
-): RoomBadge {
-  const all = supplies(state, roomId, coefficients, today);
+export function roomBadge(state: HomeState, roomId: string, today: string): RoomBadge {
+  const all = supplies(state, roomId, today);
   return {
     overdue: all.filter((s) => s.wear.status === 'overdue').length,
     dueSoon: all.filter((s) => s.wear.status === 'dueSoon').length,

@@ -7,6 +7,7 @@ import {
   emptyHome,
   formatItemPath,
   lastReplacedOn,
+  liveCoefficients,
   reminderSchedule,
   replaced,
   send,
@@ -14,7 +15,6 @@ import {
   supplies,
   wear,
   type Clock,
-  type Coefficient,
   type Consumable,
   type HomeState,
   type Op,
@@ -32,10 +32,6 @@ const HARD_WATER = id(6);
 const USER = id(0x100);
 const TODAY = '2027-05-01'; // a Saturday
 const T = Date.parse('2027-05-01T10:00:00.000Z');
-
-const COEFFICIENTS: Coefficient[] = [
-  { id: HARD_WATER, homeId: HOME, name: 'Hard water', factor: 0.5, scope: 'item' },
-];
 
 let opCount = 0;
 let clock: Clock = startClock('00000000000000E5');
@@ -62,6 +58,10 @@ const node = (fields: Record<string, unknown>) => op({ op: 'node.create', node: 
 describe('a home built through ops', () => {
   const built = run(
     emptyHome(HOME),
+    op({
+      op: 'coefficient.create',
+      coefficient: { id: HARD_WATER, name: 'Hard water', factor: 0.5, scope: 'item' },
+    }),
     node({ id: KITCHEN, parentId: HOME, kind: 'room', name: 'Kitchen' }),
     node({ id: CABINET, parentId: KITCHEN, kind: 'place', name: 'Sink cabinet' }),
     node({ id: FILTER, parentId: CABINET, kind: 'device', name: 'Water filter' }),
@@ -106,7 +106,7 @@ describe('a home built through ops', () => {
   it('derives wear from the logged replacement and the coefficient', () => {
     const since = lastReplacedOn(state, CARTRIDGE);
     expect(since).toBe('2027-02-15');
-    expect(wear(cartridge, COEFFICIENTS, since, TODAY)).toMatchObject({
+    expect(wear(cartridge, liveCoefficients(state), since, TODAY)).toMatchObject({
       interval: { base: 180, days: 90 },
       status: 'dueSoon',
       dueOn: '2027-05-16',
@@ -115,10 +115,7 @@ describe('a home built through ops', () => {
   });
 
   it('puts the due-soon cartridge above the one with no data', () => {
-    const order = supplies(state, HOME, COEFFICIENTS, TODAY).map((s) => [
-      s.consumable.id,
-      s.wear.status,
-    ]);
+    const order = supplies(state, HOME, TODAY).map((s) => [s.consumable.id, s.wear.status]);
     expect(order).toEqual([
       [CARTRIDGE, 'dueSoon'],
       [FRIDGE_FILTER, 'noData'],
@@ -126,7 +123,7 @@ describe('a home built through ops', () => {
   });
 
   it('schedules the digest and the overdue alert', () => {
-    const schedule = reminderSchedule(state, COEFFICIENTS, {
+    const schedule = reminderSchedule(state, {
       now: `${TODAY}T10:00`,
       digest: { weekday: 1, time: '09:00' },
       alertTime: '08:00',

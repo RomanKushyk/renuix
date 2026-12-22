@@ -10,6 +10,8 @@ const FILTER = '0193e1a2-0000-7000-8000-000000000003';
 const HALL = '0193e1a2-0000-7000-8000-000000000004';
 const LOG_A = '0193e1a2-0000-7000-8000-00000000000a';
 const LOG_B = '0193e1a2-0000-7000-8000-00000000000b';
+const HARD_WATER = '0193e1a2-0000-7000-8000-00000000000c';
+const GUESTS = '0193e1a2-0000-7000-8000-00000000000d';
 const T = Date.parse('2026-12-16T10:00:00.000Z');
 
 let opCount = 0;
@@ -44,7 +46,9 @@ const filter = {
   interval: { value: 180, unit: 'days' },
 };
 
-/** A kitchen with a hall, a sink in the kitchen, a filter under the sink, and one replacement. */
+const hardWater = { id: HARD_WATER, name: 'Hard water', factor: 0.7, scope: 'home' };
+
+/** A kitchen with a hall, a sink in the kitchen, a filter under it, a replacement, a coefficient. */
 const seeded = run(
   emptyHome(HOME),
   phone(T, {
@@ -70,6 +74,7 @@ const seeded = run(
     op: 'label.create',
     label: { token: 'sink', nodeId: SINK, printedOn: '2026-06-01' },
   }),
+  phone(T, { op: 'coefficient.create', coefficient: hardWater }),
 );
 
 describe('apply: a replay changes nothing (R-NFR-2)', () => {
@@ -119,6 +124,23 @@ describe('apply: a replay changes nothing (R-NFR-2)', () => {
       }),
     ],
     ['label.point', phone(later, { op: 'label.point', token: 'sink', nodeId: HALL })],
+    [
+      'coefficient.create',
+      phone(later, {
+        op: 'coefficient.create',
+        coefficient: { id: GUESTS, name: 'Guests', factor: 0.9, scope: 'item' },
+      }),
+    ],
+    [
+      'coefficient.update',
+      phone(later, {
+        op: 'coefficient.update',
+        coefficientId: HARD_WATER,
+        fields: { factor: 0.6 },
+      }),
+    ],
+    ['coefficient.delete', phone(later, { op: 'coefficient.delete', coefficientId: HARD_WATER })],
+    ['coefficient.restore', phone(later, { op: 'coefficient.restore', coefficientId: HARD_WATER })],
   ];
 
   it.each(ops)('%s applied twice equals applied once', (_, op) => {
@@ -236,9 +258,14 @@ describe('apply: per-field last write wins (R-NFR-3)', () => {
 describe.each([
   ['node', { nodeId: FILTER }, 'node.update', { name: 'Edited' }],
   ['replacement', { replacementId: LOG_A }, 'replacement.edit', { note: 'Edited' }],
+  ['coefficient', { coefficientId: HARD_WATER }, 'coefficient.update', { name: 'Edited' }],
 ])('apply: a deleted %s comes back by a restore alone (R-NFR-3)', (kind, target, edit, fields) => {
   const isDeleted = (state: HomeState) =>
-    (kind === 'node' ? state.nodes[FILTER] : state.replacements[LOG_A])?.deleted;
+    ({
+      node: state.nodes[FILTER],
+      replacement: state.replacements[LOG_A],
+      coefficient: state.coefficients[HARD_WATER],
+    })[kind]?.deleted;
   // The fixtures above moved the shared clocks on, and here it matters whose op is later.
   const freshPair = () => [device('00000000000000C3'), device('00000000000000D4')] as const;
 
@@ -260,6 +287,86 @@ describe.each([
     const state = run(seeded, first, second);
     expect(isDeleted(state)).toBe(deleted);
     expect(run(seeded, second, first)).toEqual(state);
+  });
+});
+
+describe('apply: coefficients (R-ITEM-4)', () => {
+  const stored = (state: HomeState) => state.coefficients[HARD_WATER];
+
+  it('are created, edited and deleted by op', () => {
+    expect(stored(seeded)).toMatchObject({ value: hardWater, deleted: false });
+    const fields = { name: 'Very hard water', factor: 0.5, scope: 'item' };
+    const edited = run(
+      seeded,
+      phone(T + 1000, { op: 'coefficient.update', coefficientId: HARD_WATER, fields }),
+    );
+    expect(stored(edited)).toMatchObject({ value: { id: HARD_WATER, ...fields }, deleted: false });
+    const gone = run(
+      edited,
+      phone(T + 2000, { op: 'coefficient.delete', coefficientId: HARD_WATER }),
+    );
+    expect(stored(gone)).toMatchObject({ value: { id: HARD_WATER, ...fields }, deleted: true });
+  });
+
+  it('merge edits from two devices per field, in either order', () => {
+    const [p, t] = [device('00000000000000C3'), device('00000000000000D4')];
+    const edit = (fields: object) => ({
+      op: 'coefficient.update',
+      coefficientId: HARD_WATER,
+      fields,
+    });
+    const first = p(T + 1000, edit({ name: 'Well water', factor: 0.6 }));
+    const second = t(T + 2000, edit({ factor: 0.5 }));
+    const merged = run(seeded, first, second);
+    expect(stored(merged)?.value).toEqual({ ...hardWater, name: 'Well water', factor: 0.5 });
+    expect(run(seeded, second, first)).toEqual(merged);
+  });
+
+  it('may be named by an item before they exist, or without ever existing', () => {
+    const coefficientIds = [GUESTS];
+    const named = apply(
+      seeded,
+      phone(T + 1000, { op: 'node.update', nodeId: FILTER, fields: { coefficientIds } }),
+    );
+    expect(named).toMatchObject({
+      ok: true,
+      state: { nodes: { [FILTER]: { value: { coefficientIds } } } },
+    });
+  });
+
+  it.each<[string, Record<string, unknown>, string]>([
+    [
+      'an edit of one that does not exist',
+      { op: 'coefficient.update', coefficientId: GUESTS, fields: { factor: 0.5 } },
+      'op.targetNotFound',
+    ],
+    [
+      'a delete of one that does not exist',
+      { op: 'coefficient.delete', coefficientId: GUESTS },
+      'op.targetNotFound',
+    ],
+    [
+      'a restore of one that does not exist',
+      { op: 'coefficient.restore', coefficientId: GUESTS },
+      'op.targetNotFound',
+    ],
+    [
+      'an edit of the id',
+      { op: 'coefficient.update', coefficientId: HARD_WATER, fields: { id: GUESTS } },
+      'op.fieldNotWritable',
+    ],
+    [
+      'a factor of zero',
+      { op: 'coefficient.update', coefficientId: HARD_WATER, fields: { factor: 0 } },
+      'op.invalidEntity',
+    ],
+    [
+      'a create that reuses a stored id',
+      { op: 'coefficient.create', coefficient: { ...hardWater, name: 'Guests' } },
+      'op.idTaken',
+    ],
+  ])('refuse %s', (_, body, error) => {
+    expect(apply(seeded, phone(T + 1000, body))).toEqual({ ok: false, error });
   });
 });
 

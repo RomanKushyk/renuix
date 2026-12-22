@@ -356,6 +356,9 @@ Resources:
         Replacements:
           Type: HttpApi
           Properties: { ApiId: !Ref Api, Method: GET, Path: '/homes/{homeId}/replacements' }
+        Coefficients:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: '/homes/{homeId}/coefficients' }
 
 Outputs:
   ApiUrl:

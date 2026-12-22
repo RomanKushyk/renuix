@@ -42,14 +42,16 @@ const filter = {
   spareStock: 2,
 };
 const log = { id: randomUUID(), consumableId: filter.id, date: '2026-12-01', product: {} };
+const hardWater = { id: randomUUID(), name: 'Hard water', factor: 0.7, scope: 'home' };
 const setUp = [
   op({ op: 'home.create', home }),
   create(room),
   create(filter),
   op({ op: 'replacement.log', replacement: log }),
+  op({ op: 'coefficient.create', coefficient: hardWater }),
 ];
 const written = await post(setUp);
-expect('a home, a room, a consumable and its history are written', written, 200);
+expect('a home, a room, a consumable, its history and a coefficient are written', written, 200);
 report(
   'every op is applied',
   errorsOf(written).every((e: unknown) => e === undefined),
@@ -59,12 +61,15 @@ const readBack = async () => ({
   homes: (await call('GET', '/homes')).body.homes[homeId],
   nodes: await nodes(),
   replacements: (await call('GET', `/homes/${homeId}/replacements`)).body.replacements,
+  coefficients: (await call('GET', `/homes/${homeId}/coefficients`)).body.coefficients,
 });
 const stored = await readBack();
 report('the home reads back unchanged', isDeepStrictEqual(stored.homes.value, home));
 report('the room reads back unchanged', isDeepStrictEqual(stored.nodes[room.id].value, room));
 report('the consumable does', isDeepStrictEqual(stored.nodes[filter.id].value, filter));
 report('its history does', isDeepStrictEqual(stored.replacements[log.id].value, log));
+const { value: water } = stored.coefficients[hardWater.id];
+report('the coefficient does', isDeepStrictEqual(water, hardWater));
 
 const replayed = await post(setUp);
 report('a replay answers the same', isDeepStrictEqual(replayed, written));

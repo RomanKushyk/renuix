@@ -1,9 +1,17 @@
 // A home's rows as core's state and back (Database schema). Core decides; this only stores.
 import type { AwsDsqlDatabase } from '@aws/aurora-dsql-drizzle';
-import type { Entry, Home, HomeState, Label, Replacement, TreeNode } from '@renuix/core';
+import type {
+  Coefficient,
+  Entry,
+  Home,
+  HomeState,
+  Label,
+  Replacement,
+  TreeNode,
+} from '@renuix/core';
 import { and, eq, getTableColumns, sql } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
-import { consumables, homes, labels, members, nodes, replacements } from './schema';
+import { coefficients, consumables, homes, labels, members, nodes, replacements } from './schema';
 
 type Reader = Pick<AwsDsqlDatabase, 'select'>;
 type Writer = Pick<AwsDsqlDatabase, 'insert'>;
@@ -46,6 +54,11 @@ export async function replacementsOf(db: Reader, homeId: string): Promise<Record
   return Object.fromEntries(rows.map((row) => [row.id, entryOf<Replacement>(row)]));
 }
 
+export async function coefficientsOf(db: Reader, homeId: string): Promise<Records<Coefficient>> {
+  const rows = await db.select().from(coefficients).where(eq(coefficients.homeId, homeId));
+  return Object.fromEntries(rows.map((row) => [row.id, entryOf<Coefficient>(row)]));
+}
+
 export async function loadHome(db: Reader, homeId: string): Promise<HomeState> {
   const [home] = await db.select().from(homes).where(eq(homes.id, homeId));
   const tokens = await db.select().from(labels).where(eq(labels.homeId, homeId));
@@ -55,6 +68,7 @@ export async function loadHome(db: Reader, homeId: string): Promise<HomeState> {
     nodes: await nodesOf(db, homeId),
     replacements: await replacementsOf(db, homeId),
     labels: Object.fromEntries(tokens.map((row) => [row.token, entryOf<Label>(row)])),
+    coefficients: await coefficientsOf(db, homeId),
   };
 }
 
@@ -93,7 +107,8 @@ export async function saveHome(db: Writer, before: HomeState, after: HomeState) 
   const written = changed(before.nodes, after.nodes);
   const logged = changed(before.replacements, after.replacements);
   const labelled = changed(before.labels, after.labels);
-  if (Buffer.byteLength(JSON.stringify([written, logged, labelled])) > MAX_BYTES) {
+  const factored = changed(before.coefficients, after.coefficients);
+  if (Buffer.byteLength(JSON.stringify([written, logged, labelled, factored])) > MAX_BYTES) {
     throw Object.assign(new Error('the batch writes too much'), { code: TOO_LARGE });
   }
 
@@ -109,4 +124,5 @@ export async function saveHome(db: Writer, before: HomeState, after: HomeState) 
   );
   await put(db, replacements, logged);
   await put(db, labels, labelled);
+  await put(db, coefficients, factored);
 }

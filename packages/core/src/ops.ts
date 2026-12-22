@@ -3,10 +3,12 @@
 import * as z from 'zod';
 
 import {
+  CoefficientSchema,
   HomeSchema,
   LabelSchema,
   NodeSchema,
   ReplacementSchema,
+  type Coefficient,
   type Home,
   type Label,
   type Replacement,
@@ -60,6 +62,15 @@ const AnyOp = z.discriminatedUnion('op', [
     token: LabelSchema.shape.token,
     nodeId: Id,
   }),
+  z.strictObject({ ...base, op: z.literal('coefficient.create'), coefficient: CoefficientSchema }),
+  z.strictObject({
+    ...base,
+    op: z.literal('coefficient.update'),
+    coefficientId: Id,
+    fields: Fields,
+  }),
+  z.strictObject({ ...base, op: z.literal('coefficient.delete'), coefficientId: Id }),
+  z.strictObject({ ...base, op: z.literal('coefficient.restore'), coefficientId: Id }),
 ]);
 // What the server can never store must not enter a phone's queue: it would stop there.
 export const OpSchema = AnyOp.refine(isSmall, { error: 'op.tooLarge', abort: true }).refine(
@@ -85,12 +96,20 @@ export interface HomeState {
   readonly replacements: Readonly<Record<string, Entry<Replacement>>>;
   /** By token: a printed label keeps its token for life and is re-pointed, never re-created. */
   readonly labels: Readonly<Record<string, Entry<Label>>>;
+  readonly coefficients: Readonly<Record<string, Entry<Coefficient>>>;
 }
 
 export type ApplyResult = { ok: true; state: HomeState } | { ok: false; error: string };
 
 export function emptyHome(homeId: string): HomeState {
-  return { homeId: Id.parse(homeId), home: null, nodes: {}, replacements: {}, labels: {} };
+  return {
+    homeId: Id.parse(homeId),
+    home: null,
+    nodes: {},
+    replacements: {},
+    labels: {},
+    coefficients: {},
+  };
 }
 
 const DELETED = 'deleted';
@@ -103,6 +122,7 @@ const [ContainerSchema, ConsumableSchema] = NodeSchema.options;
 const CONTAINER_FIELDS = writable(ContainerSchema);
 const CONSUMABLE_FIELDS = writable(ConsumableSchema);
 const REPLACEMENT_FIELDS = writable(ReplacementSchema);
+const COEFFICIENT_FIELDS = writable(CoefficientSchema);
 
 const get = <T>(records: Readonly<Record<string, T>>, id: string): T | undefined =>
   Object.hasOwn(records, id) ? records[id] : undefined;
@@ -181,6 +201,14 @@ function putReplacement(state: HomeState, entry: ReturnType<typeof write>): Appl
   const replacement = { ...entry, value: checked.data };
   const replacements = { ...state.replacements, [replacement.value.id]: replacement };
   return { ok: true, state: { ...state, replacements } };
+}
+
+function putCoefficient(state: HomeState, entry: ReturnType<typeof write>): ApplyResult {
+  const checked = validated(CoefficientSchema, entry.value);
+  if ('error' in checked) return refuse(checked.error);
+  const coefficient = { ...entry, value: checked.data };
+  const coefficients = { ...state.coefficients, [coefficient.value.id]: coefficient };
+  return { ok: true, state: { ...state, coefficients } };
 }
 
 // A day comes first at UTC+14 (Pacific/Kiritimati): by that day nobody is refused their own today.
@@ -287,6 +315,30 @@ export function apply(state: HomeState, op: Op): ApplyResult {
       if (current !== undefined && op.stamp <= current) return { ok: true, state };
       if (!get(state.nodes, op.nodeId)) return refuse('op.targetNotFound');
       return putLabel(state, write(label, { nodeId: op.nodeId }, op.stamp));
+    }
+    case 'coefficient.create': {
+      const existing = get(state.coefficients, op.coefficient.id);
+      if (existing) return created(state, existing, op.stamp);
+      return putCoefficient(
+        state,
+        write(undefined, { ...op.coefficient, [DELETED]: false }, op.stamp),
+      );
+    }
+    case 'coefficient.update': {
+      const coefficient = get(state.coefficients, op.coefficientId);
+      if (!coefficient) return refuse('op.targetNotFound');
+      if (!onlyWritable(op.fields, COEFFICIENT_FIELDS)) return refuse('op.fieldNotWritable');
+      return putCoefficient(state, write(coefficient, op.fields, op.stamp));
+    }
+    case 'coefficient.delete': {
+      const coefficient = get(state.coefficients, op.coefficientId);
+      if (!coefficient) return refuse('op.targetNotFound');
+      return putCoefficient(state, write(coefficient, { [DELETED]: true }, op.stamp));
+    }
+    case 'coefficient.restore': {
+      const coefficient = get(state.coefficients, op.coefficientId);
+      if (!coefficient) return refuse('op.targetNotFound');
+      return putCoefficient(state, write(coefficient, { [DELETED]: false }, op.stamp));
     }
   }
 }

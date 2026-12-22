@@ -148,7 +148,7 @@ describe('the schema', () => {
       ...required('home_id', 'id'),
     ],
     replacements: [...columnsOf(ReplacementSchema.shape), ...RECORD],
-    coefficients: [...columnsOf(CoefficientSchema.shape), ...required('deleted', 'stamps')],
+    coefficients: [...columnsOf(CoefficientSchema.shape), ...RECORD],
     labels: [...columnsOf(LabelSchema.shape), ...RECORD],
     applied_ops: required('home_id', 'id', 'applied_at'),
     members: required('user_id', 'home_id', 'role'),
@@ -226,7 +226,6 @@ describe('the schema', () => {
   };
   const coefficient = {
     id: id(5),
-    homeId: id(1),
     name: 'Hard water',
     factor: 0.1 + 0.2,
     scope: 'home',
@@ -255,7 +254,7 @@ describe('the schema', () => {
     await db.insert(schema.replacements).values(r);
     expect(await db.select().from(schema.replacements)).toEqual([r]);
 
-    const k = { ...whole(CoefficientSchema, coefficient), ...record };
+    const k = { ...whole(CoefficientSchema, coefficient), ...record, homeId: id(1) };
     await db.insert(schema.coefficients).values(k);
     expect(await db.select().from(schema.coefficients)).toEqual([k]);
 
@@ -357,7 +356,8 @@ describe('the database roles', () => {
     expect(await reachOf('ops', 'SELECT 1 FROM homes FOR UPDATE')).toBe('accepted');
     expect(await reachOf('ops', "UPDATE sessions SET email = 'x'")).toBe('42501');
     expect(await reachOf('ops', "UPDATE members SET role = 'owner'")).toBe('42501');
-    for (const table of ['sessions', 'homes', 'members', 'nodes', 'replacements', 'applied_ops']) {
+    const household = ['homes', 'members', 'nodes', 'replacements', 'coefficients', 'applied_ops'];
+    for (const table of ['sessions', ...household]) {
       expect(await reachOf('ops', `DELETE FROM ${table}`), table).toBe('42501');
     }
   });
@@ -371,6 +371,7 @@ describe('the database roles', () => {
     const homeId = id(70);
     const node = { id: id(71), kind: 'room', parentId: homeId, name: 'Кухня' };
     const part = { ...node, id: id(72), kind: 'consumable', parentId: id(71) };
+    const hardWater = { id: id(74), name: 'Hard water', factor: 0.7, scope: 'home' };
     const ops = [
       { op: 'home.create', home: { id: homeId, name: 'Дім', currency: 'UAH', locale: 'uk' } },
       { op: 'node.create', node },
@@ -380,9 +381,13 @@ describe('the database roles', () => {
         replacement: { id: id(73), consumableId: id(72), date: '2026-12-18', product: {} },
       },
       { op: 'label.create', label: { token: 't', nodeId: id(72), printedOn: '2026-12-18' } },
+      { op: 'coefficient.create', coefficient: hardWater },
     ].map((body, i) => ({ id: id(80 + i), stamp: STAMP, ...body }));
-    const rename = { op: 'node.update', nodeId: id(72), fields: { name: 'Filter' } };
-    const later = [{ id: id(90), stamp: STAMP.replace('-0000-', '-0001-'), ...rename }];
+    const LATER = STAMP.replace('-0000-', '-0001-');
+    const later = [
+      { op: 'node.update', nodeId: id(72), fields: { name: 'Filter' } },
+      { op: 'coefficient.update', coefficientId: id(74), fields: { factor: 0.6 } },
+    ].map((body, i) => ({ id: id(90 + i), stamp: LATER, ...body }));
 
     const event = {
       headers: { 'x-csrf': '1' },
@@ -396,13 +401,25 @@ describe('the database roles', () => {
       const body = JSON.stringify({ homeId, ops: batch });
       results.push(await call({ ...event, routeKey: 'POST /mutations', body }));
     }
-    for (const path of ['/homes', '/homes/{homeId}/nodes', '/homes/{homeId}/replacements']) {
+    const paths = ['nodes', 'replacements', 'coefficients'].map(
+      (read) => `/homes/{homeId}/${read}`,
+    );
+    for (const path of ['/homes', ...paths]) {
       results.push(await call({ ...event, routeKey: `GET ${path}` }));
     }
     await pg.exec('RESET ROLE');
     expect(logged.mock.calls).toEqual([]);
     logged.mockRestore();
-    expect(results.map((r) => r.statusCode)).toEqual([200, 200, 200, 200, 200]);
+    expect(results.map((r) => r.statusCode)).toEqual([200, 200, 200, 200, 200, 200]);
     for (const { body } of results.slice(0, 2)) expect(body).not.toContain('error');
+    expect(JSON.parse(results[5].body!)).toEqual({
+      coefficients: {
+        [hardWater.id]: {
+          value: { ...hardWater, factor: 0.6 },
+          deleted: false,
+          stamps: { id: STAMP, name: STAMP, factor: LATER, scope: STAMP, deleted: STAMP },
+        },
+      },
+    });
   });
 });

@@ -5,6 +5,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   TOO_LARGE,
+  coefficientsOf,
   homesOf,
   isMember,
   loadHome,
@@ -147,6 +148,10 @@ export const createOps = ({ db, now }: { db: OpsDb; now: () => number }) => {
     'GET /homes/{homeId}/replacements': async (event) => {
       const homeId = await ownHomeIn(event);
       return answer(200, { replacements: await withRetry(() => replacementsOf(db, homeId)) });
+    },
+    'GET /homes/{homeId}/coefficients': async (event) => {
+      const homeId = await ownHomeIn(event);
+      return answer(200, { coefficients: await withRetry(() => coefficientsOf(db, homeId)) });
     },
   };
 

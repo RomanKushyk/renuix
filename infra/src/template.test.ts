@@ -50,6 +50,7 @@ describe('the dev stack template', () => {
         'GET /homes',
         'GET /homes/{homeId}/nodes',
         'GET /homes/{homeId}/replacements',
+        'GET /homes/{homeId}/coefficients',
       ]),
     );
   });

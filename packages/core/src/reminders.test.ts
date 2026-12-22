@@ -88,7 +88,7 @@ const digestOf = (schedule: readonly Reminder[]) =>
   schedule.find((r): r is DigestReminder => r.kind === 'digest');
 
 const statusOn = (state: HomeState, consumableId: string, date: string) =>
-  supplies(state, HOME, [], date).find((s) => s.consumable.id === consumableId)?.wear.status;
+  supplies(state, HOME, date).find((s) => s.consumable.id === consumableId)?.wear.status;
 
 // A turns overdue next week, B already is.
 const A = id(0x10);
@@ -106,7 +106,7 @@ describe('the digest (R-REM-3)', () => {
 
   it('groups three due-soon items into the one digest and gives none an alert before it turns overdue (R-REM-3)', () => {
     const three = build(...item(C85, 85), ...item(C88, 88), ...item(C90, 90));
-    const schedule = reminderSchedule(three, [], INPUT);
+    const schedule = reminderSchedule(three, INPUT);
 
     expect(schedule.filter((r) => r.kind === 'digest')).toHaveLength(1);
     expect(digestOf(schedule)).toEqual({
@@ -131,16 +131,16 @@ describe('the digest (R-REM-3)', () => {
   });
 
   it('leaves the digest out when nothing is due soon or overdue on its day', () => {
-    expect(reminderSchedule(build(...item(FRESH, 10)), [], INPUT)).toEqual([
+    expect(reminderSchedule(build(...item(FRESH, 10)), INPUT)).toEqual([
       expect.objectContaining({ kind: 'overdue' }),
     ]);
-    expect(reminderSchedule(build(), [], INPUT)).toEqual([]);
+    expect(reminderSchedule(build(), INPUT)).toEqual([]);
   });
 
   it('lists what is due on the digest day, not what is due today', () => {
     const nearly = build(...item(FRESH, 78));
     expect(statusOn(nearly, FRESH, TODAY)).toBe('ok');
-    expect(digestOf(reminderSchedule(nearly, [], INPUT))?.consumableIds).toEqual([FRESH]);
+    expect(digestOf(reminderSchedule(nearly, INPUT))?.consumableIds).toEqual([FRESH]);
   });
 
   it.each([
@@ -148,7 +148,7 @@ describe('the digest (R-REM-3)', () => {
     ['2027-05-03T09:00', 1, '2027-05-10T09:00'],
     ['2027-05-01T10:00', 7, '2027-05-02T09:00'],
   ] as const)('at %s the next digest on weekday %i is %s', (now, weekday, at) => {
-    const schedule = reminderSchedule(state, [], {
+    const schedule = reminderSchedule(state, {
       ...INPUT,
       now,
       digest: { weekday, time: '09:00' },
@@ -159,7 +159,7 @@ describe('the digest (R-REM-3)', () => {
 
 describe('per-item alerts (R-REM-3)', () => {
   it('alerts an item turning overdue next week on its first overdue day and leaves an already overdue one to the digest', () => {
-    const schedule = reminderSchedule(state, [], INPUT);
+    const schedule = reminderSchedule(state, INPUT);
 
     // A is due 2027-05-06 (a 100-day interval), so it first reads overdue the day after.
     expect(schedule.find((r) => r.id === `overdue:${A}`)).toEqual({
@@ -175,7 +175,7 @@ describe('per-item alerts (R-REM-3)', () => {
 
   it('alerts an item turning overdue today only while the alert time is still ahead', () => {
     const today = build(...item(id(0x30), 101));
-    const ats = (now: string) => reminderSchedule(today, [], { ...INPUT, now }).map((r) => r.at);
+    const ats = (now: string) => reminderSchedule(today, { ...INPUT, now }).map((r) => r.at);
     expect(ats('2027-05-01T07:59')).toContain('2027-05-01T08:00');
     expect(ats('2027-05-01T08:00').filter((at) => at.startsWith(TODAY))).toEqual([]);
   });
@@ -188,7 +188,7 @@ describe('the cap (R-REM-5)', () => {
   const hundred = build(...ks.flatMap((k) => item(itemId(k), 101 - k)));
 
   it('keeps the 63 alerts that turn overdue soonest plus the digest under a cap of 64', () => {
-    const schedule = reminderSchedule(hundred, [], { ...INPUT, limit: 64 });
+    const schedule = reminderSchedule(hundred, { ...INPUT, limit: 64 });
     expect(schedule).toHaveLength(64);
     expect(schedule[0]?.kind).toBe('digest');
     const alerts = schedule.filter((r): r is OverdueReminder => r.kind === 'overdue');
@@ -196,8 +196,8 @@ describe('the cap (R-REM-5)', () => {
   });
 
   it('schedules nothing under a cap of 0 and only the digest under a cap of 1', () => {
-    expect(reminderSchedule(hundred, [], { ...INPUT, limit: 0 })).toEqual([]);
-    expect(reminderSchedule(hundred, [], { ...INPUT, limit: 1 }).map((r) => r.kind)).toEqual([
+    expect(reminderSchedule(hundred, { ...INPUT, limit: 0 })).toEqual([]);
+    expect(reminderSchedule(hundred, { ...INPUT, limit: 1 }).map((r) => r.kind)).toEqual([
       'digest',
     ]);
   });
@@ -206,20 +206,20 @@ describe('the cap (R-REM-5)', () => {
 describe('a reschedule replaces (R-REM-5)', () => {
   it('gives the same ids for the same state, so a reschedule replaces', () => {
     const swapped = build(...bOps, ...aOps);
-    const schedule = reminderSchedule(state, [], INPUT);
-    expect(reminderSchedule(swapped, [], INPUT)).toEqual(schedule);
+    const schedule = reminderSchedule(state, INPUT);
+    expect(reminderSchedule(swapped, INPUT)).toEqual(schedule);
 
     const ids = schedule.map((r) => r.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toEqual([`digest:${HOME}`, `overdue:${A}`]);
-    expect(
-      reminderSchedule(state, [], { ...INPUT, now: '2027-05-01T11:00' }).map((r) => r.id),
-    ).toEqual(ids);
+    expect(reminderSchedule(state, { ...INPUT, now: '2027-05-01T11:00' }).map((r) => r.id)).toEqual(
+      ids,
+    );
   });
 
   it('moves an item’s alert to its new overdue day under the same id when Replaced is logged (#8)', () => {
     const entryOf = (s: HomeState) =>
-      reminderSchedule(s, [], INPUT).filter((r) => r.id === `overdue:${A}`);
+      reminderSchedule(s, INPUT).filter((r) => r.id === `overdue:${A}`);
     const logged = replaced(state, {
       ...phone.stamped(T + 1000),
       replacementId: id(0x1800),
@@ -232,6 +232,6 @@ describe('a reschedule replaces (R-REM-5)', () => {
     expect(entryOf(state).map((r) => r.at)).toEqual(['2027-05-07T08:00']);
     // 101 days after 2027-05-01.
     expect(entryOf(after).map((r) => r.at)).toEqual(['2027-08-10T08:00']);
-    expect(digestOf(reminderSchedule(after, [], INPUT))?.consumableIds).toEqual([B]);
+    expect(digestOf(reminderSchedule(after, INPUT))?.consumableIds).toEqual([B]);
   });
 });

@@ -135,7 +135,6 @@ describe('home', () => {
 describe('coefficient', () => {
   const hardWater = {
     id: ID,
-    homeId: minimal.parentId,
     name: 'Hard water',
     factor: 0.7,
     scope: 'home',

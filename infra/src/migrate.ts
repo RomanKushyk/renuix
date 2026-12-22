@@ -48,7 +48,7 @@ export async function applyMigrations(db: MigrationDb, migrationsFolder: string)
 const GRANTS = {
   relay: ['SELECT, INSERT, UPDATE, DELETE ON sessions'],
   ops: [
-    'SELECT, INSERT, UPDATE ON homes, nodes, consumables, replacements, labels',
+    'SELECT, INSERT, UPDATE ON homes, nodes, consumables, replacements, labels, coefficients',
     'SELECT, INSERT ON members, applied_ops',
     'SELECT (token_hash, user_id, expires_at) ON sessions',
   ],

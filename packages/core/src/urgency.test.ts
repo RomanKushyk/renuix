@@ -79,7 +79,7 @@ describe('urgency order (R-FIND-1)', () => {
       logReplaced(SOON, 90),
       logReplaced(OVER, 120),
     );
-    expect(supplies(state, HOME, [], TODAY).map((s) => [s.consumable.id, s.wear.status])).toEqual([
+    expect(supplies(state, HOME, TODAY).map((s) => [s.consumable.id, s.wear.status])).toEqual([
       [OVER, 'overdue'],
       [SOON, 'dueSoon'],
       [OK, 'ok'],
@@ -102,7 +102,7 @@ describe('urgency order (R-FIND-1)', () => {
       logReplaced(A, 130),
       logReplaced(B, 20),
     );
-    expect(supplies(state, LAUNDRY, [], TODAY).map((s) => s.consumable.id)).toEqual([B, A]);
+    expect(supplies(state, LAUNDRY, TODAY).map((s) => s.consumable.id)).toEqual([B, A]);
   });
 });
 
@@ -143,16 +143,16 @@ const house = run(
 
 describe('room badges (R-TREE-2)', () => {
   it('counts overdue and due-soon items per room, at any depth', () => {
-    expect(roomBadge(house, KITCHEN, [], TODAY)).toEqual({ overdue: 1, dueSoon: 1 });
-    expect(roomBadge(house, HALL, [], TODAY)).toEqual({ overdue: 0, dueSoon: 1 });
-    expect(roomBadge(house, BATH, [], TODAY)).toEqual({ overdue: 0, dueSoon: 0 });
+    expect(roomBadge(house, KITCHEN, TODAY)).toEqual({ overdue: 1, dueSoon: 1 });
+    expect(roomBadge(house, HALL, TODAY)).toEqual({ overdue: 0, dueSoon: 1 });
+    expect(roomBadge(house, BATH, TODAY)).toEqual({ overdue: 0, dueSoon: 0 });
   });
 });
 
 describe('a room lists its consumables flat (R-TREE-5)', () => {
   it('gives each consumable its path from the room, most urgent first', () => {
     // OK items follow the larger share (salt 0.1, towel 0.05); no data goes last.
-    expect(supplies(house, KITCHEN, [], TODAY).map((s) => [s.consumable.id, s.path])).toEqual([
+    expect(supplies(house, KITCHEN, TODAY).map((s) => [s.consumable.id, s.path])).toEqual([
       [CARTRIDGE, [SINK, PURIFIER, STAGE]],
       [TAP, [SINK]],
       [SALT, [SINK]],
@@ -162,7 +162,7 @@ describe('a room lists its consumables flat (R-TREE-5)', () => {
   });
 
   it('gives a consumable the whole path from the home when listing the home', () => {
-    const cartridge = supplies(house, HOME, [], TODAY).find((s) => s.consumable.id === CARTRIDGE);
+    const cartridge = supplies(house, HOME, TODAY).find((s) => s.consumable.id === CARTRIDGE);
     expect(cartridge?.path).toEqual([KITCHEN, SINK, PURIFIER, STAGE]);
   });
 });

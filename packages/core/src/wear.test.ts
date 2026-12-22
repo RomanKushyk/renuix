@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Coefficient, Consumable } from './entities';
-import { effectiveInterval, wear } from './wear';
+import { send, startClock, type Clock } from './hlc';
+import { OpSchema, apply, emptyHome, type HomeState } from './ops';
+import { effectiveInterval, liveCoefficients, wear } from './wear';
 
 const HOME = '0193e1a2-7b4c-7d8e-9f01-000000000001';
 
 const hardWater: Coefficient = {
   id: '0193e1a2-7b4c-7d8e-9f01-0000000000a1',
-  homeId: HOME,
   name: 'Hard water',
   factor: 0.7,
   scope: 'home',
 };
 const fourPeople: Coefficient = {
   id: '0193e1a2-7b4c-7d8e-9f01-0000000000a2',
-  homeId: HOME,
   name: 'Four people',
   factor: 0.8,
   scope: 'item',
@@ -68,6 +68,62 @@ describe('effective interval (R-ITEM-4)', () => {
     const tenPercentLonger: Coefficient = { ...hardWater, factor: 1.1 };
     expect(effectiveInterval(consumable(100), [tenPercentLonger]).days).toBe(110);
     expect(effectiveInterval(consumable(90), [hardWater]).days).toBe(63);
+  });
+});
+
+describe('the coefficients of a home (R-ITEM-4)', () => {
+  const ROOM = '0193e1a2-7b4c-7d8e-9f01-0000000000b1';
+  const FILTER = '0193e1a2-7b4c-7d8e-9f01-0000000000c1';
+  const KETTLE = '0193e1a2-7b4c-7d8e-9f01-0000000000c2';
+  const MISSING = '0193e1a2-7b4c-7d8e-9f01-0000000000a9';
+
+  let clock: Clock = startClock('00000000000000A1');
+  const run = (state: HomeState, ...bodies: object[]) =>
+    bodies.reduce<HomeState>((s, body) => {
+      const sent = send(clock, Date.parse('2027-01-01T10:00:00.000Z'));
+      clock = sent.clock;
+      const result = apply(s, OpSchema.parse({ id: MISSING, stamp: sent.stamp, ...body }));
+      if (!result.ok) throw new Error(`refused: ${result.error}`);
+      return result.state;
+    }, state);
+  const add = (coefficient: Coefficient) => ({ op: 'coefficient.create', coefficient });
+
+  const bothItems = [
+    { op: 'node.create', node: { id: ROOM, kind: 'room', parentId: HOME, name: 'Kitchen' } },
+    ...[FILTER, KETTLE].map((id) => ({
+      op: 'node.create',
+      node: { ...consumable(180, [fourPeople.id]), id },
+    })),
+  ];
+  const home = run(emptyHome(HOME), ...bothItems, add(hardWater), add(fourPeople));
+  const intervals = (state: HomeState) =>
+    [FILTER, KETTLE].map((id) =>
+      effectiveInterval(state.nodes[id]!.value as Consumable, liveCoefficients(state)),
+    );
+  const days = (state: HomeState) => intervals(state).map((interval) => interval.days);
+
+  it.each([
+    ['home-wide', hardWater.id, 144],
+    ['per-item', fourPeople.id, 126],
+  ])('stop counting once deleted, %s, and count again once restored', (_, coefficientId, left) => {
+    expect(days(home)).toEqual([100.8, 100.8]);
+    const without = run(home, { op: 'coefficient.delete', coefficientId });
+    expect(days(without)).toEqual([left, left]);
+    const back = run(without, { op: 'coefficient.restore', coefficientId });
+    expect(intervals(back)).toEqual(intervals(home));
+  });
+
+  it('leave out one that an item names and nobody has created', () => {
+    const coefficientIds = [MISSING, fourPeople.id];
+    const named = run(home, { op: 'node.update', nodeId: FILTER, fields: { coefficientIds } });
+    expect(intervals(named)).toEqual(intervals(home));
+  });
+
+  it('are listed in one order, whichever arrived first', () => {
+    const guests: Coefficient = { ...hardWater, id: MISSING, name: 'Guests' };
+    const order = [hardWater, fourPeople, guests];
+    for (const arrival of [order, [...order].reverse()])
+      expect(liveCoefficients(run(emptyHome(HOME), ...arrival.map(add)))).toEqual(order);
   });
 });
 

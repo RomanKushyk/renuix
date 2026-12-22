@@ -14,7 +14,7 @@ const NOW = Date.parse('2026-12-18T10:00:00.000Z');
 const MINUTE = 60_000;
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const [OLENA, TARAS] = [id(901), id(902)];
-const [HOME, KITCHEN, FILTER, LOG, SHELF, HALL] = [1, 2, 3, 4, 5, 6].map(id);
+const [HOME, KITCHEN, FILTER, LOG, SHELF, HALL, HARD_WATER] = [1, 2, 3, 4, 5, 6, 9].map(id);
 
 const queries: string[] = [];
 const inner = drizzle(new PGlite(), { logger: { logQuery: (q) => void queries.push(q) } });
@@ -64,6 +64,7 @@ const log = {
   product: { brand: 'Ecosoft' },
   price: { amountMinor: 24900, currency: 'UAH' },
 };
+const hardWater = { id: HARD_WATER, name: 'Жорстка вода', factor: 0.7, scope: 'home' };
 const create = (node: object, at?: number) => op({ op: 'node.create', node }, at);
 const setUp = () => [
   op({ op: 'home.create', home }),
@@ -81,6 +82,7 @@ const everything = async () => ({
   consumables: await inner.select().from(schema.consumables),
   replacements: await inner.select().from(schema.replacements),
   labels: await inner.select().from(schema.labels),
+  coefficients: await inner.select().from(schema.coefficients),
   applied: await inner.select().from(schema.appliedOps),
 });
 
@@ -97,10 +99,10 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   clock = startClock('00000000000000A1');
-  const { appliedOps, labels, replacements, consumables, nodes, members, homes } = schema;
-  for (const table of [appliedOps, labels, replacements, consumables, nodes, members, homes]) {
-    await inner.delete(table);
-  }
+  const { appliedOps, labels, coefficients, replacements, consumables } = schema;
+  const { nodes, members, homes } = schema;
+  const records = [labels, coefficients, replacements, consumables, nodes];
+  for (const table of [appliedOps, ...records, members, homes]) await inner.delete(table);
 });
 
 describe('POST /mutations', () => {
@@ -180,6 +182,46 @@ describe('POST /mutations', () => {
       expect(await post(again)).toEqual(accepted(again));
       expect(await everything()).toEqual(stored);
     }
+  });
+
+  // R-ITEM-4.
+  it('stores a coefficient, its edit, its delete and its restore, each once', async () => {
+    const stored = async () => {
+      const [status, { coefficients }] = await read('/homes/{homeId}/coefficients');
+      expect(status).toBe(200);
+      return coefficients;
+    };
+    await post(setUp());
+    expect(await stored()).toEqual({});
+
+    const add = op({ op: 'coefficient.create', coefficient: hardWater });
+    expect(await post([add])).toEqual(accepted([add]));
+    const { id: _, ...fields } = hardWater;
+    const stamps = Object.fromEntries(
+      ['id', ...Object.keys(fields), 'deleted'].map((k) => [k, add.stamp]),
+    );
+    expect(await stored()).toEqual({
+      [HARD_WATER]: { value: hardWater, deleted: false, stamps },
+    });
+
+    const target = { coefficientId: HARD_WATER };
+    const edit = op({ op: 'coefficient.update', ...target, fields: { factor: 0.5 } });
+    const remove = op({ op: 'coefficient.delete', ...target });
+    expect(await post([edit, remove])).toEqual(accepted([edit, remove]));
+    const gone = await stored();
+    expect(gone[HARD_WATER]).toEqual({
+      value: { ...hardWater, factor: 0.5 },
+      deleted: true,
+      stamps: { ...stamps, factor: edit.stamp, deleted: remove.stamp },
+    });
+
+    const restore = op({ op: 'coefficient.restore', ...target });
+    expect(await post([restore])).toEqual(accepted([restore]));
+    const back = await everything();
+    expect(back.coefficients).toMatchObject([{ homeId: HOME, factor: 0.5, deleted: false }]);
+    const all = [add, edit, remove, restore];
+    expect(await post(all)).toEqual(accepted(all));
+    expect(await everything()).toEqual(back);
   });
 
   it('applies an op once, whatever came after it, and one sent twice in a batch', async () => {
@@ -353,7 +395,7 @@ describe('POST /mutations', () => {
 
 // R-NFR-5.
 describe('a home', () => {
-  const READS = ['/homes/{homeId}/nodes', '/homes/{homeId}/replacements'];
+  const READS = ['nodes', 'replacements', 'coefficients'].map((read) => `/homes/{homeId}/${read}`);
 
   it("is closed to everyone but its members, with one answer for another's and for none", async () => {
     await post(setUp());
@@ -385,7 +427,7 @@ describe('a home', () => {
       op: 'label.create',
       label: { token: 't', nodeId: FILTER, printedOn: '2026-12-18' },
     });
-    const mine = [...setUp(), label];
+    const mine = [...setUp(), label, op({ op: 'coefficient.create', coefficient: hardWater })];
     expect(await post(mine)).toEqual(accepted(mine));
 
     const theirs = { user: TARAS, homeId: id(50) };
@@ -396,12 +438,13 @@ describe('a home', () => {
       create({ ...filter, brand: 'Theirs' }),
       op({ op: 'replacement.log', replacement: { ...log, note: 'Theirs' } }),
       op({ op: 'label.create', label: { token: 't', nodeId: KITCHEN, printedOn: '2026-12-18' } }),
+      op({ op: 'coefficient.create', coefficient: { ...hardWater, name: 'Theirs' } }),
     ].map((o, i) => ({ ...o, id: mine[i].id }));
     expect(await post(ops, theirs)).toEqual(accepted(ops));
 
-    for (const [who, name, brand, note] of [
-      [{}, kitchen.name, filter.brand, undefined],
-      [theirs, 'Theirs', 'Theirs', 'Theirs'],
+    for (const [who, name, brand, note, water] of [
+      [{}, kitchen.name, filter.brand, undefined, hardWater.name],
+      [theirs, 'Theirs', 'Theirs', 'Theirs', 'Theirs'],
     ] as const) {
       const [, { nodes }] = await read(READS[0], who);
       expect(Object.keys(nodes)).toHaveLength(2);
@@ -409,6 +452,8 @@ describe('a home', () => {
       expect(nodes[FILTER].value.brand).toBe(brand);
       const [, { replacements }] = await read(READS[1], who);
       expect(replacements[LOG].value.note).toBe(note);
+      const [, { coefficients }] = await read(READS[2], who);
+      expect(coefficients[HARD_WATER].value.name).toBe(water);
     }
     expect((await everything()).labels).toHaveLength(2);
   });

@@ -83,7 +83,6 @@ export const HomeSchema = z.object({
 
 export const CoefficientSchema = z.object({
   id: Id,
-  homeId: Id,
   name: Name,
   factor: z.number().positive(),
   scope: z.enum(['home', 'item']),
