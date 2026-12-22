@@ -16,13 +16,16 @@ const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const newestFirst = (a: Entry<Replacement>, b: Entry<Replacement>) =>
   compare(b.value.date, a.value.date) || compare(b.stamps.id, a.stamps.id);
 
-/** Live replacements of a live consumable, newest first. */
-export function history(state: HomeState, consumableId: string): Replacement[] {
+function liveEntries(state: HomeState, consumableId: string): Entry<Replacement>[] {
   if (!isLive(state, consumableId)) return [];
   return Object.values(state.replacements)
     .filter((entry) => !entry.deleted && entry.value.consumableId === consumableId)
-    .sort(newestFirst)
-    .map((entry) => entry.value);
+    .sort(newestFirst);
+}
+
+/** Live replacements of a live consumable, newest first. */
+export function history(state: HomeState, consumableId: string): Replacement[] {
+  return liveEntries(state, consumableId).map((entry) => entry.value);
 }
 
 /** A row of the home's history (R-REPL-4). */
@@ -99,7 +102,32 @@ function productOf({ brand, productName, partNumber }: Consumable): Replacement[
   };
 }
 
-/** The Replaced op (R-REPL-1, R-REPL-5): the last product fitted, one spare when there is one. */
+// A day ends last at UTC-12: a replacement made on the day of a change is never taken for an
+// earlier one.
+const LAST_ZONE = 12 * 3_600_000;
+
+/**
+ * What to fit (R-ITEM-5): the newest replacement's product, or the item's own when that was changed
+ * after the replacement was logged, or after its day (Derived, not stored).
+ */
+export function toFit(state: HomeState, consumableId: string): Replacement['product'] {
+  const entry = Object.hasOwn(state.nodes, consumableId) ? state.nodes[consumableId] : undefined;
+  if (entry?.value.kind !== 'consumable') return {};
+  const own = productOf(entry.value);
+  const newest = liveEntries(state, consumableId)[0];
+  if (!newest) return own;
+  const { id: created, brand, productName, partNumber } = entry.stamps;
+  // The product an item was created with is no change: its first date may be long before.
+  const changed = [brand, productName, partNumber]
+    .filter((stamp) => stamp !== undefined && stamp !== created)
+    .sort()
+    .at(-1);
+  if (changed === undefined) return newest.value.product;
+  const day = new Date(Date.parse(changed.slice(0, 24)) - LAST_ZONE).toISOString().slice(0, 10);
+  return newest.stamps.id < changed || newest.value.date < day ? own : newest.value.product;
+}
+
+/** The Replaced op (R-REPL-1, R-REPL-5): what to fit, one spare when there is one. */
 export function replaced(
   state: HomeState,
   input: {
@@ -118,10 +146,8 @@ export function replaced(
   },
 ): ReplacementLog {
   const { id, stamp, replacementId, consumableId, doneBy, date, takeSpare = true } = input;
-  const entry = Object.hasOwn(state.nodes, consumableId) ? state.nodes[consumableId] : undefined;
   // A missing or non-consumable target gives an empty product; `apply` refuses it.
-  const own = entry?.value.kind === 'consumable' ? productOf(entry.value) : {};
-  const product = history(state, consumableId)[0]?.product ?? own;
+  const product = toFit(state, consumableId);
   const tookSpare = takeSpare && (spares(state, consumableId) ?? 0) > 0;
   return {
     id,

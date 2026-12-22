@@ -11,6 +11,7 @@ import {
   replaced,
   spares,
   spent,
+  toFit,
   undoReplaced,
 } from './replacements';
 import { isWithin } from './tree';
@@ -105,7 +106,7 @@ const replacedOn = (
     ...extra,
   });
 
-describe('replaced: one tap logs today, the last product and the user (R-REPL-1, R-ITEM-6)', () => {
+describe('replaced: one tap logs today, what to fit and the user (R-REPL-1, R-ITEM-6)', () => {
   it('logs today, the consumable as it is now and the user, and takes one spare', () => {
     const after = run(seeded, replacedOn(seeded, T + 1000, FILTER));
     const [entry] = history(after, FILTER);
@@ -159,6 +160,104 @@ describe('replaced: one tap logs today, the last product and the user (R-REPL-1,
     });
     expect(spares(run(seeded, logA, logB), FILTER)).toBe(0);
     expect(spares(run(seeded, logB, logA), FILTER)).toBe(0);
+  });
+});
+
+describe('what to fit is the last product fitted, or the one chosen since (R-ITEM-5, R-REPL-1, R-REPL-3)', () => {
+  const OLD = { brand: 'Brita', productName: 'Maxtra Pro', partNumber: 'MXP-1' };
+  const NEW = { brand: 'Aquaphor', productName: 'Modern', partNumber: 'B200' };
+  const OTHER = { brand: 'Barrier', productName: 'Standard' };
+  const change = (now: number, fields: object) =>
+    phone.op(now, { op: 'node.update', nodeId: FILTER, fields });
+  const correct = (now: number, replacementId: string, product: object) =>
+    phone.op(now, { op: 'replacement.edit', replacementId, fields: { product } });
+  const logOther = (now: number, date: string) =>
+    phone.op(now, {
+      op: 'replacement.log',
+      replacement: { id: LOG_2, consumableId: FILTER, date, product: OTHER },
+    });
+
+  const logged = run(seeded, replacedOn(seeded, T + 1000, FILTER, { date: '2026-12-01' }));
+  const changed = run(logged, change(T + 2000, NEW));
+
+  it('is the product the item was changed to, and the next Replaced logs it', () => {
+    expect(toFit(logged, FILTER)).toEqual(OLD);
+    expect(toFit(changed, FILTER)).toEqual(NEW);
+    const next = run(changed, replacedOn(changed, T + 3000, FILTER, { replacementId: LOG_2 }));
+    expect(history(next, FILTER).map(({ product }) => product)).toEqual([NEW, OLD]);
+  });
+
+  it.each(['brand', 'productName', 'partNumber'])('counts a change to the %s alone', (field) => {
+    const one = run(logged, change(T + 2000, { [field]: 'New' }));
+    expect(toFit(one, FILTER)).toEqual({ ...OLD, [field]: 'New' });
+  });
+
+  it('is empty once the product is cleared', () => {
+    const cleared = { brand: null, productName: null, partNumber: null };
+    expect(toFit(run(logged, change(T + 2000, cleared)), FILTER)).toEqual({});
+  });
+
+  it('is what a newer replacement was logged with, until that one is deleted', () => {
+    const other = run(changed, logOther(T + 3000, TODAY));
+    expect(toFit(other, FILTER)).toEqual(OTHER);
+    const undone = phone.op(T + 4000, { op: 'replacement.delete', replacementId: LOG_2 });
+    expect(toFit(run(other, undone), FILTER)).toEqual(NEW);
+  });
+
+  it('is what a newer replacement was changed to', () => {
+    const next = run(changed, replacedOn(changed, T + 3000, FILTER, { replacementId: LOG_2 }));
+    expect(toFit(run(next, correct(T + 4000, LOG_2, OTHER)), FILTER)).toEqual(OTHER);
+  });
+
+  it('stays when an older replacement is corrected', () => {
+    const next = run(logged, replacedOn(logged, T + 2000, FILTER, { replacementId: LOG_2 }));
+    expect(toFit(run(next, correct(T + 3000, LOG, OTHER)), FILTER)).toEqual(OLD);
+  });
+
+  it('stays when a replacement logged before the item was changed is corrected', () => {
+    const corrected = run(changed, correct(T + 3000, LOG, OTHER));
+    expect(history(corrected, FILTER)[0]?.product).toEqual(OTHER);
+    expect(toFit(corrected, FILTER)).toEqual(NEW);
+  });
+
+  it('is that of the newest date, not of the last one logged', () => {
+    expect(toFit(run(logged, logOther(T + 2000, '2026-11-01')), FILTER)).toEqual(OLD);
+  });
+
+  it('stays when a replacement from before the change is logged after it', () => {
+    const late = run(changed, logOther(T + 3000, '2026-12-05'));
+    expect(history(late, FILTER)[0]?.product).toEqual(OTHER);
+    expect(toFit(late, FILTER)).toEqual(NEW);
+
+    const older = run(changed, logOther(T + 3000, '2026-11-01'));
+    const fields = { date: '2026-10-01' };
+    const redated = phone.op(T + 4000, { op: 'replacement.edit', replacementId: LOG, fields });
+    expect(toFit(run(older, redated), FILTER)).toEqual(NEW);
+  });
+
+  it("is a replacement's of the same day where that day ends after UTC's", () => {
+    // 20:00 and 21:00 on 17 December in New York.
+    const evening = Date.parse('2026-12-18T01:00:00.000Z');
+    const state = run(logged, change(evening, NEW), logOther(evening + 3_600_000, TODAY));
+    expect(toFit(state, FILTER)).toEqual(OTHER);
+  });
+
+  it('is the product the item was changed to later on the day of a replacement', () => {
+    const today = run(seeded, replacedOn(seeded, T + 1000, FILTER), change(T + 2000, NEW));
+    expect(toFit(today, FILTER)).toEqual(NEW);
+    expect(toFit(run(today, correct(T + 3000, LOG, OTHER)), FILTER)).toEqual(NEW);
+  });
+
+  it("stays when the item's other fields are changed", () => {
+    const other = run(logged, correct(T + 2000, LOG, OTHER));
+    const renamed = run(other, change(T + 3000, { name: 'Cartridge', spareStock: 5 }));
+    expect(toFit(renamed, FILTER)).toEqual(OTHER);
+  });
+
+  it('is empty with no product and no replacements, and Replaced logs that', () => {
+    expect(toFit(seeded, UNTRACKED)).toEqual({});
+    const after = run(seeded, replacedOn(seeded, T + 1000, UNTRACKED));
+    expect(history(after, UNTRACKED)[0]?.product).toEqual({});
   });
 });
 

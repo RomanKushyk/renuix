@@ -147,7 +147,7 @@ The calculation lives in `packages/core`, is pure, and is the single source for 
 - **Consumable / supply:** a part that wears out and is replaced (cartridge, filter, battery, bag).
 - **Path / breadcrumb:** the chain of ancestors from home to an item.
 - **Interval library:** typical intervals by consumable type, used to prefill new items.
-- **Replaced:** the one-tap action that logs a replacement with the last product fitted.
+- **Replaced:** the one-tap action that logs a replacement with the product to fit.
 
 ## Functional requirements
 
@@ -192,7 +192,7 @@ Every requirement has a stable ID and a MoSCoW priority for v1; acceptance crite
 
 | ID | Requirement | v1 |
 | --- | --- | --- |
-| R-REPL-1 | One-tap Replaced logs today, the last product fitted, the user, and decrements spares | Must |
+| R-REPL-1 | One-tap Replaced logs today, the product to fit, the user, and decrements spares | Must |
 | R-REPL-2 | Undo toast for 5 seconds instead of a confirmation dialog; after a delete it stays until it is closed or the next change is made. Deleting an item that has prices in its history first asks whether to take them out of the spending too | Must |
 | R-REPL-3 | Change date, product, price or note in one more tap when they differ | Must |
 | R-REPL-4 | History per item and a global History tab: who replaced what, when, with which product, at what price. A deleted item's replacements stay in the tab, marked | Must |

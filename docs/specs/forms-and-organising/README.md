@@ -73,7 +73,7 @@ From the top: the switch, then three fields, the coefficients, and "Більше
 - **The last replacement** is the date field of a replacement's form: `dd.MM.yyyy` typed, `calendar-days` inside at the right. It begins empty. Filled, it is logged as the item's first replacement (R-REPL-5); left empty, the item is in the card's "no data" state, which asks for the date.
 - **In "Змінити річ"** spares shows what is left now, as the card counts it, and a changed number is a new count from today. The last replacement stands only while the item has no replacement; after that its history is changed on the card (*Item card*).
 - **Spares** is a field with `minus` and `plus` inside its right edge, each a target of 44: "Одну менше" / "One fewer", "Одну більше" / "One more". Empty means spares are not counted.
-- **What to fit.** The brand, the product, the part number and the barcode are what to fit from now on: the card shows them at once, and the next Replaced logs them. Core does not hold this yet (*Not decided here*).
+- **What to fit.** The brand, the product, the part number and the barcode are what to fit from now on: the card shows them at once, and the next Replaced logs them, until something else is fitted after that (*Item card*). The barcode is logged with them from #71. The form opens with what to fit now, and a change to one of its fields saves them all, so two products are never mixed.
 
 ### The coefficients in the form
 
@@ -240,4 +240,4 @@ The keys in brackets keep the words *Shared parts* gave them, so a field says th
 
 ## Not decided here
 
-What to fit, changed in the item form, becoming what the card shows and what the next Replaced logs: core keeps the product on each replacement alone, and needs a field of the item's for it. The bounds of an interval and a factor, which core's schemas do not hold yet: past them the due date cannot be written as a date. An order key for a thing added or moved, which core leaves empty, so that the first reorder among keyless siblings does what it says. The library's place in settings (it has none, it stays on Home: [*Sign-in and settings*](../sign-in-and-settings/README.md), *Settings: the pages*). Import, photos, the scanner and suggested intervals; the native variants (#20).
+The bounds of an interval and a factor, which core's schemas do not hold yet: past them the due date cannot be written as a date. An order key for a thing added or moved, which core leaves empty, so that the first reorder among keyless siblings does what it says. The library's place in settings (it has none, it stays on Home: [*Sign-in and settings*](../sign-in-and-settings/README.md), *Settings: the pages*). Import, photos, the scanner and suggested intervals; the native variants (#20).

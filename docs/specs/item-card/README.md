@@ -56,7 +56,7 @@ A row each, parted by hairlines, padding 12: the label at the left, body and mut
 | shop | Де купити | Where to buy | a link named by the shop's address without `www.`, so it says where it leads |
 | interval | Строк | Interval | "101 день" / "101 days", in whole days rounded up, with `chevron-down` of 16 |
 
-- **What to fit is what Replaced will log:** the product of the newest replacement, and the item's own while it has none (R-REPL-1, R-ITEM-5).
+- **What to fit is what Replaced will log:** the product of the newest replacement, or the item's own while it has none, or once it was changed in the item's form after that replacement (R-REPL-1, R-ITEM-5). Correcting a replacement from before that change, or logging one late, alters the history alone; one dated the day before the change may still count, since a date has no time zone.
 - **A fact that was not entered has no row,** and spares that are not tracked have none either. The barcode is in the item's form, not here.
 - **No spare:** the count gives way to `package-x` of 14 and "Немає" / "None", in ink and 600. It takes no colour: that is kept for wear. Where to buy is the row under it.
 - **The interval is a button.** It opens a list under itself, small and muted, with 8 between the lines: "Базовий строк" / "Base interval" and its days, then each coefficient by its name with its factor, "× 0,7" / "× 0.7", in the data face. The arrow turns to `chevron-up`, and the button carries `aria-expanded`. With no coefficient there is nothing to open, so it is a plain row.
@@ -223,4 +223,4 @@ Built in phase 4, with the search over all items (#20). Until then its place is 
 
 ## Not decided here
 
-The item's own form, and where Delete stands in it; deleting a room or a device that holds items with prices; the words for an interval that its coefficients make unusually short or long: since settled in [*Forms and organising*](../forms-and-organising/README.md), which leaves what Replaced logs once the product is changed to core. How a deleted record comes back (#54). The native variants, and the scanner (#20). Who did it, until a second member can join.
+The item's own form, and where Delete stands in it; deleting a room or a device that holds items with prices; the words for an interval that its coefficients make unusually short or long: since settled in [*Forms and organising*](../forms-and-organising/README.md). How a deleted record comes back (#54). The native variants, and the scanner (#20). Who did it, until a second member can join.
