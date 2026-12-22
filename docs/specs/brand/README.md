@@ -68,7 +68,7 @@ The accent has ink's values and its own name, so the two can part later without 
 
 ### The rules
 
-- **Colour is for attention.** OK is neutral. Only due soon and overdue colour a wear bar, and success never does.
+- **Colour is for attention.** OK is neutral. Only due soon and overdue colour a wear bar, and success never does. (Google's G on its sign-in button keeps its own colours, as Google asks: [*Sign-in and settings*](../sign-in-and-settings/README.md), *The ways in*.)
 - **A status is never colour alone.** It always has its word and an icon beside the bar (WCAG 2.2, 1.4.1). (The count of what is overdue is a number in a filled circle, with neither: [*Navigation and Home*](../navigation-and-home/README.md), *The count*.)
 - **Ink looks like text, so a control needs a second sign:** a link is underlined and 600; a secondary button is filled with 13% accent over the card; a selected navigation row has the same fill, and its label is ink and 600 beside muted neighbours; focus is a 2 px accent outline, 2 px away.
 - **Contrast:** text at least 4.5:1 (WCAG 2.2, 1.4.3). Wear bars, the focus outline and any edge a control is recognised by, at least 3:1 against the page or card around them (1.4.11). A secondary button is recognised by its label, so its faint fill is not such an edge. The OK bar is below 3:1 against its own track, so the wear is always printed beside the bar as a percentage.

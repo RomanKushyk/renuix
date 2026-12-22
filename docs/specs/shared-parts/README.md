@@ -185,7 +185,7 @@ The second says why, by the key that core or the API returned:
 - **Trying again after a fast clock needs a new stamp.** The client's own clock keeps the latest time it has seen, so it is reset to the corrected time first; otherwise the same refusal comes back.
 - **`api.batchTooLarge` has no words.** The client sends the batch again in smaller parts, and the person loses nothing.
 
-Two keys mean the change did not arrive, so they follow "Не збережено." / "Not saved.": `api.unavailable` with the words of *failed* above, and `auth.sessionExpired` with "Сеанс завершився. Увійдіть ще раз." / "Your session has ended. Sign in again." and the link "Увійти" / "Sign in". The other `auth.*` keys belong to the sign-in screen.
+Two keys mean the change did not arrive, so they follow "Не збережено." / "Not saved.": `api.unavailable` with the words of *failed* above, and `auth.sessionExpired` with "Сеанс завершився. Увійдіть ще раз." / "Your session has ended. Sign in again." and the link "Увійти" / "Sign in". The other `auth.*` keys belong to the sign-in screen. (Since settled in [*Sign-in and settings*](../sign-in-and-settings/README.md), *Refusals in their place*.)
 
 ### Loading
 
@@ -259,4 +259,4 @@ Words and one action, on a card with padding 20: a head, a sentence in body and 
 
 ## Not decided here
 
-The layout of any screen, and a read that failed (the shells, Home and their states: since settled in [*Navigation and Home*](../navigation-and-home/README.md)). Native variants of these parts (#20). Whether Replaced closes the sheet on a phone (it does not: [*Item card*](../item-card/README.md), *After Replaced*). What happens to typed text when a form is closed (it is offered back: [*Forms and organising*](../forms-and-organising/README.md), *Closing with typed text*). The words for the other `auth.*` refusals (#52).
+The layout of any screen, and a read that failed (the shells, Home and their states: since settled in [*Navigation and Home*](../navigation-and-home/README.md)). Native variants of these parts (#20). Whether Replaced closes the sheet on a phone (it does not: [*Item card*](../item-card/README.md), *After Replaced*). What happens to typed text when a form is closed (it is offered back: [*Forms and organising*](../forms-and-organising/README.md), *Closing with typed text*). The words for the other `auth.*` refusals (since settled in [*Sign-in and settings*](../sign-in-and-settings/README.md)).

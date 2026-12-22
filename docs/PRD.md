@@ -110,7 +110,7 @@ One tree of places and things covers rooms, the deep path and QR labels; a consu
 
 | Entity | Holds | Rules |
 | --- | --- | --- |
-| **Home** | Name, address label (optional), home-wide coefficients (water hardness, household size), currency, locale | Root of a tree. Free and Plus: one home; Family: several |
+| **Home** | Name, address label (optional), home-wide coefficients (water hardness, household size), currency | Root of a tree. Free and Plus: one home; Family: several |
 | **Node** | Parent, kind, name, photo, sort order | Exactly one parent. Kinds: `room`, `place`, `device`, `part`, `consumable`. The breadcrumb is derived by walking up |
 | **Consumable** (a node kind) | Brand, exact product name, part number, EAN, buy link, base interval (value + unit: days, litres, hours, cycles), applied coefficients, spare stock | Always a leaf. The only kind that has wear |
 | **Replacement** | Consumable, date, product fitted (snapshot of brand, name, part number), price + currency, done by, note, photo, meter reading | Append-only log; editing or deleting one is an explicit op with undo |
@@ -252,7 +252,7 @@ Every requirement has a stable ID and a MoSCoW priority for v1; acceptance crite
 | --- | --- | --- |
 | R-PLAT-1 | Offline-first mobile: reads from a local cache; writes queue as ops and replay when online | Must |
 | R-PLAT-2 | Web dashboard: desktop sidebar shell (rooms in the sidebar, tree and items in the main pane) and a phone shell below 768 px | Must |
-| R-PLAT-3 | Ukrainian and English UI, switchable; dates dd.MM.yyyy; number grammar follows the language | Must |
+| R-PLAT-3 | Ukrainian and English UI, switchable, each person's own on each device; dates dd.MM.yyyy; number grammar follows the language | Must |
 | R-PLAT-4 | Light and dark themes from tokens | Must |
 | R-PLAT-5 | Plan enforcement on the server; the client only reflects it | Must |
 | R-PLAT-6 | CSV and JSON export of all data | Must (JSON), Could (CSV, Plus) |
@@ -302,7 +302,7 @@ On desktop the same structure becomes the sidebar shell: the four destinations a
 
 ### Design system (carried over from Quirenote)
 
-- Two shells, one breakpoint at 768 px. On a wide window the item card is docked beside the list. Type, spacing, radius, icons, motion, elevation, text at 200% and the look of an error: `docs/specs/foundations/`. Controls, rows, the path, sheets and messages, with every state: `docs/specs/shared-parts/`. The sidebar, the phone shell and Home: `docs/specs/navigation-and-home/`. The item card, Replaced and the history: `docs/specs/item-card/`. Supplies, the rooms and the levels inside them: `docs/specs/supplies-and-rooms/`. Adding, changing, moving, ordering and deleting, and the coefficient library: `docs/specs/forms-and-organising/`.
+- Two shells, one breakpoint at 768 px. On a wide window the item card is docked beside the list. Type, spacing, radius, icons, motion, elevation, text at 200% and the look of an error: `docs/specs/foundations/`. Controls, rows, the path, sheets and messages, with every state: `docs/specs/shared-parts/`. The sidebar, the phone shell and Home: `docs/specs/navigation-and-home/`. The item card, Replaced and the history: `docs/specs/item-card/`. Supplies, the rooms and the levels inside them: `docs/specs/supplies-and-rooms/`. Adding, changing, moving, ordering and deleting, and the coefficient library: `docs/specs/forms-and-organising/`. Signing in, the first home and settings: `docs/specs/sign-in-and-settings/`.
 - KPI cards on Home, each opening its list: overdue, due in 30 days, spares missing, spend this year. Every figure derived.
 - Manrope for prose, JetBrains Mono for data (part numbers, dates, figures), tabular numerals.
 - Shape system: no capsules; radius from size; nested radius = inner + gap. Wear bars follow the same rule.
@@ -339,8 +339,8 @@ Every screen is built from two sections that come first: *Foundations* (#41), wi
 | Sign-in, with the return from Google | R-AUTH-1 | Web | *Sign-in and settings* (#52) | |
 | Entering the emailed code | R-AUTH-1 | Web | *Sign-in and settings* (#52) | |
 | Adding a passkey | R-AUTH-1 | Web | *Sign-in and settings* (#52) | |
-| Creating the first home, and the home while it is empty | R-PLAT-3 | Web | *Sign-in and settings* (#52) | **Language** |
-| Settings: language, theme, home, account | R-AUTH-1, R-PLAT-3, R-PLAT-4 | Web | *Sign-in and settings* (#52) | **Language** |
+| Creating the first home, and the home while it is empty | R-PLAT-3 | Web | *Sign-in and settings* (#52) | |
+| Settings: language, theme, home, account | R-AUTH-1, R-PLAT-3, R-PLAT-4 | Web | *Sign-in and settings* (#52) | |
 | Data export, as JSON | R-PLAT-6 | Web | *Sign-in and settings* (#52) | |
 | Choosing what to print and on which sheet, with a preview | R-QR-1 | Web | *Label sheet* (#53) | **Label formats** |
 | The label and the printed sheet | R-QR-1 | Print | *Label sheet* (#53) | **Label formats** |
@@ -532,7 +532,6 @@ Each needs Roman's decision before the phase named; the recommendation is the de
 - [ ] **Lifetime unlock** at about $39: offer it at launch? *Recommend after 3 months of data.*
 - [ ] **Coefficient bounds** (phase 1): clamp the effective interval, for example to between 25% and 200% of base, so stacked coefficients cannot produce absurd intervals? *Recommend yes.*
 - [ ] **Default coefficient and interval values** (phase 1): which sources back the library (manufacturer guidance per type)?
-- [ ] **Language** (phase 2): does the language belong to the home, as it is stored now, or to each person? *Recommend the person, with the device's language until they choose.*
 - [ ] **Label without the app** (phase 2): a scanned label opens sign-in, then the node; never a public page. *Recommend this, for privacy.*
 - [ ] **Label formats** (phase 2): which A4 sheet sizes and which thermal label printers to support first.
 - [ ] **Photos on Free** (phase 4): the plan table gives photos to Plus, yet every room card shows one (R-TREE-2). Which photos are free? *Recommend room photos on Free, item photos on Plus.*

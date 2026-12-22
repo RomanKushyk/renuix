@@ -89,7 +89,7 @@ Every value but the scrim is one the palette already has: error is overdue's, ed
 
 - **An error** is a 2 px error border, and under the field its message: the icon and the words in error, 600. A failed action says so on a card: the icon and the first sentence in error, the rest in ink, and a link to try again.
 - **Error and overdue share one red.** The word and the icon tell them apart: overdue has the triangle and stands beside a wear bar, an error has the circle and says what to do. The rest of *Brand*'s rules hold for error as they do for overdue.
-- **Delete is ink with its icon.** It is a text button, or a row in a menu, and never the filled one. It happens at once and the undo bar offers it back, so there is no confirm dialog. What undo cannot bring back, such as an account, is settled by that screen's brief. (One question has a filled Delete: an item with prices in its history, [*Item card*](../item-card/README.md), *A deleted item*.)
+- **Delete is ink with its icon.** It is a text button, or a row in a menu, and never the filled one. It happens at once and the undo bar offers it back, so there is no confirm dialog. What undo cannot bring back, such as an account, is settled by that screen's brief. (One question has a filled Delete: an item with prices in its history, [*Item card*](../item-card/README.md), *A deleted item*. Since then a passkey's has one too, as undo cannot bring it back: [*Sign-in and settings*](../sign-in-and-settings/README.md), *The account*.)
 - **Status, success and error text and wear bars may stand on a floating surface** in both themes, and so may a field's edge: in dark, the panel value carries them all at the contrast *Brand* asks for. An inset panel in light still may not.
 
 ### Elevation
