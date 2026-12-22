@@ -17,6 +17,10 @@ export interface EffectiveInterval {
   readonly base: number;
   readonly factors: readonly AppliedFactor[];
   readonly days: number;
+  /** The edge `days` is held at because the product went past it. Absent when it did not. */
+  readonly edge?: 'min';
+  /** `days` is under 25% or over 200% of the base, most often a typing mistake. Absent otherwise. */
+  readonly unusual?: 'short' | 'long';
 }
 
 export interface Wear {
@@ -33,6 +37,9 @@ export interface Wear {
 }
 
 const DUE_SOON_FROM = 0.8;
+const MIN_DAYS = 1;
+const UNUSUAL_UNDER = 0.25;
+const UNUSUAL_OVER = 2;
 const DAY_MS = 86_400_000;
 
 /** The home's coefficients that are not deleted, by id, so every replica lists the same order. */
@@ -57,11 +64,21 @@ export function effectiveInterval(
     ...own.flatMap((id) => coefficients.find((c) => c.scope === 'item' && c.id === id) ?? []),
   ];
   const factors = applied.map((c) => ({ coefficientId: c.id, name: c.name, factor: c.factor }));
-  const product = factors.reduce((days, f) => days * f.factor, consumable.interval.value);
+  const base = consumable.interval.value;
+  const product = factors.reduce((days, f) => days * f.factor, base);
   // Binary floats miss decimal products (100 × 1.1 = 110.00000000000001), which would shift
   // the due day and the 100% boundary; six places keeps every meaningful digit.
-  const days = Math.round(product * 1e6) / 1e6;
-  return { base: consumable.interval.value, factors, days };
+  const rounded = Math.round(product * 1e6) / 1e6;
+  // A day is the unit an interval is counted in; at 0 days, wear on day 0 would be 0 / 0.
+  const days = Math.max(MIN_DAYS, rounded);
+  return {
+    base,
+    factors,
+    days,
+    ...(rounded < MIN_DAYS && { edge: 'min' }),
+    ...(days < base * UNUSUAL_UNDER && { unusual: 'short' }),
+    ...(days > base * UNUSUAL_OVER && { unusual: 'long' }),
+  };
 }
 
 // ISO date-only strings parse as UTC midnight, so day counts carry no zone or DST shift.

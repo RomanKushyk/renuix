@@ -225,4 +225,4 @@ Built in phase 4, with the search over all items (#20). Until then its place is 
 
 ## Not decided here
 
-The item's own form, and where Delete stands in it; deleting a room or a device that holds items with prices; the words for an interval that its coefficients make unusually short or long: since settled in [*Forms and organising*](../forms-and-organising/README.md), which leaves what Replaced logs once the product is changed to core. The rule for such an interval (#56). How a deleted record comes back (#54). The native variants, and the scanner (#20). Who did it, until a second member can join.
+The item's own form, and where Delete stands in it; deleting a room or a device that holds items with prices; the words for an interval that its coefficients make unusually short or long: since settled in [*Forms and organising*](../forms-and-organising/README.md), which leaves what Replaced logs once the product is changed to core. How a deleted record comes back (#54). The native variants, and the scanner (#20). Who did it, until a second member can join.

@@ -131,6 +131,8 @@ I_{\text{eff}} = I_{\text{base}} \times \prod_i k_i \qquad \text{wear} = \frac{\
 
 "Used" is days elapsed for a time interval, or the meter delta for litres, hours or cycles. Example: a water filter rated 180 days, Hard water (k = 0.7) and four people (k = 0.8), is due after 101 days.
 
+The product is used as it is, however extreme: one filter's rated life can fall to about a quarter from water hardness alone. An effective interval under 25% or over 200% of its base is marked as unusual, because it is most often a typing mistake; exactly 25% and exactly 200% are not. An interval in days is never shorter than one day, the unit it is counted in, and the derivation says when that edge was used. The mark is judged on the interval used, after the edge.
+
 | Status | Wear | Shown as |
 | --- | --- | --- |
 | OK | below 80% | Neutral bar |
@@ -330,7 +332,7 @@ Every screen is built from two sections that come first: *Foundations* (#41), wi
 | --- | --- | --- | --- | --- |
 | Desktop sidebar; phone shell with its tabs and header | R-PLAT-2 | Web | *Navigation and Home* (#48) | |
 | Home with its KPIs | R-PLAT-2, R-ITEM-6 | Web | *Navigation and Home* (#48) | |
-| Item card, as a side panel and a bottom sheet, with Replaced and undo | R-TREE-3, R-ITEM-2, R-ITEM-4, R-ITEM-5, R-ITEM-6, R-REPL-1, R-REPL-2, R-REPL-5, R-FIND-5 | Web | *Item card* (#49) | **Coefficient bounds** |
+| Item card, as a side panel and a bottom sheet, with Replaced and undo | R-TREE-3, R-ITEM-2, R-ITEM-4, R-ITEM-5, R-ITEM-6, R-REPL-1, R-REPL-2, R-REPL-5, R-FIND-5 | Web | *Item card* (#49) | |
 | Changing a replacement's date, product, price or note, or deleting it with undo | R-REPL-2, R-REPL-3, R-REPL-5 | Web | *Item card* (#49) | |
 | An item's history | R-REPL-4 | Web | *Item card* (#49) | |
 | History tab with its filters | R-REPL-4 | Web | *Item card* (#49) | |
@@ -339,8 +341,8 @@ Every screen is built from two sections that come first: *Foundations* (#41), wi
 | Room | R-TREE-3, R-TREE-5 | Web | *Supplies and rooms* (#50) | |
 | Level of a place, device or part | R-TREE-3, R-TREE-4 | Web | *Supplies and rooms* (#50) | |
 | Form for a room, place, device or part | R-TREE-1, R-SETUP-4 | Web | *Forms and organising* (#51) | |
-| Coefficient library | R-ITEM-4 | Web | *Forms and organising* (#51) | **Coefficient bounds** |
-| Item form, with the last-replaced date and the spare count | R-TREE-1, R-ITEM-1, R-ITEM-2, R-ITEM-3 (days), R-ITEM-4, R-ITEM-6, R-REPL-5, R-SETUP-4 | Web | *Forms and organising* (#51) | **Coefficient bounds** |
+| Coefficient library | R-ITEM-4 | Web | *Forms and organising* (#51) | |
+| Item form, with the last-replaced date and the spare count | R-TREE-1, R-ITEM-1, R-ITEM-2, R-ITEM-3 (days), R-ITEM-4, R-ITEM-6, R-REPL-5, R-SETUP-4 | Web | *Forms and organising* (#51) | |
 | Moving and reordering | R-TREE-1, R-TREE-6 | Web | *Forms and organising* (#51) | |
 | Deleting, with undo | R-TREE-1, R-REPL-2 | Web | *Forms and organising* (#51) | |
 | Sign-in, with the return from Google | R-AUTH-1 | Web | *Sign-in and settings* (#52) | |
@@ -538,7 +540,6 @@ Each needs Roman's decision before the phase named; the recommendation is the de
 - [ ] **Free limit** (before paywall build): 25 consumables, or 30 to cover a typical flat? *Recommend 25, revisit with data.*
 - [ ] **Web checkout** (before web launch to the public): store billing only, or also a merchant of record such as Paddle for web-only users? *Recommend store-only in v1.*
 - [ ] **Lifetime unlock** at about $39: offer it at launch? *Recommend after 3 months of data.*
-- [ ] **Coefficient bounds** (phase 1): clamp the effective interval, for example to between 25% and 200% of base, so stacked coefficients cannot produce absurd intervals? *Recommend yes.*
 - [ ] **Default coefficient and interval values** (phase 1): which sources back the library (manufacturer guidance per type)?
 - [ ] **Tag without the app** (with NFC tags, after v1): a scanned tag opens sign-in, then the node; never a public page. *Recommend this, for privacy.*
 - [ ] **Icecat account and credit** (phase 4): Roman registers for Icecat Open; how its notice and licence, and those of Open Products Facts, are shown beside a name and a picture.

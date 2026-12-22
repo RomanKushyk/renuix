@@ -71,6 +71,71 @@ describe('effective interval (R-ITEM-4)', () => {
   });
 });
 
+describe('an extreme stack of coefficients (R-ITEM-4)', () => {
+  const stack = (...factors: number[]): Coefficient[] =>
+    factors.map((factor, i) => ({ ...hardWater, id: `${hardWater.id.slice(0, -1)}${i}`, factor }));
+  const read = (days: number, ...factors: number[]) =>
+    effectiveInterval(consumable(days), stack(...factors));
+
+  it.each([
+    ['12.5%', [0.5, 0.5, 0.5], 22.5],
+    ['225%', [1.5, 1.5], 405],
+  ])('is used as it is at %s of the base', (_, factors, days) => {
+    expect(read(180, ...factors).days).toBe(days);
+  });
+
+  it.each([
+    ['under 25%', [0.5, 0.499], 'short'],
+    ['over 200%', [1.6, 1.251], 'long'],
+  ])('is marked %s of the base', (_, factors, unusual) => {
+    expect(read(180, ...factors)).toMatchObject({ unusual });
+  });
+
+  it.each([
+    ['25%', [0.5, 0.5], 45],
+    ['200%', [1.6, 1.25], 360],
+  ])('is not marked at exactly %s', (_, factors, days) => {
+    const interval = read(180, ...factors);
+    expect(interval.days).toBe(days);
+    expect(interval).not.toHaveProperty('unusual');
+  });
+
+  it('never makes an interval shorter than a day, and says so beside the base and the factors', () => {
+    expect(read(180, 0.5, 0.0000001)).toEqual({
+      base: 180,
+      days: 1,
+      edge: 'min',
+      unusual: 'short',
+      factors: [
+        { coefficientId: stack(1)[0]!.id, name: 'Hard water', factor: 0.5 },
+        { coefficientId: stack(1, 1)[1]!.id, name: 'Hard water', factor: 0.0000001 },
+      ],
+    });
+  });
+
+  it('names no edge when the product is a day', () => {
+    const interval = read(10, 0.1);
+    expect(interval.days).toBe(1);
+    expect(interval).not.toHaveProperty('edge');
+  });
+
+  it('is marked by the interval used, not by the product the edge replaced', () => {
+    const interval = read(2, 0.1);
+    expect(interval).toMatchObject({ days: 1, edge: 'min' });
+    expect(interval).not.toHaveProperty('unusual');
+  });
+
+  it('gives a share that is a number on the day of the replacement', () => {
+    const since = '2027-01-01';
+    expect(wear(consumable(180), stack(0.0000001), since, since)).toMatchObject({
+      share: 0,
+      status: 'ok',
+      dueOn: dayAfterNewYear(1),
+      overdueOn: dayAfterNewYear(2),
+    });
+  });
+});
+
 describe('the coefficients of a home (R-ITEM-4)', () => {
   const ROOM = '0193e1a2-7b4c-7d8e-9f01-0000000000b1';
   const FILTER = '0193e1a2-7b4c-7d8e-9f01-0000000000c1';
