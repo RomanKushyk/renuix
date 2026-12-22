@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { send, startClock, type Clock } from './hlc';
 import { OpSchema, apply, emptyHome, type HomeState, type Op } from './ops';
 import { formatItemPath } from './index';
+import { history } from './replacements';
 import { breadcrumb, children, drillDown, isLive } from './tree';
 
 const id = (n: number) => `0193e1a2-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
@@ -266,6 +267,35 @@ describe('a deleted subtree leaves nothing live pointing into it (R-TREE-1)', ()
     expect(ids(after, PURIFIER)).toEqual([STAGE, FILTER_A, FILTER_B]);
     expect(after.labels.sediment?.value.nodeId).toBe(FILTER_A);
     expect(run(seeded, hallLabel, rescue, del)).toEqual(after);
+  });
+});
+
+describe('a restore brings a deleted room back as it was (R-TREE-1)', () => {
+  const del = (now: number, nodeId: string) => phone(now, { op: 'node.delete', nodeId });
+  const restore = (now: number, nodeId: string) => phone(now, { op: 'node.restore', nodeId });
+
+  it('returns its items, history and labels, and changes no other record', () => {
+    const gone = run(seeded, del(T + 1000, KITCHEN));
+    expect(ids(gone, HOME)).toEqual([HALL]);
+    expect(history(gone, FILTER_A)).toEqual([]);
+
+    const undo = restore(T + 2000, KITCHEN);
+    const back = run(gone, undo);
+    expect(ids(back, HOME)).toEqual([KITCHEN, HALL]);
+    expect(history(back, FILTER_A)).toEqual(history(seeded, FILTER_A));
+    expect(isLive(back, back.labels.sediment!.value.nodeId)).toBe(true);
+    const kitchen = seeded.nodes[KITCHEN]!;
+    const stamps = { ...kitchen.stamps, deleted: undo.stamp };
+    expect(back).toEqual({
+      ...seeded,
+      nodes: { ...seeded.nodes, [KITCHEN]: { ...kitchen, stamps } },
+    });
+  });
+
+  it('leaves deleted an item that was deleted by itself before the room', () => {
+    const before = run(seeded, del(T + 1000, FILTER_A));
+    const back = run(before, del(T + 2000, KITCHEN), restore(T + 3000, KITCHEN));
+    expect(ids(back, PURIFIER)).toEqual([STAGE, FILTER_B]);
   });
 });
 

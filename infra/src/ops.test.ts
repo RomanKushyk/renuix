@@ -154,6 +154,34 @@ describe('POST /mutations', () => {
     expect(await everything()).toEqual(stored);
   });
 
+  it('restores a deleted room and a deleted replacement, once however often it is sent', async () => {
+    await post(setUp());
+    const deletes = [
+      op({ op: 'node.delete', nodeId: KITCHEN }),
+      op({ op: 'replacement.delete', replacementId: LOG }),
+    ];
+    await post(deletes);
+    const gone = await everything();
+    expect(gone.nodes.find((n) => n.id === KITCHEN)?.deleted).toBe(true);
+    expect(gone.replacements[0].deleted).toBe(true);
+
+    const restores = [
+      op({ op: 'node.restore', nodeId: KITCHEN }),
+      op({ op: 'replacement.restore', replacementId: LOG }),
+    ];
+    expect(await post(restores)).toEqual(accepted(restores));
+    const [, { nodes }] = await read('/homes/{homeId}/nodes');
+    expect(nodes[KITCHEN]).toMatchObject({ value: kitchen, deleted: false });
+    const [, { replacements }] = await read('/homes/{homeId}/replacements');
+    expect(replacements[LOG]).toMatchObject({ value: log, deleted: false });
+
+    const stored = await everything();
+    for (const again of [restores, deletes]) {
+      expect(await post(again)).toEqual(accepted(again));
+      expect(await everything()).toEqual(stored);
+    }
+  });
+
   it('applies an op once, whatever came after it, and one sent twice in a batch', async () => {
     const ops = setUp();
     await post([...ops, ops[1], op({ op: 'node.delete', nodeId: KITCHEN })]);

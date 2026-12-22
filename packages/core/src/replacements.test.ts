@@ -181,6 +181,31 @@ describe('undo restores the state before, spares included (R-REPL-2)', () => {
   });
 });
 
+describe('a deleted replacement can be restored (R-REPL-2)', () => {
+  it('puts back the history, the wear and the spares as they were before the delete', () => {
+    const prior = run(
+      seeded,
+      replacedOn(seeded, T + 1000, FILTER, {
+        replacementId: PRIOR,
+        date: '2026-11-01',
+        takeSpare: false,
+      }),
+    );
+    const before = run(prior, replacedOn(prior, T + 2000, FILTER));
+    const gone = run(before, phone.op(T + 3000, { op: 'replacement.delete', replacementId: LOG }));
+    const back = run(gone, phone.op(T + 4000, { op: 'replacement.restore', replacementId: LOG }));
+
+    const wearIn = (state: HomeState) =>
+      wear(filterOf(state), [], lastReplacedOn(state, FILTER), TODAY);
+    expect([wearIn(before).share, spares(before, FILTER)]).toEqual([0, 1]);
+    expect(wearIn(gone).share).toBeCloseTo(46 / 180);
+    expect(spares(gone, FILTER)).toBe(2);
+    expect(wearIn(back)).toEqual(wearIn(before));
+    expect(spares(back, FILTER)).toBe(1);
+    expect(history(back, FILTER)).toEqual(history(before, FILTER));
+  });
+});
+
 describe('a backdated replacement drives wear from its day (R-REPL-5)', () => {
   const backdated = run(seeded, replacedOn(seeded, T + 1000, FILTER, { date: '2026-11-01' }));
 

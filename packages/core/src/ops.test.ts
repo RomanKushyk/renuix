@@ -93,6 +93,7 @@ describe('apply: a replay changes nothing (R-NFR-2)', () => {
     ],
     ['node.move', phone(later, { op: 'node.move', nodeId: SINK, parentId: HALL })],
     ['node.delete', phone(later, { op: 'node.delete', nodeId: SINK })],
+    ['node.restore', phone(later, { op: 'node.restore', nodeId: SINK })],
     [
       'replacement.log',
       phone(later, {
@@ -109,6 +110,7 @@ describe('apply: a replay changes nothing (R-NFR-2)', () => {
       }),
     ],
     ['replacement.delete', phone(later, { op: 'replacement.delete', replacementId: LOG_A })],
+    ['replacement.restore', phone(later, { op: 'replacement.restore', replacementId: LOG_A })],
     [
       'label.create',
       phone(later, {
@@ -231,6 +233,36 @@ describe('apply: per-field last write wins (R-NFR-3)', () => {
   });
 });
 
+describe.each([
+  ['node', { nodeId: FILTER }, 'node.update', { name: 'Edited' }],
+  ['replacement', { replacementId: LOG_A }, 'replacement.edit', { note: 'Edited' }],
+])('apply: a deleted %s comes back by a restore alone (R-NFR-3)', (kind, target, edit, fields) => {
+  const isDeleted = (state: HomeState) =>
+    (kind === 'node' ? state.nodes[FILTER] : state.replacements[LOG_A])?.deleted;
+  // The fixtures above moved the shared clocks on, and here it matters whose op is later.
+  const freshPair = () => [device('00000000000000C3'), device('00000000000000D4')] as const;
+
+  it('stays deleted when another field is edited later', () => {
+    const [p, t] = freshPair();
+    const del = p(T + 1000, { op: `${kind}.delete`, ...target });
+    const later = t(T + 2000, { op: edit, ...target, fields });
+    expect(isDeleted(run(seeded, del, later))).toBe(true);
+    expect(isDeleted(run(seeded, later, del))).toBe(true);
+  });
+
+  it.each([
+    ['restore', 'delete', false],
+    ['delete', 'restore', true],
+  ])('ends as the later %s says, whichever device is heard first', (later, earlier, deleted) => {
+    const [p, t] = freshPair();
+    const first = p(T + 1000, { op: `${kind}.${earlier}`, ...target });
+    const second = t(T + 2000, { op: `${kind}.${later}`, ...target });
+    const state = run(seeded, first, second);
+    expect(isDeleted(state)).toBe(deleted);
+    expect(run(seeded, second, first)).toEqual(state);
+  });
+});
+
 describe('apply: replacements merge as a set (R-NFR-3)', () => {
   it('keeps two logs written offline on two devices, once each, in either order', () => {
     const fromPhone = phone(T + 1000, {
@@ -288,12 +320,13 @@ describe('apply: refusals carry keys', () => {
     expect(refused(move)).toBe('op.parentNotFound');
   });
 
-  it('refuses an op on a node that does not exist', () => {
-    const op = phone(T + 1000, {
-      op: 'node.delete',
-      nodeId: '0193e1a2-0000-7000-8000-0000000000dd',
-    });
-    expect(refused(op)).toBe('op.targetNotFound');
+  it.each([
+    ['node.delete', 'nodeId'],
+    ['node.restore', 'nodeId'],
+    ['replacement.restore', 'replacementId'],
+  ])('refuses a %s of a record that does not exist', (op, key) => {
+    const missing = { op, [key]: '0193e1a2-0000-7000-8000-0000000000dd' };
+    expect(refused(phone(T + 1000, missing))).toBe('op.targetNotFound');
   });
 
   it('refuses a replacement logged against a node that is not a consumable', () => {

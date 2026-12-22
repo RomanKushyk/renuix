@@ -48,9 +48,11 @@ const AnyOp = z.discriminatedUnion('op', [
     sortKey: z.string().min(1).optional(),
   }),
   z.strictObject({ ...base, op: z.literal('node.delete'), nodeId: Id }),
+  z.strictObject({ ...base, op: z.literal('node.restore'), nodeId: Id }),
   z.strictObject({ ...base, op: z.literal('replacement.log'), replacement: ReplacementSchema }),
   z.strictObject({ ...base, op: z.literal('replacement.edit'), replacementId: Id, fields: Fields }),
   z.strictObject({ ...base, op: z.literal('replacement.delete'), replacementId: Id }),
+  z.strictObject({ ...base, op: z.literal('replacement.restore'), replacementId: Id }),
   z.strictObject({ ...base, op: z.literal('label.create'), label: LabelSchema }),
   z.strictObject({
     ...base,
@@ -237,6 +239,12 @@ export function apply(state: HomeState, op: Op): ApplyResult {
       if (!node) return refuse('op.targetNotFound');
       return putNode(state, write(node, { [DELETED]: true }, op.stamp));
     }
+    case 'node.restore': {
+      const node = get(state.nodes, op.nodeId);
+      if (!node) return refuse('op.targetNotFound');
+      // Written on a live node too: another device's earlier delete may still be on its way.
+      return putNode(state, write(node, { [DELETED]: false }, op.stamp));
+    }
     case 'replacement.log': {
       const existing = get(state.replacements, op.replacement.id);
       if (existing) return created(state, existing, op.stamp);
@@ -259,6 +267,11 @@ export function apply(state: HomeState, op: Op): ApplyResult {
       const replacement = get(state.replacements, op.replacementId);
       if (!replacement) return refuse('op.targetNotFound');
       return putReplacement(state, write(replacement, { [DELETED]: true }, op.stamp));
+    }
+    case 'replacement.restore': {
+      const replacement = get(state.replacements, op.replacementId);
+      if (!replacement) return refuse('op.targetNotFound');
+      return putReplacement(state, write(replacement, { [DELETED]: false }, op.stamp));
     }
     case 'label.create': {
       const existing = get(state.labels, op.label.token);
