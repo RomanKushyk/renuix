@@ -17,8 +17,8 @@ Mappings:
   Hosts:
     dev:
       Auth: auth.dev.renuix.com
-      # The Expo web server, the only client dev has.
-      Callback: http://localhost:3481/auth/callback
+      # The web app's dev server; its port is in apps/web/vite.config.ts.
+      Callback: http://localhost:3482/auth/callback
     prod:
       Auth: auth.renuix.com
       Callback: https://renuix.com/auth/callback

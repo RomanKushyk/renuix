@@ -69,7 +69,7 @@ const relay = createRelay({
   secret: async () => 'secret',
   now: () => clock,
   domain: 'auth.dev.renuix.com',
-  callback: 'http://localhost:3481/auth/callback',
+  callback: 'http://localhost:3482/auth/callback',
   fetch: async (url, init) => {
     redeemed.push([String(url), init!]);
     return tokenEndpoint();
@@ -249,7 +249,7 @@ describe('a Google sign-in', () => {
     expect(sent).toEqual({
       response_type: 'code',
       client_id: 'client',
-      redirect_uri: 'http://localhost:3481/auth/callback',
+      redirect_uri: 'http://localhost:3482/auth/callback',
       identity_provider: 'Google',
       scope: 'openid email aws.cognito.signin.user.admin',
       prompt: 'select_account',
@@ -285,7 +285,7 @@ describe('a Google sign-in', () => {
       grant_type: 'authorization_code',
       client_id: 'client',
       code: 'the-code',
-      redirect_uri: 'http://localhost:3481/auth/callback',
+      redirect_uri: 'http://localhost:3482/auth/callback',
     });
     expect(createHash('sha256').update(code_verifier).digest('base64url')).toBe(
       url.searchParams.get('code_challenge'),

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseDocument } from 'yaml';
+import web from '../../apps/web/vite.config.ts';
 
 type Resource = {
   Type: string;
@@ -10,6 +11,7 @@ type Resource = {
 };
 type Template = {
   Parameters?: Record<string, unknown>;
+  Mappings: { Hosts: Record<string, { Auth: string; Callback: string }> };
   Resources: Record<string, Resource>;
   Outputs?: Record<string, unknown>;
 };
@@ -136,6 +138,13 @@ describe('the dev stack template', () => {
     // `prompt=select_account` works on version 2 alone, which needs a style to work at all.
     expect(only('AWS::Cognito::UserPoolDomain').properties.ManagedLoginVersion).toBe(2);
     only('AWS::Cognito::ManagedLoginBranding');
+  });
+
+  // On any other port the browser comes back to another app's server, or to none.
+  it("brings dev's Google sign-in back to the web app's dev server", () => {
+    expect(template.Mappings.Hosts.dev.Callback).toBe(
+      `http://localhost:${web.server?.port}/auth/callback`,
+    );
   });
 
   // Without it Cognito makes a second account for a Google sign-in to a known address.
