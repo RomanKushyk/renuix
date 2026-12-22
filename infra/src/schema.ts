@@ -1,6 +1,6 @@
 // One column per top-level field of core's entities, nested values whole as jsonb (Database schema).
 // `schema.test.ts` holds it to the Zod shapes, so a field added to core fails here first.
-import type { Consumable, Coefficient, Home, Replacement, Stamp, TreeNode } from '@renuix/core';
+import type { Consumable, Coefficient, Replacement, Stamp, TreeNode } from '@renuix/core';
 import {
   bigint,
   boolean,
@@ -26,7 +26,6 @@ export const homes = pgTable('homes', {
   name: text().notNull(),
   addressLabel: text('address_label'),
   currency: text().notNull(),
-  locale: text().$type<Home['locale']>().notNull(),
   ...record(),
 });
 

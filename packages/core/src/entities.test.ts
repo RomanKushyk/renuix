@@ -121,7 +121,7 @@ describe('consumable: interval units (R-ITEM-3)', () => {
 const ID = '0193e1a2-7b4c-7d8e-9f01-23456789abd0';
 
 describe('home', () => {
-  const home = { id: ID, name: 'Flat', currency: 'UAH', locale: 'uk' };
+  const home = { id: ID, name: 'Flat', currency: 'UAH' };
 
   it('passes with an ISO 4217 currency', () => {
     expect(HomeSchema.safeParse(home).success).toBe(true);

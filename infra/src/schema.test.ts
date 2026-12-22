@@ -198,7 +198,7 @@ describe('the schema', () => {
     ]);
   });
 
-  const home = { id: id(1), name: 'Дім', addressLabel: 'Київ', currency: 'UAH', locale: 'uk' };
+  const home = { id: id(1), name: 'Дім', addressLabel: 'Київ', currency: 'UAH' };
   const node = { id: id(2), parentId: id(1), name: 'Filter', photo: 'p.jpg', sortKey: 'a0' };
   const consumable = {
     ...node,
@@ -373,7 +373,7 @@ describe('the database roles', () => {
     const part = { ...node, id: id(72), kind: 'consumable', parentId: id(71) };
     const hardWater = { id: id(74), name: 'Hard water', factor: 0.7, scope: 'home' };
     const ops = [
-      { op: 'home.create', home: { id: homeId, name: 'Дім', currency: 'UAH', locale: 'uk' } },
+      { op: 'home.create', home: { id: homeId, name: 'Дім', currency: 'UAH' } },
       { op: 'node.create', node },
       { op: 'node.create', node: { ...part, interval: { value: 90, unit: 'days' } } },
       {

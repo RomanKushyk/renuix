@@ -43,7 +43,7 @@ const op = (body: object, at = NOW) => {
   return { id: id(1000 + ++opCount), stamp: next.stamp, ...body };
 };
 
-const home = { id: HOME, name: 'Дім', addressLabel: 'Київ', currency: 'UAH', locale: 'uk' };
+const home = { id: HOME, name: 'Дім', addressLabel: 'Київ', currency: 'UAH' };
 const kitchen = { id: KITCHEN, kind: 'room', parentId: HOME, name: 'Кухня', sortKey: 'a0' };
 const hall = { id: HALL, kind: 'room', parentId: HOME, name: 'Hall' };
 const shelf = { id: SHELF, kind: 'place', parentId: KITCHEN, name: 'Shelf' };
@@ -318,7 +318,7 @@ describe('POST /mutations', () => {
   });
 
   it('refuses a malformed creation with its key, as any other op', async () => {
-    const bad = op({ op: 'home.create', home: { ...home, locale: 'pl' } });
+    const bad = op({ op: 'home.create', home: { ...home, currency: 'uah' } });
     expect(await post([bad])).toEqual([200, { results: [{ id: bad.id, error: 'op.invalid' }] }]);
     expect((await everything()).homes).toEqual([]);
   });

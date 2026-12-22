@@ -31,7 +31,7 @@ const post = (ops: object[], home = homeId) => call('POST', '/mutations', { home
 const errorsOf = (res: { body?: any }) => res.body.results.map((r: any) => r.error);
 const nodes = async () => (await call('GET', `/homes/${homeId}/nodes`)).body.nodes;
 
-const home = { id: homeId, name: 'Перевірка API', currency: 'UAH', locale: 'uk' };
+const home = { id: homeId, name: 'Перевірка API', currency: 'UAH' };
 const room = { id: randomUUID(), kind: 'room', parentId: homeId, name: 'Кухня' };
 const filter = {
   id: randomUUID(),

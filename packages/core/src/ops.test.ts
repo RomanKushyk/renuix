@@ -650,7 +650,7 @@ describe('restamp: a device whose clock ran fast', () => {
 });
 
 describe('apply: the home', () => {
-  const home = { id: HOME, name: 'Дім', currency: 'UAH', locale: 'uk' };
+  const home = { id: HOME, name: 'Дім', currency: 'UAH' };
 
   it('is created by an op, and a replay changes nothing', () => {
     const op = phone(T, { op: 'home.create', home });
@@ -686,6 +686,18 @@ describe('parseOp', () => {
       ok: false,
       error: 'interval.unitNotSupported',
     });
+  });
+
+  // The language is each person's own [Language], so a home has nowhere to keep one.
+  it('refuses a home that carries a language as an unknown field', () => {
+    const { id, stamp } = room('');
+    const home = { id: HOME, name: 'Дім', currency: 'UAH' };
+    expect(parseOp({ id, stamp, op: 'home.create', home }).ok).toBe(true);
+    const input = { id, stamp, op: 'home.create', home: { ...home, locale: 'uk' } };
+    expect(parseOp(input)).toEqual({ ok: false, error: 'op.invalid' });
+    expect(OpSchema.safeParse(input).error?.issues).toMatchObject([
+      { code: 'unrecognized_keys', keys: ['locale'], path: ['home'] },
+    ]);
   });
 
   // PostgreSQL stores neither, so the phone must not queue what the server can never take.

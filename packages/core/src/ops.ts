@@ -39,7 +39,12 @@ const isShallow = (value: unknown, levels = 8): boolean =>
 const isSmall = (op: unknown) => isShallow(op) && JSON.stringify(op).length <= MAX_LENGTH;
 
 const AnyOp = z.discriminatedUnion('op', [
-  z.strictObject({ ...base, op: z.literal('home.create'), home: HomeSchema }),
+  // Strict here and not in `HomeSchema`, which a stored home must still pass after losing a field.
+  z.strictObject({
+    ...base,
+    op: z.literal('home.create'),
+    home: z.strictObject(HomeSchema.shape),
+  }),
   z.strictObject({ ...base, op: z.literal('node.create'), node: NodeSchema }),
   z.strictObject({ ...base, op: z.literal('node.update'), nodeId: Id, fields: Fields }),
   z.strictObject({

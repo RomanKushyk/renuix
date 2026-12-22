@@ -78,7 +78,6 @@ export const HomeSchema = z.object({
   name: Name,
   addressLabel: Name.optional(),
   currency: Currency,
-  locale: z.enum(['uk', 'en']),
 });
 
 export const CoefficientSchema = z.object({
