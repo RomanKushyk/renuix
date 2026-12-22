@@ -23,6 +23,7 @@ const NEEDS_NONE: Record<string, string> = {
   'auth.emailUnverified': SIGN_IN,
   'auth.googleRefused': SIGN_IN,
   'auth.passkeyRefused': SIGN_IN,
+  'auth.passkeyUnknown': 'the key is already gone, so settings read the list again',
   'auth.requestInvalid': SIGN_IN,
   'auth.signInAgain': SIGN_IN,
   'auth.tooManyAttempts': SIGN_IN,

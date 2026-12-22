@@ -21,6 +21,8 @@ const cbor = (value: Cbor): Buffer => {
   return Buffer.concat([head(5, value.size), ...pairs]);
 };
 
+// Bitwarden's, so the list has a provider to name.
+const AAGUID = Buffer.from('d548826e79b4db40a3d811116f7e8349', 'hex');
 const USER_PRESENT_AND_VERIFIED = 0x05;
 const HOLDS_A_CREDENTIAL = 0x40;
 
@@ -51,7 +53,7 @@ export const createPasskey = (rpId: string) => {
           [-3, Buffer.from(y!, 'base64url')],
         ]),
       );
-      const credential = Buffer.concat([Buffer.alloc(16), Buffer.from([0, id.length]), id, key]);
+      const credential = Buffer.concat([AAGUID, Buffer.from([0, id.length]), id, key]);
       const authData = authenticatorData(
         USER_PRESENT_AND_VERIFIED | HOLDS_A_CREDENTIAL,
         credential,
@@ -69,6 +71,7 @@ export const createPasskey = (rpId: string) => {
         clientExtensionResults: {},
         response: {
           clientDataJSON: b64(clientData('webauthn.create', options.challenge)),
+          authenticatorData: b64(authData),
           attestationObject: b64(cbor(attestation)),
           transports: ['internal'],
         },

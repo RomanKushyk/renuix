@@ -3,7 +3,7 @@
 // The code is typed in, or written to the file named by CODE_FILE. With LATE=1 it only checks that
 // a code is refused past its ten minutes.
 import { setTimeout as wait } from 'node:timers/promises';
-import { call, email, expect, readCode, session } from './client.ts';
+import { call, email, expect, readCode, report, session } from './client.ts';
 import { createPasskey } from './passkey.ts';
 
 const { CODE_FILE, LATE, RP_ID = 'dev.renuix.com' } = process.env;
@@ -27,11 +27,21 @@ expect('the same code again', again, 401, 'auth.codeExpired');
 expect('the session', await call('GET', '/auth/session'), 200);
 
 const passkey = createPasskey(RP_ID);
+const isToday = (key?: { name: string; addedAt: string }) =>
+  key?.name === 'Bitwarden' && Math.abs(Date.now() - Date.parse(key.addedAt)) < 5 * 60_000;
 const registering = await call('POST', '/auth/passkey/register/start');
 expect('passkey registration starts', registering, 200);
 const credential = passkey.register(registering.body.options);
 const registered = await call('POST', '/auth/passkey/register/verify', { credential });
 expect('the passkey is registered', registered, 204);
+/** The rows of this passkey: the account may hold others, from earlier runs. */
+const rows = async () => {
+  const list = await call('GET', '/auth/passkeys');
+  expect('the passkeys are listed', list, 200);
+  return list.body.passkeys.filter((key: { id: string }) => key.id === passkey.id);
+};
+const [listed] = await rows();
+report('under its provider, added today', isToday(listed), JSON.stringify(listed));
 
 const copied = session.cookie;
 expect('sign-out', await call('POST', '/auth/sign-out'), 204);
@@ -41,13 +51,28 @@ expect('a cookie copied before the sign-out', after, 401, 'auth.sessionExpired')
 
 const asks = await call('POST', '/auth/passkey/start', { email });
 expect('passkey sign-in starts', asks, 200);
-const assertion = {
-  email,
-  challenge: asks.body.challenge,
-  credential: passkey.authenticate(asks.body.options),
-};
-expect('the passkey signs in', await call('POST', '/auth/passkey/verify', assertion), 200);
+const answer = ({ challenge, options }: { challenge: string; options: { challenge: string } }) =>
+  call('POST', '/auth/passkey/verify', {
+    email,
+    challenge,
+    credential: passkey.authenticate(options),
+  });
+expect('the passkey signs in', await answer(asks.body), 200);
 expect('the session', await call('GET', '/auth/session'), 200);
+
+// The sign-in has just checked the list against Cognito's: under another id there, the key would
+// have lost its row, or have two.
+const checked = await rows();
+report('the same after a sign-in', checked.length === 1 && isToday(checked[0]), checked.length);
+const gone = { id: passkey.id };
+expect('the passkey is deleted', await call('POST', '/auth/passkey/delete', gone), 204);
+report('from the list', (await rows()).length === 0);
+const twice = await call('POST', '/auth/passkey/delete', gone);
+expect('the same passkey again', twice, 404, 'auth.passkeyUnknown');
+// With no passkey left Cognito refuses at the start, with others at the answer.
+const { status, body } = await call('POST', '/auth/passkey/start', { email });
+const refusedKey = status === 200 ? await answer(body) : { status, body };
+expect('the deleted passkey', refusedKey, 401, 'auth.passkeyRefused');
 if (CODE_FILE) {
   console.log('waiting for the session to be expired in the database');
   await readCode();

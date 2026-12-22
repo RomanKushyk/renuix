@@ -46,7 +46,7 @@ export async function applyMigrations(db: MigrationDb, migrationsFolder: string)
 
 /** What each function's database role may do, and nothing else (Auth). None may delete a household's record. */
 const GRANTS = {
-  relay: ['SELECT, INSERT, UPDATE, DELETE ON sessions'],
+  relay: ['SELECT, INSERT, UPDATE, DELETE ON sessions, passkeys'],
   ops: [
     'SELECT, INSERT, UPDATE ON homes, nodes, consumables, replacements, labels, coefficients',
     'SELECT, INSERT ON members, applied_ops',

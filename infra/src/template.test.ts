@@ -32,7 +32,7 @@ describe('the dev stack template', () => {
     expect(resources.some(([, r]) => r.Type === 'AWS::Serverless::HttpApi')).toBe(true);
   });
 
-  it('routes the health check, the writes and the reads to a function on that API', () => {
+  it('routes the health check, the sign-in, the writes and the reads to a function on that API', () => {
     const apis = resources
       .filter(([, r]) => r.Type === 'AWS::Serverless::HttpApi')
       .map(([id]) => id);
@@ -46,6 +46,8 @@ describe('the dev stack template', () => {
         'GET /health',
         'POST /auth/google/start',
         'POST /auth/google/verify',
+        'GET /auth/passkeys',
+        'POST /auth/passkey/delete',
         'POST /mutations',
         'GET /homes',
         'GET /homes/{homeId}/nodes',

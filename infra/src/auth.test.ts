@@ -8,11 +8,13 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRelay, secretOf, type IdentityClient } from './auth';
 import type { ApiEvent } from './http';
 import { applyMigrations, type MigrationDb } from './migrate';
-import { sessions } from './schema';
+import type { PasskeyDb } from './passkeys';
+import { passkeys, sessions } from './schema';
 import type { SessionDb } from './sessions';
 
 const FOLDER = fileURLToPath(new URL('../migrations', import.meta.url));
-const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 // Shaped like Cognito's: a UUID whose variant bits are not RFC 9562's.
 const SUB = '00000000-0000-7000-0000-000000000001';
 const EMAIL = 'olena@example.com';
@@ -27,7 +29,17 @@ const TOKENS = {
 const refusal = (name: string, message = name) => Object.assign(new Error(message), { name });
 
 type Input = Record<string, unknown>;
-type Answers = Record<string, (input: Input) => unknown>;
+type Answers = Record<string, (input: Input, options?: { abortSignal?: AbortSignal }) => unknown>;
+type Held = { CredentialId: string; FriendlyCredentialName: string; CreatedAt: Date };
+
+/** The keys Cognito holds, by the access token that reaches them. */
+let held: Record<string, Held[]>;
+const holds = (token: string, id: string) =>
+  void (held[token] ??= []).push({
+    CredentialId: id,
+    FriendlyCredentialName: 'Roaming passkey',
+    CreatedAt: new Date(clock),
+  });
 
 /** Cognito as the throwaway pool answered it, one function per command. */
 const answering = (): Answers => ({
@@ -44,7 +56,20 @@ const answering = (): Answers => ({
   },
   RespondToAuthChallengeCommand: () => ({ AuthenticationResult: TOKENS }),
   StartWebAuthnRegistrationCommand: () => ({ CredentialCreationOptions: { challenge: 'def' } }),
-  CompleteWebAuthnRegistrationCommand: () => ({}),
+  CompleteWebAuthnRegistrationCommand: (input) => {
+    holds(input.AccessToken as string, (input.Credential as { id: string }).id);
+    return {};
+  },
+  ListWebAuthnCredentialsCommand: (input) => ({
+    Credentials: [...(held[input.AccessToken as string] ?? [])],
+  }),
+  DeleteWebAuthnCredentialCommand: (input) => {
+    const own = held[input.AccessToken as string] ?? [];
+    const at = own.findIndex((key) => key.CredentialId === input.CredentialId);
+    if (at < 0) throw refusal('ResourceNotFoundException');
+    own.splice(at, 1);
+    return {};
+  },
 });
 
 const inner = drizzle(new PGlite());
@@ -54,16 +79,16 @@ let clock: number;
 let redeemed: [string, RequestInit][];
 let tokenEndpoint: () => Response;
 const idp = {
-  send: async (command: { input: Input }) => {
+  send: async (command: { input: Input }, options?: { abortSignal?: AbortSignal }) => {
     const { name } = command.constructor;
     asked.push([name, command.input]);
-    return answers[name](command.input);
+    return answers[name](command.input, options);
   },
 } as unknown as IdentityClient;
 
 const relay = createRelay({
   idp,
-  db: inner as unknown as SessionDb,
+  db: inner as unknown as SessionDb & PasskeyDb,
   pool: 'eu-north-1_pool',
   client: 'client',
   secret: async () => 'secret',
@@ -76,10 +101,10 @@ const relay = createRelay({
   },
 });
 
-const call = (routeKey: string, body?: unknown, cookies: string[] = []) =>
+const call = (routeKey: string, body?: unknown, cookies: string[] = [], agent?: string) =>
   relay({
     routeKey,
-    headers: { 'x-csrf': '1' },
+    headers: { 'x-csrf': '1', 'user-agent': agent },
     cookies,
     body: body === undefined ? undefined : JSON.stringify(body),
   } satisfies ApiEvent);
@@ -103,6 +128,7 @@ beforeAll(() => applyMigrations(inner as unknown as MigrationDb, FOLDER));
 beforeEach(async () => {
   answers = answering();
   asked = [];
+  held = {};
   clock = Date.parse('2026-12-18T10:00:00.000Z');
   redeemed = [];
   tokenEndpoint = () =>
@@ -237,6 +263,252 @@ describe('a passkey', () => {
     await call('GET /auth/session', undefined, cookie);
     const dropped = await call('POST /auth/passkey/register/start', undefined, cookie);
     expect([dropped.statusCode, keyOf(dropped)]).toEqual([403, 'auth.signInAgain']);
+  });
+});
+
+describe('the list of passkeys', () => {
+  beforeEach(async () => void (await inner.delete(passkeys)));
+
+  const GOOGLE = 'ea9b8d66-4d01-1d21-3ce4-b6b48cb575d4';
+  const ZEROS = '00000000-0000-0000-0000-000000000000';
+  const UNKNOWN = '12345678-1234-4234-8234-123456789012';
+  const IPHONE =
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
+
+  /** What a browser's `toJSON` gives: the AAGUID follows 37 bytes of authenticator data. */
+  const credentialOf = (id: string, aaguid: string) => {
+    const model = Buffer.from(aaguid.replaceAll('-', ''), 'hex');
+    const data = Buffer.concat([Buffer.alloc(37), model, Buffer.from([0, 3]), Buffer.from('key')]);
+    return { id, response: { authenticatorData: data.toString('base64url') } };
+  };
+  const register = (cookie: string[], id: string, aaguid = GOOGLE, agent?: string) => {
+    const body = { credential: credentialOf(id, aaguid) };
+    return call('POST /auth/passkey/register/verify', body, cookie, agent);
+  };
+  const listed = async (cookie: string[]) => {
+    const res = await call('GET /auth/passkeys', undefined, cookie);
+    expect(res.statusCode).toBe(200);
+    return JSON.parse(res.body!).passkeys as { id: string; name: string | null; addedAt: string }[];
+  };
+  const idsIn = async (cookie: string[]) => (await listed(cookie)).map((key) => key.id);
+  const remove = (cookie: string[], id: string) =>
+    call('POST /auth/passkey/delete', { id }, cookie);
+  const expired = () => {
+    throw refusal('NotAuthorizedException', 'Access Token has expired');
+  };
+
+  // R-AUTH-1.
+  it('gives a key its name and the date it was added, however old the sign-in', async () => {
+    const cookie = await signIn();
+    expect((await register(cookie, 'first')).statusCode).toBe(204);
+    const added = new Date(clock).toISOString();
+    const first = { id: 'first', name: 'Google Password Manager', addedAt: added };
+    expect(await listed(cookie)).toEqual([first]);
+
+    clock += 2 * HOUR;
+    answers.ListWebAuthnCredentialsCommand = expired;
+    expect(await listed(cookie)).toEqual([first]);
+    // Past the day the session is extended and the token erased.
+    clock += 2 * DAY;
+    await call('GET /auth/session', undefined, cookie);
+    expect(await listed(cookie)).toEqual([first]);
+  });
+
+  it('gives the oldest first', async () => {
+    const cookie = await signIn();
+    // Written newest first, so the order is asked for and not the one they were written in.
+    for (const id of ['newest', 'middle', 'oldest']) {
+      await register(cookie, id);
+      clock -= 1000;
+    }
+    expect(await idsIn(cookie)).toEqual(['oldest', 'middle', 'newest']);
+  });
+
+  it.each<[string, string, string | undefined, string | null]>([
+    ['its provider', GOOGLE, IPHONE, 'Google Password Manager'],
+    ['the device when it names no provider', ZEROS, IPHONE, 'iPhone'],
+    ['the device when its provider is not known', UNKNOWN, IPHONE, 'iPhone'],
+    ['nothing when neither is known', ZEROS, 'curl/8.17.0', null],
+    ['nothing when the client does not say what it is', ZEROS, undefined, null],
+  ])('names a key after %s', async (_, aaguid, agent, name) => {
+    const cookie = await signIn();
+    await register(cookie, 'key', aaguid, agent);
+    expect((await listed(cookie))[0].name).toBe(name);
+  });
+
+  it.each([
+    ['(iPad; CPU OS 18_7 like Mac OS X)', 'iPad'],
+    ['(Linux; Android 10; K)', 'Android'],
+    ['(X11; CrOS x86_64 14541.0.0)', 'ChromeOS'],
+    ['(Windows NT 10.0; Win64; x64)', 'Windows'],
+    ['(Macintosh; Intel Mac OS X 10_15_7)', 'Mac'],
+    ['(X11; Linux x86_64; rv:145.0)', 'Linux'],
+  ])('knows the device of %s', async (system, name) => {
+    const cookie = await signIn();
+    await register(cookie, 'key', ZEROS, `Mozilla/5.0 ${system}`);
+    expect((await listed(cookie))[0].name).toBe(name);
+  });
+
+  it.each([
+    ['none', undefined],
+    ['too little', { authenticatorData: 'AAAA' }],
+    ['something else', { authenticatorData: 7 }],
+  ])('takes a key whose client sends %s of the authenticator data', async (_, response) => {
+    const cookie = await signIn();
+    const body = { credential: { id: 'key', response } };
+    const res = await call('POST /auth/passkey/register/verify', body, cookie, IPHONE);
+    expect(res.statusCode).toBe(204);
+    expect((await listed(cookie))[0].name).toBe('iPhone');
+  });
+
+  it("matches Cognito's after a sign-in", async () => {
+    const cookie = await signIn();
+    await register(cookie, 'kept');
+    clock += 1000;
+    await register(cookie, 'gone');
+    held[TOKENS.AccessToken].pop();
+    clock += HOUR;
+    holds(TOKENS.AccessToken, 'elsewhere');
+    expect(await idsIn(cookie)).toEqual(['kept', 'gone']);
+
+    const [kept, elsewhere, ...rest] = await listed(await signIn());
+    expect(kept).toMatchObject({ id: 'kept', name: 'Google Password Manager' });
+    // Cognito says neither the provider nor the device, and its own name is English prose.
+    const addedAt = new Date(clock).toISOString();
+    expect(elsewhere).toEqual({ id: 'elsewhere', name: null, addedAt });
+    expect(rest).toEqual([]);
+    // As many as Cognito keeps for one person: a second page would be taken for keys that are gone.
+    const checks = asked.filter(([name]) => name === 'ListWebAuthnCredentialsCommand');
+    expect(checks.at(-1)?.[1]).toMatchObject({ MaxResults: 20 });
+  });
+
+  it('costs no sign-in when Cognito does not give its list, and stays as it was', async () => {
+    const cookie = await signIn();
+    await register(cookie, 'key');
+    answers.ListWebAuthnCredentialsCommand = () => {
+      throw refusal('InternalErrorException');
+    };
+    expect(await idsIn(await signIn())).toEqual(['key']);
+  });
+
+  // Past the function's own timeout the code would be spent and no cookie given.
+  it('costs no sign-in when Cognito never answers', async () => {
+    const { timeout } = AbortSignal;
+    const limit = vi.spyOn(AbortSignal, 'timeout');
+    limit.mockImplementation(() => timeout.call(AbortSignal, 10));
+    answers.ListWebAuthnCredentialsCommand = (_, options) =>
+      new Promise((_, reject) => {
+        options?.abortSignal?.addEventListener('abort', () => reject(refusal('AbortError')));
+      });
+    const res = await call('POST /auth/code/verify', CODE);
+    // The function has ten seconds for the whole sign-in.
+    expect(limit).toHaveBeenCalledWith(2000);
+    limit.mockRestore();
+    expect(res.statusCode).toBe(200);
+    expect(res.cookies).toHaveLength(1);
+  });
+
+  it('takes a key it could not list, and lists it after the next sign-in', async () => {
+    const cookie = await signIn();
+    const insert = vi.spyOn(inner, 'insert').mockImplementationOnce(() => {
+      throw new Error('no disk');
+    });
+    expect((await register(cookie, 'key')).statusCode).toBe(204);
+    insert.mockRestore();
+    expect(await listed(cookie)).toEqual([]);
+    expect(await idsIn(await signIn())).toEqual(['key']);
+  });
+
+  // Reading the list sends no cookie, so it must not move the session's end.
+  it('does not extend the session it is read with', async () => {
+    const cookie = await signIn();
+    const [before] = await inner.select().from(sessions);
+    clock += 2 * DAY;
+    await listed(cookie);
+    expect(await inner.select().from(sessions)).toEqual([before]);
+  });
+
+  it('keeps a key registered while a sign-in was checking the list', async () => {
+    const cookie = await signIn();
+    const list = answers.ListWebAuthnCredentialsCommand;
+    answers.ListWebAuthnCredentialsCommand = async (input) => {
+      const before = list(input);
+      await register(cookie, 'meanwhile');
+      return before;
+    };
+    await signIn();
+    expect(await idsIn(cookie)).toEqual(['meanwhile']);
+  });
+
+  it('names a key that a sign-in listed before its registration was written', async () => {
+    const cookie = await signIn();
+    const complete = answers.CompleteWebAuthnRegistrationCommand;
+    answers.CompleteWebAuthnRegistrationCommand = async (input) => {
+      complete(input);
+      await signIn();
+      return {};
+    };
+    await register(cookie, 'key');
+    const keys = await listed(cookie);
+    expect(keys.map((key) => key.name)).toEqual(['Google Password Manager']);
+  });
+
+  it('loses a deleted key, and so does Cognito', async () => {
+    const cookie = await signIn();
+    await register(cookie, 'lost');
+    await register(cookie, 'kept');
+    expect((await remove(cookie, 'lost')).statusCode).toBe(204);
+    expect(await idsIn(cookie)).toEqual(['kept']);
+    expect(held[TOKENS.AccessToken].map((key) => key.CredentialId)).toEqual(['kept']);
+  });
+
+  it('loses a key Cognito no longer has, so a delete that stopped half-way can be repeated', async () => {
+    const cookie = await signIn();
+    await register(cookie, 'key');
+    held = {};
+    expect((await remove(cookie, 'key')).statusCode).toBe(204);
+    expect(await listed(cookie)).toEqual([]);
+  });
+
+  it('keeps a key whose delete Cognito refused, or that comes too long after the sign-in', async () => {
+    const cookie = await signIn();
+    await register(cookie, 'key');
+    answers.DeleteWebAuthnCredentialCommand = () => {
+      throw refusal('InternalErrorException');
+    };
+    const fault = await remove(cookie, 'key');
+    expect([fault.statusCode, keyOf(fault)]).toEqual([500, 'auth.unavailable']);
+    answers.DeleteWebAuthnCredentialCommand = expired;
+    const old = await remove(cookie, 'key');
+    expect([old.statusCode, keyOf(old)]).toEqual([403, 'auth.signInAgain']);
+    clock += 2 * DAY;
+    await call('GET /auth/session', undefined, cookie);
+    const dropped = await remove(cookie, 'key');
+    expect([dropped.statusCode, keyOf(dropped)]).toEqual([403, 'auth.signInAgain']);
+    expect(await idsIn(cookie)).toEqual(['key']);
+  });
+
+  it("neither shows nor deletes another person's key", async () => {
+    const mine = await signIn();
+    await register(mine, 'mine');
+    const AccessToken = jwt({ sub: SUB.replace(/1$/, '2'), token_use: 'access' });
+    answers.RespondToAuthChallengeCommand = () => ({ AuthenticationResult: { AccessToken } });
+    const theirs = await signIn();
+    expect(await listed(theirs)).toEqual([]);
+
+    asked = [];
+    for (const id of ['mine', 'never']) {
+      const res = await remove(theirs, id);
+      expect([res.statusCode, keyOf(res)]).toEqual([404, 'auth.passkeyUnknown']);
+    }
+    expect(asked).toEqual([]);
+    expect(await idsIn(mine)).toEqual(['mine']);
+  });
+
+  it('is nobody’s without a session', async () => {
+    for (const res of [await call('GET /auth/passkeys'), await remove([], 'key')]) {
+      expect([res.statusCode, keyOf(res)]).toEqual([401, 'auth.sessionExpired']);
+    }
   });
 });
 
@@ -429,6 +701,8 @@ describe('every route', () => {
       await call('POST /auth/passkey/verify', ASSERTION),
       await call('POST /auth/passkey/register/start', undefined, cookie),
       await call('POST /auth/passkey/register/verify', { credential: { id: 'key' } }, cookie),
+      await call('GET /auth/passkeys', undefined, cookie),
+      await call('POST /auth/passkey/delete', { id: 'key' }, cookie),
       await call('GET /auth/session', undefined, cookie),
       await call('POST /auth/sign-out', undefined, cookie),
     ];

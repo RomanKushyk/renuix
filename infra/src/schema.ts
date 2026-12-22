@@ -177,3 +177,18 @@ export const sessions = pgTable('sessions', {
   /** Sealed (`sessions.ts`); erased when the session is next extended. */
   accessToken: text('access_token'),
 });
+
+/** A person's passkeys as Cognito holds them (Auth): what names one is kept, not the name. */
+export const passkeys = pgTable(
+  'passkeys',
+  {
+    userId: uuid('user_id').notNull(),
+    /** The key's id, hashed: DSQL's primary key is shorter than an id may be. */
+    idHash: text('id_hash').notNull(),
+    credentialId: text('credential_id').notNull(),
+    aaguid: uuid(),
+    device: text(),
+    addedAt: timestamp('added_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ name: 'passkeys_pk', columns: [t.userId, t.idHash] })],
+);

@@ -305,6 +305,12 @@ Resources:
         PasskeyRegisterVerify:
           Type: HttpApi
           Properties: { ApiId: !Ref Api, Method: POST, Path: /auth/passkey/register/verify }
+        Passkeys:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: /auth/passkeys }
+        PasskeyDelete:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: /auth/passkey/delete }
         GoogleStart:
           Type: HttpApi
           Properties: { ApiId: !Ref Api, Method: POST, Path: /auth/google/start }

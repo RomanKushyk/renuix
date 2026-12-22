@@ -5,8 +5,10 @@ import {
   AdminCreateUserCommand,
   CognitoIdentityProviderClient,
   CompleteWebAuthnRegistrationCommand,
+  DeleteWebAuthnCredentialCommand,
   DescribeUserPoolClientCommand,
   InitiateAuthCommand,
+  ListWebAuthnCredentialsCommand,
   RespondToAuthChallengeCommand,
   StartWebAuthnRegistrationCommand,
   type AuthenticationResultType,
@@ -25,7 +27,24 @@ import {
   type ApiEvent,
   type ApiResult,
 } from './http';
-import { createSession, endSession, readSession, rootCause, type SessionDb } from './sessions';
+import {
+  aaguidOf,
+  addPasskey,
+  deviceOf,
+  followCognito,
+  hasPasskey,
+  listPasskeys,
+  removePasskeys,
+  type PasskeyDb,
+} from './passkeys';
+import {
+  createSession,
+  endSession,
+  readSession,
+  rootCause,
+  userOf,
+  type SessionDb,
+} from './sessions';
 
 export type IdentityClient = Pick<CognitoIdentityProviderClient, 'send'>;
 
@@ -39,6 +58,7 @@ const REFUSALS = {
   'auth.sessionExpired': 401,
   'auth.emailUnverified': 403,
   'auth.signInAgain': 403,
+  'auth.passkeyUnknown': 404,
   'auth.tooManyAttempts': 429,
   'auth.unavailable': 500,
 } as const;
@@ -88,6 +108,7 @@ const StartBody = z.strictObject({ email });
 const CodeBody = z.strictObject({ email, challenge, code: z.string().trim().min(1) });
 const PasskeyBody = z.strictObject({ email, challenge, credential });
 const RegistrationBody = z.strictObject({ credential });
+const DeleteBody = z.strictObject({ id: z.string().min(1) });
 // What Cognito's redirect carries back to the client, so not strict: the code, or why there is none.
 const GoogleBody = z.union([
   z.object({ state: z.string(), code: z.string().min(1) }),
@@ -129,7 +150,7 @@ export const secretOf = (idp: IdentityClient, pool: string, client: string) => {
 
 export const createRelay = (deps: {
   idp: IdentityClient;
-  db: SessionDb;
+  db: SessionDb & PasskeyDb;
   pool: string;
   client: string;
   secret: () => Promise<string>;
@@ -159,6 +180,25 @@ export const createRelay = (deps: {
     return asked.ChallengeName === preferred && asked.Session ? asked : undefined;
   };
 
+  /** The one moment the relay surely has a token to ask with. A failure costs no sign-in. */
+  const checkPasskeys = async (userId: string, accessToken: string) => {
+    // As many as a person can have, so there is no second page.
+    const command = new ListWebAuthnCredentialsCommand({
+      AccessToken: accessToken,
+      MaxResults: 20,
+    });
+    try {
+      await followCognito(db, userId, async () => {
+        // Well inside the function's own timeout, past which the spent code would give no cookie.
+        const limit = { abortSignal: AbortSignal.timeout(2000) };
+        const { Credentials = [] } = await idp.send(command, limit);
+        return Credentials.map((key) => ({ id: key.CredentialId!, addedAt: key.CreatedAt! }));
+      });
+    } catch (err) {
+      console.error('the passkeys were not checked', rootCause(err));
+    }
+  };
+
   const signedIn = async (event: ApiEvent, username: string, tokens?: AuthenticationResultType) => {
     if (!tokens?.AccessToken) throw new Error('Cognito answered without an access token');
     const user = {
@@ -168,6 +208,7 @@ export const createRelay = (deps: {
     const at = now();
     const holder = { ...user, accessToken: tokens.AccessToken };
     const session = await createSession(db, holder, at, sessionIdIn(event));
+    await checkPasskeys(user.userId, tokens.AccessToken);
     return sessionAnswer(session.id, { ...user, expiresAt: session.expiresAt }, at);
   };
   const sessionAnswer = (
@@ -223,10 +264,11 @@ export const createRelay = (deps: {
     if (!id || !session) throw new Refusal('auth.sessionExpired');
     return { id, ...session };
   };
-  const accessTokenIn = async (event: ApiEvent) => {
-    const { accessToken } = await sessionIn(event);
+  /** Who is signed in, with the token what follows takes to Cognito. */
+  const tokenIn = async (event: ApiEvent) => {
+    const { userId, accessToken } = await sessionIn(event);
     if (!accessToken) throw new Refusal('auth.signInAgain');
-    return accessToken;
+    return { userId, accessToken };
   };
 
   const routes: Record<string, (event: ApiEvent) => Promise<ApiResult>> = {
@@ -261,9 +303,8 @@ export const createRelay = (deps: {
       return respond(event, 'WEB_AUTHN', body, { CREDENTIAL: JSON.stringify(body.credential) });
     },
     'POST /auth/passkey/register/start': async (event) => {
-      const command = new StartWebAuthnRegistrationCommand({
-        AccessToken: await accessTokenIn(event),
-      });
+      const { accessToken } = await tokenIn(event);
+      const command = new StartWebAuthnRegistrationCommand({ AccessToken: accessToken });
       const started = await idp.send(command).catch((err: unknown) => {
         throw refusedAs(err, REGISTRATION_REFUSALS);
       });
@@ -271,13 +312,43 @@ export const createRelay = (deps: {
     },
     'POST /auth/passkey/register/verify': async (event) => {
       const body = bodyOf(RegistrationBody, event);
+      const { userId, accessToken } = await tokenIn(event);
       const command = new CompleteWebAuthnRegistrationCommand({
-        AccessToken: await accessTokenIn(event),
+        AccessToken: accessToken,
         Credential: body.credential as CompleteWebAuthnRegistrationCommandInput['Credential'],
       });
       await idp.send(command).catch((err: unknown) => {
         throw refusedAs(err, REGISTRATION_REFUSALS);
       });
+      const { id } = body.credential;
+      const device = deviceOf(event.headers['user-agent']);
+      const key = { id, aaguid: aaguidOf(body.credential), device };
+      // The key already signs in, so it is no failure: the next sign-in lists it.
+      await addPasskey(db, userId, key, now()).catch((err: unknown) => {
+        console.error('a passkey was not listed', rootCause(err));
+      });
+      return answer(204);
+    },
+    'GET /auth/passkeys': async (event) => {
+      const id = sessionIdIn(event);
+      const userId = id && (await userOf(db, id, now()));
+      if (!userId) throw new Refusal('auth.sessionExpired');
+      return answer(200, { passkeys: await listPasskeys(db, userId) });
+    },
+    'POST /auth/passkey/delete': async (event) => {
+      const { id } = bodyOf(DeleteBody, event);
+      const { userId, accessToken } = await tokenIn(event);
+      if (!(await hasPasskey(db, userId, id))) throw new Refusal('auth.passkeyUnknown');
+      const command = new DeleteWebAuthnCredentialCommand({
+        AccessToken: accessToken,
+        CredentialId: id,
+      });
+      await idp.send(command).catch((err: unknown) => {
+        // Gone already: an earlier delete stopped before the list was written.
+        if ((err as Error).name === 'ResourceNotFoundException') return;
+        throw refusedAs(err, { NotAuthorizedException: 'auth.signInAgain' });
+      });
+      await removePasskeys(db, userId, [id]);
       return answer(204);
     },
     'POST /auth/google/start': async () => {

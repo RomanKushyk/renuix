@@ -156,6 +156,11 @@ describe('the schema', () => {
       ...required('token_hash', 'user_id', 'email', 'created_at', 'expires_at'),
       ['access_token', true] as const,
     ],
+    passkeys: [
+      ...required('user_id', 'id_hash', 'credential_id', 'added_at'),
+      ['aaguid', true] as const,
+      ['device', true] as const,
+    ],
   };
 
   it("matches core's entities field for field", async () => {
@@ -192,6 +197,7 @@ describe('the schema', () => {
       'members PRIMARY KEY (user_id, home_id)',
       'nodes FOREIGN KEY (home_id) REFERENCES homes(id)',
       'nodes PRIMARY KEY (home_id, id)',
+      'passkeys PRIMARY KEY (user_id, id_hash)',
       'replacements FOREIGN KEY (home_id, consumable_id) REFERENCES consumables(home_id, id)',
       'replacements PRIMARY KEY (home_id, id)',
       'sessions PRIMARY KEY (token_hash)',
@@ -341,8 +347,10 @@ describe('the database roles', () => {
     expect(granted).toEqual([`AWS IAM GRANT relay TO '${RELAY}'`, `AWS IAM GRANT ops TO '${OPS}'`]);
   });
 
-  it('let the relay reach the sessions and no household table', async () => {
-    expect(await reachOf('relay', 'DELETE FROM sessions')).toBe('accepted');
+  it('let the relay reach the sessions and the passkeys, and no household table', async () => {
+    for (const table of ['sessions', 'passkeys']) {
+      expect(await reachOf('relay', `DELETE FROM ${table}`), table).toBe('accepted');
+    }
     for (const table of ['homes', 'members', 'nodes', 'applied_ops']) {
       expect(await reachOf('relay', `SELECT 1 FROM ${table}`), table).toBe('42501');
     }
@@ -354,6 +362,7 @@ describe('the database roles', () => {
     for (const column of ['email', 'access_token']) {
       expect(await reachOf('ops', `SELECT ${column} FROM sessions`), column).toBe('42501');
     }
+    expect(await reachOf('ops', 'SELECT 1 FROM passkeys')).toBe('42501');
     expect(await reachOf('ops', 'SELECT 1 FROM homes FOR UPDATE')).toBe('accepted');
     expect(await reachOf('ops', "UPDATE sessions SET email = 'x'")).toBe('42501');
     expect(await reachOf('ops', "UPDATE members SET role = 'owner'")).toBe('42501');
