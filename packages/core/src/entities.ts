@@ -13,9 +13,12 @@ const Currency = z.string().regex(/^[A-Z]{3}$/);
 
 export const INTERVAL_UNITS = ['days', 'litres', 'hours', 'cycles'] as const;
 
+/** The shortest and the longest interval, as entered and after its coefficients. */
+export const INTERVAL_DAYS = { min: 1, max: 36_500 } as const;
+
 // Meter units (R-ITEM-3) are typed now but rejected until meter readings exist.
 export const IntervalSchema = z.object({
-  value: z.number().int().positive(),
+  value: z.number().int().min(INTERVAL_DAYS.min).max(INTERVAL_DAYS.max),
   unit: z.enum(INTERVAL_UNITS).refine((unit) => unit === 'days', 'interval.unitNotSupported'),
 });
 
@@ -86,7 +89,7 @@ export const HomeSchema = z.object({
 export const CoefficientSchema = z.object({
   id: Id,
   name: Name,
-  factor: z.number().positive(),
+  factor: z.number().min(0.1).max(10),
   scope: z.enum(['home', 'item']),
 });
 

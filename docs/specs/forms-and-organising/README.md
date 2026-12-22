@@ -79,7 +79,7 @@ From the top: the switch, then three fields, the coefficients, and "Більше
 
 - **The heading** "Коефіцієнти" / "Coefficients" in small and muted; under it each coefficient of the whole home as a muted small line, "Для всього дому: Жорстка вода" / "For the whole home: Hard water", with its factor at the right, since it applies to every item and cannot be unticked here.
 - **Each coefficient for single items** is a checkbox row: the box of *Item card*'s question, the name, the factor at the right in the data font and muted, "× 0,7" / "× 0.7". The whole row is the target, 44 tall. A new item begins with none ticked.
-- **Under them, once an interval is typed,** what it comes to, in body and 500: "З коефіцієнтами: 26 днів" / "With the coefficients: 26 days". It is the interval times every factor, counted as core counts the due date: rounded up to a whole day, never under 1.
+- **Under them, once an interval is typed,** what it comes to, in body and 500: "З коефіцієнтами: 26 днів" / "With the coefficients: 26 days". It is the interval times every factor, counted as core counts the due date: rounded up to a whole day, never under 1 nor over 36 500.
 - **The unusual mark.** Under 25% or over 200% of the interval, a line follows in small and muted with `info` of 16: "Незвично короткий строк: 11 з 60 днів. Перевірте коефіцієнти." / "An unusually short interval: 11 of 60 days. Check the coefficients.", and "Незвично довгий строк: 150 з 60 днів. …" / "An unusually long interval: 150 of 60 days. …". It is neither due-soon amber, which means wear, nor the error red: Add still adds (#56).
 - **With an empty library** only the home's lines stand, or nothing at all when there are none.
 
@@ -240,4 +240,4 @@ The keys in brackets keep the words *Shared parts* gave them, so a field says th
 
 ## Not decided here
 
-The bounds of an interval and a factor, which core's schemas do not hold yet: past them the due date cannot be written as a date. An order key for a thing added or moved, which core leaves empty, so that the first reorder among keyless siblings does what it says. The library's place in settings (it has none, it stays on Home: [*Sign-in and settings*](../sign-in-and-settings/README.md), *Settings: the pages*). Import, photos, the scanner and suggested intervals; the native variants (#20).
+An order key for a thing added or moved, which core leaves empty, so that the first reorder among keyless siblings does what it says. The library's place in settings (it has none, it stays on Home: [*Sign-in and settings*](../sign-in-and-settings/README.md), *Settings: the pages*). Import, photos, the scanner and suggested intervals; the native variants (#20).

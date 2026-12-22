@@ -118,6 +118,18 @@ describe('consumable: interval units (R-ITEM-3)', () => {
   });
 });
 
+describe('consumable: interval bounds (R-ITEM-3)', () => {
+  const read = (value: number) => issues({ ...minimal, interval: { value, unit: 'days' } });
+
+  it.each([0, 36_501, 1.5])('refuses an interval of %s days', (value) => {
+    expect(read(value).map((i) => i.path)).toEqual([['interval', 'value']]);
+  });
+
+  it.each([1, 36_500])('takes an interval of %s days', (value) => {
+    expect(read(value)).toEqual([]);
+  });
+});
+
 const ID = '0193e1a2-7b4c-7d8e-9f01-23456789abd0';
 
 describe('home', () => {
@@ -140,11 +152,11 @@ describe('coefficient', () => {
     scope: 'home',
   };
 
-  it('passes with a positive factor', () => {
-    expect(CoefficientSchema.safeParse(hardWater).success).toBe(true);
+  it.each([0.1, 0.7, 10])('takes factor %s (R-ITEM-4)', (factor) => {
+    expect(CoefficientSchema.safeParse({ ...hardWater, factor }).success).toBe(true);
   });
 
-  it.each([0, -0.5])('rejects factor %s', (factor) => {
+  it.each([0, -0.5, 0.09, 10.01])('rejects factor %s (R-ITEM-4)', (factor) => {
     expect(CoefficientSchema.safeParse({ ...hardWater, factor }).success).toBe(false);
   });
 });

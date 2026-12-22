@@ -1,6 +1,6 @@
 // Wear, status and due date for day intervals, derived on every read and never stored
 // (Derived, not stored). The PRD's Wear calculation is the formula and the status table.
-import type { Coefficient, Consumable } from './entities';
+import { INTERVAL_DAYS, type Coefficient, type Consumable } from './entities';
 import type { HomeState } from './ops';
 
 export const WEAR_STATUSES = ['ok', 'dueSoon', 'overdue', 'noData'] as const;
@@ -18,7 +18,7 @@ export interface EffectiveInterval {
   readonly factors: readonly AppliedFactor[];
   readonly days: number;
   /** The edge `days` is held at because the product went past it. Absent when it did not. */
-  readonly edge?: 'min';
+  readonly edge?: 'min' | 'max';
   /** `days` is under 25% or over 200% of the base, most often a typing mistake. Absent otherwise. */
   readonly unusual?: 'short' | 'long';
 }
@@ -37,7 +37,6 @@ export interface Wear {
 }
 
 const DUE_SOON_FROM = 0.8;
-const MIN_DAYS = 1;
 const UNUSUAL_UNDER = 0.25;
 const UNUSUAL_OVER = 2;
 const DAY_MS = 86_400_000;
@@ -69,13 +68,14 @@ export function effectiveInterval(
   // Binary floats miss decimal products (100 × 1.1 = 110.00000000000001), which would shift
   // the due day and the 100% boundary; six places keeps every meaningful digit.
   const rounded = Math.round(product * 1e6) / 1e6;
-  // A day is the unit an interval is counted in; at 0 days, wear on day 0 would be 0 / 0.
-  const days = Math.max(MIN_DAYS, rounded);
+  // At 0 days, wear on day 0 would be 0 / 0; past year 9999 the due date is no ISO date.
+  const days = Math.min(INTERVAL_DAYS.max, Math.max(INTERVAL_DAYS.min, rounded));
   return {
     base,
     factors,
     days,
-    ...(rounded < MIN_DAYS && { edge: 'min' }),
+    ...(rounded < INTERVAL_DAYS.min && { edge: 'min' }),
+    ...(rounded > INTERVAL_DAYS.max && { edge: 'max' }),
     ...(days < base * UNUSUAL_UNDER && { unusual: 'short' }),
     ...(days > base * UNUSUAL_OVER && { unusual: 'long' }),
   };

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import * as z from 'zod';
 
 import type { Coefficient, Consumable } from './entities';
 import { send, startClock, type Clock } from './hlc';
@@ -116,6 +117,24 @@ describe('an extreme stack of coefficients (R-ITEM-4)', () => {
   it('names no edge when the product is a day', () => {
     const interval = read(10, 0.1);
     expect(interval.days).toBe(1);
+    expect(interval).not.toHaveProperty('edge');
+  });
+
+  // Two tens put the due date past year 9999, 400 of them overflow the product to Infinity.
+  it.each([2, 400])('gives a due date that is a date for %i tens on the longest interval', (n) => {
+    const since = '2027-01-01';
+    const tens = stack(...Array<number>(n).fill(10));
+    const { interval, dueOn, overdueOn } = wear(consumable(36_500), tens, since, since);
+    expect(interval).toMatchObject({ base: 36_500, days: 36_500, edge: 'max' });
+    expect(interval.factors).toHaveLength(n);
+    expect(z.iso.date().safeParse(dueOn).success).toBe(true);
+    expect(z.iso.date().safeParse(overdueOn).success).toBe(true);
+    expect(dueOn).toBe(dayAfterNewYear(36_500));
+  });
+
+  it('names no edge when the product is the longest interval', () => {
+    const interval = read(3_650, 10);
+    expect(interval.days).toBe(36_500);
     expect(interval).not.toHaveProperty('edge');
   });
 

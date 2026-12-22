@@ -131,7 +131,7 @@ I_{\text{eff}} = I_{\text{base}} \times \prod_i k_i \qquad \text{wear} = \frac{\
 
 "Used" is days elapsed for a time interval, or the meter delta for litres, hours or cycles. Example: a water filter rated 180 days, Hard water (k = 0.7) and four people (k = 0.8), is due after 101 days.
 
-The product is used as it is, however extreme: one filter's rated life can fall to about a quarter from water hardness alone. An effective interval under 25% or over 200% of its base is marked as unusual, because it is most often a typing mistake; exactly 25% and exactly 200% are not. An interval in days is never shorter than one day, the unit it is counted in, and the derivation says when that edge was used. The mark is judged on the interval used, after the edge.
+The product is used as it is, however extreme: one filter's rated life can fall to about a quarter from water hardness alone. An effective interval under 25% or over 200% of its base is marked as unusual, because it is most often a typing mistake; exactly 25% and exactly 200% are not. An interval in days is a whole number from 1 to 36,500, and a coefficient's factor is from 0.1 to 10. The effective interval is held to the same 1 to 36,500 days, so a due date can always be written as a date, and the derivation says which edge was used. The mark is judged on the interval used, after the edge.
 
 | Status | Wear | Shown as |
 | --- | --- | --- |
