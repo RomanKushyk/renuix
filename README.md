@@ -5,7 +5,7 @@ Track the consumables in your home: what sits where, how worn it is, and when to
 - Rooms, and a nested path to every part (closet › nightstand › filter › cartridge)
 - Exact part names with replacement history
 - Wear level with coefficients, and reminders derived from it
-- Adding items by scanning a QR code
+- Adding items by scanning the barcode on the pack
 
 ## Layout
 

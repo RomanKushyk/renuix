@@ -18,11 +18,11 @@ Renuix is a home-maintenance app that knows where every replaceable part in a ho
 
 **Problem.** A home holds dozens of parts that wear out on different clocks: water-filter stages, hood grease filters, vacuum bags, smoke-alarm batteries, air-purifier cartridges. People forget when they last changed them, which exact model fits, and where the thing physically sits. The result is over-due filters, wrong parts bought, and a drawer of mystery spares.
 
-**Vision.** Renuix is the calm, precise system of record for a home's consumables. It holds one tree of places and things, from home down to the cartridge, computes wear from stored data, and brings the right item to the user at the right moment. Opening the app is rarely needed: a reminder or a QR label leads straight to the item, and one tap logs the replacement.
+**Vision.** Renuix is the calm, precise system of record for a home's consumables. It holds one tree of places and things, from home down to the cartridge, computes wear from stored data, and brings the right item to the user at the right moment. Opening the app is rarely needed: a reminder or a scanned barcode leads straight to the item, and one tap logs the replacement.
 
 **Product principles** (apply to every design and scope decision):
 
-1. **The app brings the item to the user.** Urgency lists, search, QR labels and actionable notifications come first; browsing the tree is the fallback.
+1. **The app brings the item to the user.** Urgency lists, search, barcode scanning and actionable notifications come first; browsing the tree is the fallback.
 2. **Three taps for the main job.** Reminder or scan, see the item, tap Replaced. A feature that adds a step to this flow does not ship.
 3. **Derive, don't store.** Wear, due dates, badges and KPIs are computed from stored facts at render time; nothing derived is persisted.
 4. **Exact, not approximate.** Part numbers, brands and the product actually fitted are first-class data, shown in a mono face.
@@ -44,7 +44,7 @@ v1 targets the organised owner. The household member and the multi-home keeper a
 
 - **J1.** When something is due, tell me in time, show me exactly what to fit, and let me log it in seconds.
 - **J2.** When I am in the shop or ordering online, tell me the exact model and part number I need, and how many spares I have.
-- **J3.** When I stand in front of an appliance, let me scan it and see everything inside it and its history.
+- **J3.** When I stand in front of an appliance, let me scan it and see everything inside it and its history. (With NFC tags, after v1: #58.)
 - **J4.** When I set up, let me capture the whole home in minutes, not an evening.
 - **J5.** When I look back, show me what I replaced, when, with what, and what it cost.
 
@@ -76,7 +76,7 @@ v1 succeeds if Roman's own home runs on Renuix for a month, and real users reach
 - A tradesperson or services marketplace.
 - An AI chat assistant.
 - Smart-home sensor integrations, such as battery levels from Ajax devices.
-- A global EAN-to-product lookup database.
+- A global EAN-to-product lookup database of our own. A barcode the home does not know is looked up in a public source, and no shared list of barcodes is kept (`docs/DECISIONS.md`, *Barcode lookup*).
 - Selling supplies directly. Buy-again links only; affiliate income is an open question.
 
 ## Competitive landscape and differentiation
@@ -104,19 +104,19 @@ No app found combines a location tree down to the consumable, exact part data, w
 
 ## Domain model
 
-One tree of places and things covers rooms, the deep path and QR labels; a consumable is a leaf of that tree with an interval and a history. Everything shown as wear, due date or count is derived from these entities, never stored.
+One tree of places and things covers rooms, the deep path and the tags stuck on them; a consumable is a leaf of that tree with an interval and a history. Everything shown as wear, due date or count is derived from these entities, never stored.
 
 ### Entities
 
 | Entity | Holds | Rules |
 | --- | --- | --- |
 | **Home** | Name, address label (optional), home-wide coefficients (water hardness, household size), currency | Root of a tree. Free and Plus: one home; Family: several |
-| **Node** | Parent, kind, name, photo, sort order | Exactly one parent. Kinds: `room`, `place`, `device`, `part`, `consumable`. The breadcrumb is derived by walking up |
-| **Consumable** (a node kind) | Brand, exact product name, part number, EAN, buy link, base interval (value + unit: days, litres, hours, cycles), applied coefficients, spare stock | Always a leaf. The only kind that has wear |
-| **Replacement** | Consumable, date, product fitted (snapshot of brand, name, part number), price + currency, done by, note, photo, meter reading | Append-only log; editing or deleting one is an explicit op with undo |
+| **Node** | Parent, kind, name, photo with its source when it is not the person's own, sort order | Exactly one parent. Kinds: `room`, `place`, `device`, `part`, `consumable`. The breadcrumb is derived by walking up |
+| **Consumable** (a node kind) | Brand, exact product name, part number, barcode (EAN), buy link, base interval (value + unit: days, litres, hours, cycles), applied coefficients, spare stock | Always a leaf. The only kind that has wear |
+| **Replacement** | Consumable, date, product fitted (snapshot of brand, name, part number, barcode), price + currency, done by, note, photo, meter reading | Append-only log; editing or deleting one is an explicit op with undo |
 | **Coefficient** | Name, factor (for example Hard water = 0.7), scope (home or item) | Lives in a library; one change updates every consumable that uses it |
 | **Collection** | Name, member consumables | Cuts across rooms (All water filters, AA batteries), like Ajax groups |
-| **Label** | Opaque token, target node, printed date | One URL per label: `https://renuix.com/l/<token>`. Re-pointable to another node |
+| **Label** | Opaque token, target node | One URL per label: `https://renuix.com/l/<token>`, held by an NFC tag (#58). Re-pointable to another node |
 | **Member** (Family) | User, home, role: owner or member | Owner edits the tree; members view and log replacements |
 
 **Allowed nesting.** Home → room → any depth of `place` / `device` / `part` → `consumable`. A room sits only under a home. A consumable has no children. Rooms must exist before items, as in Ajax.
@@ -169,7 +169,7 @@ Every requirement has a stable ID and a MoSCoW priority for v1; acceptance crite
 | R-TREE-3 | Every item shows its path as a breadcrumb; each crumb jumps to that level | Must |
 | R-TREE-4 | A place, device or part with exactly one child opens the child directly; a room is never skipped | Must |
 | R-TREE-5 | A room screen lists every consumable inside it flat, path as a grey subtitle, sorted by urgency | Must |
-| R-TREE-6 | Move a subtree to another parent; history and labels move with it | Must |
+| R-TREE-6 | Move a subtree to another parent; history moves with it, and so do its tags (#58) | Must |
 | R-TREE-7 | Collections across rooms | Should |
 | R-TREE-8 | Several homes per account | Could (Family) |
 
@@ -218,16 +218,22 @@ Every requirement has a stable ID and a MoSCoW priority for v1; acceptance crite
 | R-REM-6 | Home-screen widget with the three most urgent items | Should |
 | R-REM-7 | Email digest and server push for shared homes | Could |
 
-### QR labels (QR)
+### Barcodes and tags (QR)
+
+A product is known by the barcode on its pack, and a place by an NFC tag stuck on it. Nothing is printed: people have no label printer at home.
 
 | ID | Requirement | v1 |
 | --- | --- | --- |
-| R-QR-1 | Print a sheet of QR labels for any set of nodes as PDF, sized for common label sheets | Must |
-| R-QR-2 | A label is a universal link; the phone camera opens the node in the app, or on the web without the app | Must |
-| R-QR-3 | In-app scanner opens the node; scanning an unused label starts adding an item at that spot | Must |
-| R-QR-4 | Scanning a product barcode fills the EAN, and the product name when the home's history already has it | Should |
-| R-QR-5 | Print a batch of blank labels to assign later | Should |
-| R-QR-6 | NFC tags as an alternative to QR | Could |
+| R-QR-1 | Print a sheet of QR labels for any set of nodes as PDF, sized for common label sheets | Won't |
+| R-QR-2 | A tag holds a universal link; the phone opens the node in the app, or on the web without the app | Could (after v1, #58) |
+| R-QR-3 | The app reads a tag and opens its node; an unused tag is given to a room, place, device or part | Could (after v1, #58) |
+| R-QR-4 | On the phone, scanning a product's barcode in the form of an item, or of a replacement, fills the brand, the exact product name, the part number and the barcode: from the home's own items and history first, deleted items' too and offline, then from a public source when the home has nothing, or no more than a name. What was typed is never replaced, while text from an earlier scan is; an empty item name takes the product's. The form says where the text came from and saves nothing until the person does. With nothing found, or no connection, the barcode stays and the rest is typed once | Must |
+| R-QR-5 | Print a batch of blank labels to assign later | Won't |
+| R-QR-6 | NFC tags mark rooms, places, devices and parts | Could (after v1, #58) |
+| R-QR-7 | On the phone, when a barcode has several names, in the home or in the public sources, a list to choose from: nothing chosen beforehand, and a way to type the name instead. Answers with the same brand and part number are one name | Must |
+| R-QR-8 | The phone's scanner opens the item that has the barcode, now or in its history, after a list when there are several; Replaced from there logs the product that was scanned. A barcode that no item has opens the form of a new item, filled as R-QR-4 says, and offers there to log it on an item the home has, so a pack of another brand does not make a second item | Must |
+| R-QR-9 | A barcode is kept in one form, so one product never has two. A replacement keeps the barcode of what was fitted, with no step or question added to Replaced. Ships with the web alpha, where a barcode is typed | Must |
+| R-QR-10 | A picture from the same public source, fetched through our server and credited to it, until the person puts their own. It is free on every plan, as the lookup is | Should |
 
 ### Setup and onboarding (SETUP)
 
@@ -260,7 +266,8 @@ Every requirement has a stable ID and a MoSCoW priority for v1; acceptance crite
 ### Acceptance criteria for the main flow
 
 - [ ] From a due notification, tapping Replaced logs the replacement without opening the app, and the next notification is rescheduled.
-- [ ] From a scanned label, the item card shows wear, the exact product and spares; Replaced is one tap in thumb reach.
+- [ ] From the scanned barcode of a product the home has, the item card shows wear, the exact product and spares; Replaced is one tap in thumb reach.
+- [ ] A barcode scanned in the form of a new item fills only what is empty, and closing the form saves nothing; with the phone offline, a product the home had before is still filled.
 - [ ] Undo within 5 seconds restores the previous state exactly, including spare count and scheduled notification.
 - [ ] A consumable at 101 days of a 180-day interval with k = 0.7 and k = 0.8 shows Overdue on its card, its room badge, the Supplies tab and the widget.
 - [ ] A typed search for a part number with one wrong character finds the item and shows its full path.
@@ -275,14 +282,14 @@ Five of the six ways to an item skip the tree; every one ends on the same item c
 
 ### Main flow: replace (three taps)
 
-1. Open the reminder, or scan the QR label, or pick the item from Supplies.
+1. Open the reminder, or scan the barcode on the new pack, or pick the item from Supplies.
 2. See the item card: wear, the exact product to fit, spares on hand.
 3. Tap Replaced. Date, product and spare count update; Undo shows for 5 seconds.
 
 ### Other flows
 
-- **Set up a home:** pick rooms from a template → add photos (optional) → accept suggested consumables per room → set last-replaced dates → print labels.
-- **Add in place:** scan an unused label, or tap "+" inside a room or device; location is prefilled; only name and interval are asked, interval prefilled.
+- **Set up a home:** pick rooms from a template → add photos (optional) → accept suggested consumables per room → set last-replaced dates.
+- **Add in place:** tap "+" inside a room or device; location is prefilled; only name and interval are asked, interval prefilled; scanning the pack fills the product.
 - **Shop:** Shopping list → exact product, part number and buy link per item → mark bought adds to spares.
 - **Look back:** History tab → filter by room, item or person.
 
@@ -313,7 +320,7 @@ On desktop the same structure becomes the sidebar shell: the four destinations a
 
 ### Screens that need a design brief before code
 
-Every screen, sheet, notification and printable of v1, one table per release, each in the order it is designed: a screen comes after the ones it is built from. *Design* names the section of `docs/specs/` and the issue that writes it, or the epic that plans the brief. *Waits on* names the open question the design cannot be finished without. Could requirements are not listed; they get an entry when they are taken.
+Every screen, sheet and notification of v1, one table per release, each in the order it is designed: a screen comes after the ones it is built from. *Design* names the section of `docs/specs/` and the issue that writes it, or the epic that plans the brief. *Waits on* names the open question the design cannot be finished without. Could requirements are not listed; they get an entry when they are taken.
 
 Every screen is built from two sections that come first: *Foundations* (#41), with the launch screen, and *Shared parts* (#42), with the empty, loading, offline, waiting, refused and failed states.
 
@@ -342,8 +349,6 @@ Every screen is built from two sections that come first: *Foundations* (#41), wi
 | Creating the first home, and the home while it is empty | R-PLAT-3 | Web | *Sign-in and settings* (#52) | |
 | Settings: language, theme, home, account | R-AUTH-1, R-PLAT-3, R-PLAT-4 | Web | *Sign-in and settings* (#52) | |
 | Data export, as JSON | R-PLAT-6 | Web | *Sign-in and settings* (#52) | |
-| Choosing what to print and on which sheet, with a preview | R-QR-1 | Web | *Label sheet* (#53) | **Label formats** |
-| The label and the printed sheet | R-QR-1 | Print | *Label sheet* (#53) | **Label formats** |
 
 #### Phase 3: demand check
 
@@ -366,8 +371,8 @@ Every screen is built from two sections that come first: *Foundations* (#41), wi
 | Deleting the account and all its data | R-AUTH-3 | Phone, web | #20 | |
 | Suggested interval in the item form | R-ITEM-1, R-SETUP-3 | Phone, web | #20 | **Default coefficient and interval values** |
 | Onboarding: rooms from a template, then their suggested consumables | R-SETUP-1, R-SETUP-2, R-SETUP-3 | Phone, web | #20 | **Default coefficient and interval values**, **Photos on Free** |
-| Scanner, with the camera permission and an unused label | R-QR-3 | Phone | #20 | |
-| The page a label opens without the app | R-QR-2 | Web | #20 | **Label without the app** |
+| Barcode scanner, with the camera permission, and the list when the home has several such items | R-QR-8 | Phone | #20 | |
+| Filling an item or a replacement from a barcode: looking it up, one name, several, none, and logging it on an item the home has | R-QR-4, R-QR-7, R-QR-8 | Phone | #20 | **Icecat account and credit** |
 | Asking for the notification permission | R-REM-2, R-REM-3 | Phone | #20 | |
 | Weekly digest | R-REM-3 | Notification | #20 | |
 | Overdue alert, with Replaced and Snooze | R-REM-2, R-REM-3 | Notification | #20 | **Snooze** |
@@ -380,8 +385,7 @@ The Shoulds follow, as time allows:
 | --- | --- | --- | --- | --- |
 | Units other than days, and entering a meter reading | R-ITEM-3 | Phone, web | #20 | |
 | Filling an item from a photo of its old label | R-ITEM-7 | Phone | #20 | |
-| Filling an item from its barcode | R-QR-4 | Phone | #20 | |
-| Printing blank labels | R-QR-5 | Web, print | #20 | |
+| A picture from the public source, with its credit | R-QR-10 | Phone, web | #20 | **Icecat account and credit**, **Photos on Free** |
 | Collections | R-TREE-7 | Phone, web | #20 | |
 | Search scopes | R-FIND-4 | Phone, web | #20 | |
 | Lead time and quiet hours, in settings | R-REM-4 | Phone | #20 | |
@@ -392,6 +396,8 @@ The Shoulds follow, as time allows:
 
 - R-AUTH-2: where the session is held; a person only ever meets sign-in.
 - R-REM-1 and R-REM-5: how notifications are scheduled; what they show is listed above.
+- R-QR-9: how a barcode is kept; Replaced looks and works as it does without one.
+- R-QR-2, R-QR-3 and R-QR-6 come after v1, and #58 plans their designs.
 
 **Validate on the web alpha:** a tree test with five people on tasks such as "find the cartridge for the kitchen water filter", counting taps and failures.
 
@@ -401,11 +407,11 @@ v1 ships in five phases, web first and Android before iOS, each closed by a gate
 
 1. **Foundations.** New `renuix` repo as a pnpm workspace; `packages/core` with the tree, wear and reminder logic and its tests; the ops API, auth relay and DSQL schema.
    - Gate: core wear tests green; a consumable round-trips through the API.
-2. **Web dashboard alpha (dogfood).** Tree, consumables, coefficients, history, label printing, uk/en, light and dark, deployed to a dev environment.
+2. **Web dashboard alpha (dogfood).** Tree, consumables, coefficients, history that keeps barcodes (R-QR-9), uk/en, light and dark, deployed to a dev environment.
    - Gate: Roman's own home runs on Renuix for 30 days with no spreadsheet on the side.
 3. **Demand check, in parallel with phase 4.** One-page site at renuix.com in Ukrainian and English with a waitlist, posted in homeowner and DIY communities.
    - Gate: waitlist size worth a store launch (threshold is an open question).
-4. **Mobile v1.** Expo app on the shared core: scanner, universal links, local notifications with actions, offline ops, onboarding templates. Android first (Google $25 once, faster review), then iOS with the paywall and regional prices.
+4. **Mobile v1.** Expo app on the shared core: barcode scanner, local notifications with actions, offline ops, onboarding templates. Android first (Google $25 once, faster review), then iOS with the paywall and regional prices.
    - Gate: store approval on both platforms; main-flow acceptance criteria pass on real devices.
 5. **Measure, then expand.** After 3 months in stores, compare download-to-paid against the 2% benchmark before starting Family and server push.
 
@@ -418,11 +424,11 @@ v1 ships in five phases, web first and Android before iOS, each closed by a gate
 | Replaced with undo, history, backdating | Must |  |
 | Supplies urgency list, search, recents | Must | Search scopes |
 | Local notifications with actions, weekly digest | Must | Email digest, server push |
-| QR label sheets, universal links, in-app scanner | Must | NFC tags |
+| Barcode scanner that fills the product, from the home or a public source | Must | NFC tags on places, universal links |
 | Room templates and interval library | Must | Learned interval from history |
 | Spare stock | Must |  |
 | Usage units (litres, hours, cycles) | Should |  |
-| Label photo to text, product barcode fill | Should |  |
+| Label photo to text, product pictures from the public source | Should |  |
 | Home-screen widget | Should |  |
 | Shopping list with buy-again links | Should | Affiliate links |
 | Collections | Should |  |
@@ -436,14 +442,15 @@ Freemium with a low annual plan, sold worldwide with regional prices; income is 
 
 | Tier | Price | Includes |
 | --- | --- | --- |
-| **Free** | $0 | 1 home, up to 25 consumables, all rooms, local reminders, QR scan, one label sheet |
-| **Plus** | $1.99/mo or $14.99/yr; about 79 UAH/mo or 499 UAH/yr in Ukraine | Unlimited consumables, photos, unlimited label sheets, usage units, shopping list, export |
+| **Free** | $0 | 1 home, up to 25 consumables, all rooms, local reminders, barcode scan and lookup |
+| **Plus** | $1.99/mo or $14.99/yr; about 79 UAH/mo or 499 UAH/yr in Ukraine | Unlimited consumables, photos, usage units, shopping list, export |
 | **Family** (later) | $24.99/yr | Plus for up to 5 people, roles, several homes, push for shared reminders |
 | Lifetime (optional) | about $39 once | Plus forever, for subscription-averse users |
 
 **Rules**
 
 - The plan is enforced on the server; the client only reflects it (R-PLAT-5).
+- Barcode lookup and the pictures it brings are never paid for: Icecat's licence forbids a fee for access to its data (`docs/DECISIONS.md`, *Barcode lookup*).
 - Over the free limit, existing data stays readable and replaceable; only adding is blocked. Reminders never stop because of a plan.
 - Mobile purchases use App Store and Google Play billing; store server notifications go to a Lambda that sets the plan in the database; the web reads that plan. Web checkout is an open question.
 - Store fees: 15% on both stores under the small-business rates.
@@ -462,7 +469,7 @@ The product must feel instant on a phone, work in a basement with no signal, and
 | R-NFR-3 | Sync | Conflicts resolve per field, last write wins, except replacements, which are append-only and always merge |
 | R-NFR-4 | Reliability | API availability ≥ 99.5% monthly; no data loss: point-in-time recovery on the database, versioned S3 |
 | R-NFR-5 | Security | TLS everywhere; tokens never reach web JavaScript; every op checks home membership on the server; photos served by short-lived signed URLs |
-| R-NFR-6 | Privacy | GDPR-grade by default: data minimisation, export and delete in-app, no third-party ad trackers, privacy-respecting analytics only; store privacy labels accurate |
+| R-NFR-6 | Privacy | GDPR-grade by default: data minimisation, export and delete in-app, no third-party ad trackers, privacy-respecting analytics only; a barcode lookup sends the code alone, through our server; store privacy labels accurate |
 | R-NFR-7 | Accessibility | WCAG 2.2 AA; VoiceOver and TalkBack labels on every control; font scaling to 200% without loss; the tab bar alone stops earlier (`docs/specs/foundations/`, *Text at 200%*) |
 | R-NFR-8 | Localisation | All strings in uk and en catalogues; no prose in `packages/core` (it returns keys); plural rules per language |
 | R-NFR-9 | Cost | Infra under $10 a month below 10,000 MAU (free tiers of DSQL, Cognito, Lambda) |
@@ -505,7 +512,7 @@ A small, privacy-respecting event set answers the metrics above; no personal con
 | `consumable_created` | source: template, manual, scan; interval prefilled | Setup time, activation |
 | `replacement_logged` | source: notification, scan, list, web; taps; wear at log | Taps to replace, on-time rate |
 | `replacement_undone` | seconds after log | Undo design |
-| `label_printed`, `label_scanned` | count; known or unused label | QR adoption |
+| `barcode_scanned` | where: scanner, item form; result: home, one name, several, none, failed, offline | Whether the public source is worth keeping |
 | `search_used` | result position opened; typo-corrected | Finding |
 | `paywall_viewed`, `purchase_completed` | trigger, plan, region | Conversion |
 
@@ -513,7 +520,8 @@ A small, privacy-respecting event set answers the metrics above; no personal con
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
-| Setup burden: entering 30 items is the main reason to quit | High | Room templates, interval library, scan-to-add, batch labels (R-SETUP-1 to 4) |
+| Setup burden: entering 30 items is the main reason to quit | High | Room templates, interval library, scan-to-add (R-SETUP-1 to 4, R-QR-4) |
+| Public sources know few products sold in Ukraine, so a first scan often finds no name | Medium | The home remembers what was typed once (R-QR-4); `barcode_scanned` shows how often; a paid source can be added behind the same lookup |
 | Rare opens: reminders fire every few months, users forget why they pay | High | Weekly digest, widget, spare-stock warnings, annual plan as default |
 | Copycats: any single feature is quick to copy | Medium | Ship the combined flow with polish; Ukrainian and web as early advantages |
 | iOS keeps at most 64 pending local notifications per app | Medium | Schedule only the nearest items plus the weekly digest; reschedule on open and after sync |
@@ -532,9 +540,9 @@ Each needs Roman's decision before the phase named; the recommendation is the de
 - [ ] **Lifetime unlock** at about $39: offer it at launch? *Recommend after 3 months of data.*
 - [ ] **Coefficient bounds** (phase 1): clamp the effective interval, for example to between 25% and 200% of base, so stacked coefficients cannot produce absurd intervals? *Recommend yes.*
 - [ ] **Default coefficient and interval values** (phase 1): which sources back the library (manufacturer guidance per type)?
-- [ ] **Label without the app** (phase 2): a scanned label opens sign-in, then the node; never a public page. *Recommend this, for privacy.*
-- [ ] **Label formats** (phase 2): which A4 sheet sizes and which thermal label printers to support first.
-- [ ] **Photos on Free** (phase 4): the plan table gives photos to Plus, yet every room card shows one (R-TREE-2). Which photos are free? *Recommend room photos on Free, item photos on Plus.*
+- [ ] **Tag without the app** (with NFC tags, after v1): a scanned tag opens sign-in, then the node; never a public page. *Recommend this, for privacy.*
+- [ ] **Icecat account and credit** (phase 4): Roman registers for Icecat Open; how its notice and licence, and those of Open Products Facts, are shown beside a name and a picture.
+- [ ] **Photos on Free** (phase 4): the plan table gives photos to Plus, yet every room card shows one (R-TREE-2). Which photos are free? *Recommend room photos on Free, item photos on Plus; a picture from the public source is free either way (R-QR-10).*
 - [ ] **Snooze** (phase 4): how long does Snooze put an overdue alert off (R-REM-2)? *Recommend until the next day, at the alert time.*
 - [ ] **Waitlist gate** (phase 3): what waitlist size justifies the store launch?
 - [ ] **Analytics provider**: a privacy-first, EU-hosted tool; which one?
@@ -559,6 +567,8 @@ Each needs Roman's decision before the phase named; the recommendation is the de
 | 19.12.2026 | Brand: **its own mark and accent on Quirenote's system**: an "r" with a loose part, ink as the accent, colour only for state (`docs/DECISIONS.md`, *Brand*) |
 | 19.12.2026 | Search on the web and adding photos ship in **phase 4**, designed with the phone's; the web alpha's room cards have no photo |
 | 20.12.2026 | R-TREE-4: **a room is never skipped**, however little is in it (`docs/DECISIONS.md`, *Supplies and rooms*) |
+| 22.12.2026 | **No printed labels.** People have no label printer at home, so places are marked by NFC tags after v1 (#58), and R-QR-1 and R-QR-5 are dropped |
+| 22.12.2026 | **Barcode scanning** ships with the phone app, and one form of the code and its place in the history with the web alpha: the home first, then Icecat Open and Open Products Facts, and no barcode database of our own (`docs/DECISIONS.md`, *Barcode lookup*) |
 
 ## Sources
 
