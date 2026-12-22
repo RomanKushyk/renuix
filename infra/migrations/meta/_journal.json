@@ -36,6 +36,13 @@
       "when": 1797961767251,
       "tag": "0004_homes_without_locale",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797965161301,
+      "tag": "0005_node_removed_from_spending",
+      "breakpoints": true
     }
   ]
 }

@@ -281,11 +281,12 @@ describe('a restore brings a deleted room back as it was (R-TREE-1)', () => {
 
     const undo = restore(T + 2000, KITCHEN);
     const back = run(gone, undo);
+    const removedFromSpending = gone.nodes[KITCHEN]!.stamps.deleted;
     expect(ids(back, HOME)).toEqual([KITCHEN, HALL]);
     expect(history(back, FILTER_A)).toEqual(history(seeded, FILTER_A));
     expect(isLive(back, back.labels.sediment!.value.nodeId)).toBe(true);
     const kitchen = seeded.nodes[KITCHEN]!;
-    const stamps = { ...kitchen.stamps, deleted: undo.stamp };
+    const stamps = { ...kitchen.stamps, removedFromSpending, deleted: undo.stamp };
     expect(back).toEqual({
       ...seeded,
       nodes: { ...seeded.nodes, [KITCHEN]: { ...kitchen, stamps } },

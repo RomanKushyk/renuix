@@ -23,6 +23,12 @@ export function isLive(state: HomeState, nodeId: string): boolean {
   return chain(state, nodeId)?.every((entry) => !entry.deleted) ?? false;
 }
 
+/** True when the node, or one it is under, was deleted with its prices taken out of the spending. */
+export function isRemovedFromSpending(state: HomeState, nodeId: string): boolean {
+  const removed = (entry: Entry<TreeNode>) => entry.deleted && entry.value.removedFromSpending;
+  return chain(state, nodeId)?.some(removed) ?? false;
+}
+
 /** True when `nodeId` is `rootId` or sits anywhere under it. */
 export function isWithin(state: HomeState, nodeId: string, rootId: string): boolean {
   return chain(state, nodeId)?.some((entry) => entry.value.id === rootId) ?? false;

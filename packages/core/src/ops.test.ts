@@ -290,6 +290,36 @@ describe.each([
   });
 });
 
+describe('apply: a delete says whether the prices leave the spending (R-REPL-2)', () => {
+  const answers = [true, false, undefined];
+  const pairs = answers.flatMap((a) => answers.filter((b) => b !== a).map((b) => [a, b] as const));
+
+  it.each(pairs)('ends as the later of two answers, %s then %s, in either order', (a, b) => {
+    const p = device('00000000000000C3');
+    const t = device('00000000000000D4');
+    const del = (removedFromSpending?: boolean) => ({
+      op: 'node.delete',
+      nodeId: FILTER,
+      ...(removedFromSpending !== undefined && { removedFromSpending }),
+    });
+    const first = p(T + 1000, del(a));
+    const second = t(T + 2000, del(b));
+    const state = run(seeded, first, second);
+    expect(state.nodes[FILTER]?.deleted).toBe(true);
+    expect(state.nodes[FILTER]?.value.removedFromSpending ?? false).toBe(b ?? false);
+    expect(run(seeded, second, first)).toEqual(state);
+    expect(run(state, first, second)).toEqual(state);
+  });
+
+  it('is not something an update can write', () => {
+    for (const nodeId of [FILTER, KITCHEN]) {
+      const fields = { removedFromSpending: true };
+      const update = phone(T + 1000, { op: 'node.update', nodeId, fields });
+      expect(apply(seeded, update)).toEqual({ ok: false, error: 'op.fieldNotWritable' });
+    }
+  });
+});
+
 describe('apply: coefficients (R-ITEM-4)', () => {
   const stored = (state: HomeState) => state.coefficients[HARD_WATER];
 

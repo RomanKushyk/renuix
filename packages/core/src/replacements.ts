@@ -1,21 +1,66 @@
-// Replaced, its undo and the spares it takes: reads of the replacement log and builders of its
-// ops. Spares are derived, never decremented in place (Derived, not stored; Op model and merge).
+// Replaced, its undo, the spares it takes and what was spent: reads of the replacement log and
+// builders of its ops. Spares and sums are derived, never stored (Derived, not stored; Op model and
+// merge).
 import type { Consumable, Replacement } from './entities';
 import type { Stamp } from './hlc';
-import type { HomeState, Op } from './ops';
-import { isLive } from './tree';
+import type { Entry, HomeState, Op } from './ops';
+import { isLive, isRemovedFromSpending } from './tree';
 
 export type ReplacementLog = Extract<Op, { op: 'replacement.log' }>;
 
+export type Price = NonNullable<Replacement['price']>;
+
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** Live replacements of a live consumable, newest first: date, then the stamp that logged it. */
+/** By date, then by the stamp that logged it. */
+const newestFirst = (a: Entry<Replacement>, b: Entry<Replacement>) =>
+  compare(b.value.date, a.value.date) || compare(b.stamps.id, a.stamps.id);
+
+/** Live replacements of a live consumable, newest first. */
 export function history(state: HomeState, consumableId: string): Replacement[] {
   if (!isLive(state, consumableId)) return [];
   return Object.values(state.replacements)
     .filter((entry) => !entry.deleted && entry.value.consumableId === consumableId)
-    .sort((a, b) => compare(b.value.date, a.value.date) || compare(b.stamps.id, a.stamps.id))
+    .sort(newestFirst)
     .map((entry) => entry.value);
+}
+
+/** A row of the home's history (R-REPL-4). */
+export interface HistoryEntry {
+  readonly replacement: Replacement;
+  /** The item was deleted, or something it is in. */
+  readonly gone: boolean;
+  /** False once a delete took the item's prices out of the spending. */
+  readonly counts: boolean;
+}
+
+/** The home's replacements, newest first, those of deleted items included (Item card). */
+export function homeHistory(state: HomeState): HistoryEntry[] {
+  return Object.values(state.replacements)
+    .filter((entry) => !entry.deleted)
+    .sort(newestFirst)
+    .map(({ value }) => ({
+      replacement: value,
+      gone: !isLive(state, value.consumableId),
+      counts: !isRemovedFromSpending(state, value.consumableId),
+    }));
+}
+
+/** What the rows that count cost: one sum per currency, the home's first; empty with no price. */
+export function spent(state: HomeState, rows: readonly HistoryEntry[]): Price[] {
+  const sums = new Map<string, number>();
+  for (const { counts, replacement } of rows) {
+    if (!counts || !replacement.price) continue;
+    const { amountMinor, currency } = replacement.price;
+    sums.set(currency, (sums.get(currency) ?? 0) + amountMinor);
+  }
+  const own = state.home?.value.currency;
+  return [...sums]
+    .map(([currency, amountMinor]) => ({ amountMinor, currency }))
+    .sort(
+      (a, b) =>
+        Number(b.currency === own) - Number(a.currency === own) || compare(a.currency, b.currency),
+    );
 }
 
 /** ISO date of the newest live replacement, the `since` that wear() takes; undefined with none. */

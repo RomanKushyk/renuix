@@ -123,8 +123,6 @@ From the top: the title, the filters and the grouping on one line, what is on un
 
 ### A deleted item
 
-Core cannot do this yet: it returns no replacements of a deleted item, and has nowhere to keep the answer to the question. Both are #59, which comes before this part.
-
 - **Its replacements stay in History,** the name muted and crossed out, with "річ видалено" / "item deleted" in the small line, since a line through a word is not read out. Each still opens, and can be deleted by itself.
 - **Deleting an item that has prices in its history asks one thing first,** in a sheet, or the dialog from 768: "Видалити «Мішок пилососа»?" / "Delete “Vacuum bag”?", "Заміни лишаться в історії закресленими." / "Its replacements stay in history, crossed out.", a checkbox "Також видалити з витрат 1 149 ₴" / "Also remove ₴1,149 from spending", with a second currency after a plus, then "Видалити" / "Delete", filled, and "Не видаляти" / "Keep it".
 - **The box begins empty,** so what was spent stays spent. Ticked, the prices of those rows are crossed out too, and leave every sum, here and on Home.

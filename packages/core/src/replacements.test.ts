@@ -6,11 +6,14 @@ import { OpSchema, apply, emptyHome, type HomeState, type Op } from './ops';
 import {
   hasNoSpare,
   history,
+  homeHistory,
   lastReplacedOn,
   replaced,
   spares,
+  spent,
   undoReplaced,
 } from './replacements';
+import { isWithin } from './tree';
 import { wear } from './wear';
 
 const id = (n: number) => `0193e1a2-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
@@ -304,5 +307,155 @@ describe('no spare for the next change (R-ITEM-6)', () => {
       phone.op(T + 2000, { op: 'node.update', nodeId: FILTER, fields: { spareStock: 3 } }),
     );
     expect(spares(recounted, FILTER)).toBe(3);
+  });
+});
+
+describe('the history and the spending of the whole home (R-REPL-2, R-REPL-4)', () => {
+  const HALL = id(6);
+  const LAMP = id(7);
+  const uah = (amountMinor: number) => ({ amountMinor, currency: 'UAH' });
+  const eur = (amountMinor: number) => ({ amountMinor, currency: 'EUR' });
+  const usd = (amountMinor: number) => ({ amountMinor, currency: 'USD' });
+  const logOf = (replacementId: string, consumableId: string, date: string, price?: object) => ({
+    op: 'replacement.log',
+    replacement: { id: replacementId, consumableId, date, product: {}, ...(price && { price }) },
+  });
+  const paid = (replacementId: string, consumableId: string, date: string, price?: object) =>
+    phone.op(T + 1000, logOf(replacementId, consumableId, date, price));
+  const del = (now: number, nodeId: string, answer = {}) =>
+    phone.op(now, { op: 'node.delete', nodeId, ...answer });
+  const restore = (now: number, nodeId: string) => phone.op(now, { op: 'node.restore', nodeId });
+  const REMOVE = { removedFromSpending: true };
+
+  /** The filter and the item with no stock count are in the kitchen, the lamp is in the hall. */
+  const lived = run(
+    seeded,
+    phone.op(T, { op: 'home.create', home: { id: HOME, name: 'Home', currency: 'UAH' } }),
+    node(HALL, 'room', HOME, 'Hall'),
+    node(LAMP, 'consumable', HALL, 'Bulb', { interval: { value: 365, unit: 'days' } }),
+    paid(id(0x20), FILTER, '2026-03-01', uah(24990)),
+    paid(id(0x21), LAMP, '2026-12-01', uah(5010)),
+    paid(id(0x22), UNTRACKED, '2026-06-01', uah(10000)),
+    paid(id(0x23), FILTER, '2026-09-01'),
+  );
+  const total = (state: HomeState) => spent(state, homeHistory(state));
+  const goneIn = (state: HomeState) =>
+    homeHistory(state).map(({ replacement, gone }) => [replacement.id, gone]);
+
+  it('lists every replacement, newest first, and marks those whose item is gone', () => {
+    const inOrder = [id(0x21), id(0x23), id(0x22), id(0x20)];
+    expect(goneIn(lived)).toEqual(inOrder.map((replacementId) => [replacementId, false]));
+
+    const itemGone = run(lived, del(T + 2000, FILTER));
+    expect(goneIn(itemGone)).toEqual([
+      [id(0x21), false],
+      [id(0x23), true],
+      [id(0x22), false],
+      [id(0x20), true],
+    ]);
+    const roomGone = run(lived, del(T + 2000, KITCHEN));
+    expect(goneIn(roomGone)).toEqual([
+      [id(0x21), false],
+      [id(0x23), true],
+      [id(0x22), true],
+      [id(0x20), true],
+    ]);
+  });
+
+  it('puts the later logged of one day first, and leaves out one deleted by itself', () => {
+    const later = run(lived, paid(id(0x24), FILTER, '2026-12-01'));
+    expect(goneIn(later).slice(0, 2)).toEqual([
+      [id(0x24), false],
+      [id(0x21), false],
+    ]);
+    const without = run(
+      later,
+      phone.op(T + 2000, { op: 'replacement.delete', replacementId: id(0x21) }),
+    );
+    expect(goneIn(without)).not.toContainEqual([id(0x21), false]);
+    expect(total(without)).toEqual([uah(34990)]);
+  });
+
+  it('counts the prices of a deleted item unless the delete took them out', () => {
+    expect(total(lived)).toEqual([uah(40000)]);
+    expect(total(run(lived, del(T + 2000, FILTER)))).toEqual([uah(40000)]);
+    const kept = del(T + 2000, FILTER, { removedFromSpending: false });
+    expect(total(run(lived, kept))).toEqual([uah(40000)]);
+
+    const removed = run(lived, del(T + 2000, FILTER, REMOVE));
+    expect(total(removed)).toEqual([uah(15010)]);
+    expect(homeHistory(removed).map(({ counts }) => counts)).toEqual([true, false, true, false]);
+  });
+
+  it('holds the answer for a replacement that arrives after the delete', () => {
+    const [a, b] = freshPair();
+    const offline = a.op(T + 60_000, logOf(id(0x25), FILTER, '2026-12-10', uah(700)));
+    for (const [answer, sum] of [
+      [{}, 40700],
+      [REMOVE, 15010],
+    ] as const) {
+      const gone = b.op(T + 30_000, { op: 'node.delete', nodeId: FILTER, ...answer });
+      const after = run(lived, gone, offline);
+      expect(goneIn(after)[0]).toEqual([id(0x25), true]);
+      expect(total(after)).toEqual([uah(sum)]);
+    }
+  });
+
+  it('takes out everything under a deleted room, and a restore brings it all back', () => {
+    const gone = run(lived, del(T + 2000, KITCHEN, REMOVE));
+    expect(total(gone)).toEqual([uah(5010)]);
+
+    const back = run(gone, restore(T + 3000, KITCHEN));
+    expect(homeHistory(back)).toEqual(homeHistory(lived));
+    expect(total(back)).toEqual(total(lived));
+
+    // The next delete asks again: the answer before the restore is not carried over.
+    expect(total(run(back, del(T + 4000, KITCHEN)))).toEqual(total(lived));
+  });
+
+  it('keeps the answer of an item deleted by itself when its room is deleted or restored', () => {
+    const item = run(lived, del(T + 2000, FILTER, REMOVE));
+    const both = run(item, del(T + 3000, KITCHEN));
+    expect(total(both)).toEqual([uah(15010)]);
+    expect(total(run(both, restore(T + 4000, KITCHEN)))).toEqual([uah(15010)]);
+
+    const kept = run(lived, del(T + 2000, FILTER), del(T + 3000, KITCHEN, REMOVE));
+    expect(total(kept)).toEqual([uah(5010)]);
+  });
+
+  it('counts an item again once it is moved out of the deleted room', () => {
+    const gone = run(lived, del(T + 2000, KITCHEN, REMOVE));
+    const rescue = phone.op(T + 3000, { op: 'node.move', nodeId: FILTER, parentId: HALL });
+    expect(total(run(gone, rescue))).toEqual([uah(30000)]);
+  });
+
+  it("sums each currency by itself, exactly, the home's first", () => {
+    const mixed = run(
+      lived,
+      paid(id(0x26), LAMP, '2026-11-01', usd(1)),
+      paid(id(0x27), LAMP, '2026-11-02', eur(10)),
+      paid(id(0x28), LAMP, '2026-11-03', eur(20)),
+      // 0.1 + 0.2, which is not 0.3 in fractions of a hryvnia.
+      paid(id(0x29), LAMP, '2026-11-04', uah(10)),
+      paid(id(0x2a), LAMP, '2026-11-05', uah(20)),
+    );
+    expect(total(mixed)).toEqual([uah(40030), eur(30), usd(1)]);
+  });
+
+  it('gives no sum when no row has a price, and a zero when what was paid is zero', () => {
+    expect(spent(lived, [])).toEqual([]);
+    const unpriced = homeHistory(lived).filter(({ replacement }) => !replacement.price);
+    expect(unpriced).toHaveLength(1);
+    expect(spent(lived, unpriced)).toEqual([]);
+    const free = run(seeded, paid(id(0x2b), FILTER, '2026-11-01', uah(0)));
+    expect(total(free)).toEqual([uah(0)]);
+  });
+
+  it("gives the question's own figure: what the answer takes out", () => {
+    const inKitchen = homeHistory(lived).filter(({ replacement }) =>
+      isWithin(lived, replacement.consumableId, KITCHEN),
+    );
+    expect(spent(lived, inKitchen)).toEqual([uah(34990)]);
+    expect(total(run(lived, del(T + 2000, KITCHEN, REMOVE)))).toEqual([uah(40000 - 34990)]);
   });
 });

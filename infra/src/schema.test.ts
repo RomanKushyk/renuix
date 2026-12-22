@@ -202,6 +202,7 @@ describe('the schema', () => {
   const node = { id: id(2), parentId: id(1), name: 'Filter', photo: 'p.jpg', sortKey: 'a0' };
   const consumable = {
     ...node,
+    removedFromSpending: true,
     kind: 'consumable',
     interval: { value: 90, unit: 'days' },
     brand: 'Ecosoft',

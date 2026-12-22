@@ -55,7 +55,12 @@ const AnyOp = z.discriminatedUnion('op', [
     parentId: Id,
     sortKey: z.string().min(1).optional(),
   }),
-  z.strictObject({ ...base, op: z.literal('node.delete'), nodeId: Id }),
+  z.strictObject({
+    ...base,
+    op: z.literal('node.delete'),
+    nodeId: Id,
+    removedFromSpending: z.boolean().optional(),
+  }),
   z.strictObject({ ...base, op: z.literal('node.restore'), nodeId: Id }),
   z.strictObject({ ...base, op: z.literal('replacement.log'), replacement: ReplacementSchema }),
   z.strictObject({ ...base, op: z.literal('replacement.edit'), replacementId: Id, fields: Fields }),
@@ -119,9 +124,10 @@ export function emptyHome(homeId: string): HomeState {
 }
 
 const DELETED = 'deleted';
-// Identity and place in the tree: an update never writes them. A move writes the parent and the
-// sort key together, since a sort key orders one parent's children; a reorder is a move.
-const FIXED = new Set(['id', 'kind', 'parentId', 'sortKey', 'consumableId']);
+// Identity, place in the tree and a delete's answer: an update never writes them. A move writes
+// the parent and the sort key together, since a sort key orders one parent's children; a reorder is
+// a move.
+const FIXED = new Set(['id', 'kind', 'parentId', 'sortKey', 'consumableId', 'removedFromSpending']);
 const writable = (schema: z.ZodObject) =>
   new Set(Object.keys(schema.shape).filter((k) => !FIXED.has(k)));
 const HOME_FIELDS = writable(HomeSchema);
@@ -277,7 +283,9 @@ export function apply(state: HomeState, op: Op): ApplyResult {
     case 'node.delete': {
       const node = get(state.nodes, op.nodeId);
       if (!node) return refuse('op.targetNotFound');
-      return putNode(state, write(node, { [DELETED]: true }, op.stamp));
+      // Written with no answer too, or an earlier delete's would stand for this one.
+      const removedFromSpending = op.removedFromSpending || null;
+      return putNode(state, write(node, { [DELETED]: true, removedFromSpending }, op.stamp));
     }
     case 'node.restore': {
       const node = get(state.nodes, op.nodeId);

@@ -184,6 +184,33 @@ describe('POST /mutations', () => {
     }
   });
 
+  // R-REPL-2.
+  it('stores whether a delete took the prices out of the spending, once', async () => {
+    await post(setUp());
+    const answered = [
+      op({ op: 'node.delete', nodeId: KITCHEN, removedFromSpending: true }),
+      op({ op: 'node.delete', nodeId: FILTER }),
+    ];
+    expect(await post(answered)).toEqual(accepted(answered));
+    const [, { nodes }] = await read('/homes/{homeId}/nodes');
+    expect(nodes[KITCHEN]).toMatchObject({
+      value: { ...kitchen, removedFromSpending: true },
+      deleted: true,
+      stamps: { removedFromSpending: answered[0].stamp, deleted: answered[0].stamp },
+    });
+    expect(nodes[FILTER].value).toEqual(filter);
+    expect(nodes[FILTER].stamps.removedFromSpending).toBe(answered[1].stamp);
+
+    const stored = await everything();
+    expect(await post(answered)).toEqual(accepted(answered));
+    expect(await everything()).toEqual(stored);
+
+    const next = op({ op: 'node.delete', nodeId: KITCHEN });
+    expect(await post([next])).toEqual(accepted([next]));
+    const [, after] = await read('/homes/{homeId}/nodes');
+    expect(after.nodes[KITCHEN].value).toEqual(kitchen);
+  });
+
   it("stores a member's edit of the home once, and refuses anyone else's", async () => {
     const ops = setUp();
     await post(ops);

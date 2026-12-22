@@ -40,6 +40,7 @@ export const nodes = pgTable(
     name: text().notNull(),
     photo: text(),
     sortKey: text('sort_key'),
+    removedFromSpending: boolean('removed_from_spending'),
     ...record(),
   },
   (t) => [

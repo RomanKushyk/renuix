@@ -41,6 +41,9 @@ const NodeBase = {
   photo: z.string().min(1).optional(),
   // Fractional index: siblings sort by this string, so a move rewrites one node only.
   sortKey: z.string().min(1).optional(),
+  // A delete's answer, read only while the node is deleted: whether the prices of what
+  // is on it and under it left the spending too (Op model and merge).
+  removedFromSpending: z.boolean().optional(),
 };
 
 const ContainerSchema = z.object({
