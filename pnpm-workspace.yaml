@@ -11,6 +11,10 @@ auditConfig:
     - GHSA-g3hv-75wg-m249
     # Flaws in minimatch.escape(), which fingerprint never calls.
     - GHSA-c859-jr93-m5j4
+    # plist 3, reached only through Expo SDK 58's xcode > simple-plist, which admits no plist 5.
+    # The flaw is in parseBinary(), which plist has only from 5.0.0; simple-plist reads binary
+    # files with bplist-parser. Drop it once `pnpm why plist -r` shows no version below 5.0.1.
+    - GHSA-rwwr-mcmf-whxp
 
 overrides:
   # GHSA-67mh-4wv8-2f99: drizzle-kit declares this deprecated package, pinned to esbuild ~0.18.
