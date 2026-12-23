@@ -1,11 +1,13 @@
 // What the live checks share: a client of the deployed API that holds its session as a browser does.
-//   node infra/scripts/<check>.ts <ApiUrl> <email>
-// A code is typed in, or written to the file named by CODE_FILE.
+//   node infra/scripts/<check>.ts <address> <email>
+// A code is typed in, or written to the file named by CODE_FILE. ORIGIN names another page's origin
+// than the address itself.
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { setTimeout as wait } from 'node:timers/promises';
 
 export const [api, email] = process.argv.slice(2);
+const { ORIGIN = new URL(api).origin } = process.env;
 /** The session's cookie, and the one a Google sign-in holds until it is back. */
 export const session = { cookie: '', flow: '' };
 
@@ -14,6 +16,7 @@ export const call = async (method: string, path: string, body?: object) => {
     method,
     headers: {
       'x-csrf': '1',
+      origin: ORIGIN,
       'content-type': 'application/json',
       cookie: [session.cookie, session.flow].filter(Boolean).join('; '),
     },
@@ -26,7 +29,15 @@ export const call = async (method: string, path: string, body?: object) => {
   const text = await res.text();
   // Every JWT, and Cognito's encrypted refresh token, opens with the base64 of `{"`.
   if (/eyJ[\w-]+\.[\w-]*\./.test(text + set.join())) throw new Error(`${path} answers a token`);
-  for (const c of set) if (!/; HttpOnly/.test(c)) throw new Error(`${path}: a readable cookie`);
+  // Without these, or with a domain, a browser drops a cookie of this name or lets a script read it.
+  for (const c of set) {
+    const parts = c.split('; ');
+    const kept = ['Path=/', 'Secure', 'HttpOnly', 'SameSite=Strict'].every((p) =>
+      parts.includes(p),
+    );
+    if (!kept || /; domain=/i.test(c))
+      throw new Error(`${path}: a cookie a browser would not hold`);
+  }
   return { status: res.status, body: text ? JSON.parse(text) : undefined };
 };
 

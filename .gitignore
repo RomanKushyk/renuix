@@ -8,4 +8,5 @@ coverage/
 .vscode/*
 !.vscode/extensions.json
 infra/dist/
+apps/web/dist/
 infra/.aws-sam/

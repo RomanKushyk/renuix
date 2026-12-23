@@ -1,6 +1,6 @@
 // The live check of the ops API (docs/reference/DEPLOYMENT.md, §5): what PGlite cannot show, two
 // batches at once on Aurora DSQL above all. Each run leaves two test homes behind.
-//   node infra/scripts/api-check.ts <ApiUrl> <email>
+//   node infra/scripts/api-check.ts <address> <email>
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { call, email, expect, readCode, report } from './client.ts';
@@ -84,6 +84,8 @@ report('neither wrote anything', isDeepStrictEqual(await readBack(), stored));
 const within = await post([create(place(), Date.now() + 4 * MINUTE)]);
 report('one four minutes ahead is applied', errorsOf(within)[0] === undefined);
 expect('a home of nobody', await post([create(room)], randomUUID()), 403, 'api.notAMember');
+const strangers = await call('GET', `/homes/${randomUUID()}/nodes`);
+expect('reading a home of nobody', strangers, 403, 'api.notAMember');
 
 // Each pair of moves makes a cycle only together, so exactly one of the two is refused.
 for (let round = 1; round <= 5; round++) {

@@ -491,12 +491,12 @@ Reminders need no server in v1: the phone computes due dates with `packages/core
 | --- | --- | --- |
 | Repo | New repo `renuix`, pnpm workspace: `apps/web`, `apps/mobile`, `packages/core`, `infra/` | Workspace layout, process, gates |
 | Domain logic | `packages/core`: pure TS, zod schemas, wear and reminder logic, returns i18n keys | "Derive, don't schedule" reminders, core is pure |
-| Web | React 19, Vite, TypeScript, Tailwind 4, TanStack Query, Radix, react-hook-form; Amplify hosting | UI kit, two-shell layout, i18n uk/en |
+| Web | React 19, Vite, TypeScript, Tailwind 4, TanStack Query, Radix, react-hook-form; S3 behind CloudFront | UI kit, two-shell layout, i18n uk/en |
 | Mobile | Expo (React Native), Expo Router (file routes and universal links), EAS Build, Submit and Update; expo-camera, expo-notifications; NativeWind | New |
 | API | API Gateway HTTP API + Lambda; reads by resource, writes as typed ops on `POST /mutations` | Op-based write model, repository module |
 | Auth | Cognito Essentials behind an auth relay; passkeys, Google, Apple | Auth relay |
 | Data | Aurora DSQL (Drizzle schema, SQL migrations); S3 for photos | Schema and migration tooling |
-| Region | Europe (Stockholm) `eu-north-1` for every regional resource, so data stays in the EEA; only the Cognito domain's certificate and alert notifications sit in `us-east-1` (`docs/DECISIONS.md`, *Backend region*) | Region |
+| Region | Europe (Stockholm) `eu-north-1` for every regional resource, so data stays in the EEA; only the certificates CloudFront uses and alert notifications sit in `us-east-1` (`docs/DECISIONS.md`, *Backend region*) | Region |
 | Billing | Store billing on mobile; store server notifications to a Lambda that sets the plan | New |
 | Web address | renuix.com (main); renuix.app as an optional redirect |  |
 

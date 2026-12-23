@@ -1,6 +1,6 @@
 # Deployment — the backend on AWS
 
-The backend is one SAM stack per environment, `renuix-backend-<env>`, in Europe (Stockholm) `eu-north-1` (`docs/DECISIONS.md`, *Backend region*), beside one mail stack for the account (§7) and one hand-made secret per environment (§8). GitHub Actions deploys the backend (`.github/workflows/deploy-backend.yml`) on every push to `dev` that touches what the bundle holds. No development machine holds long-lived AWS credentials; the mail stack (§7), a policy edit (§3) and a deploy by hand (§5) may run from one, on a short-lived `aws login` session. Everything on this page is done by hand, in the AWS console, CloudShell or the Cloudflare dashboard. All of it but the mail stack is done once, and nothing in the repo recreates it.
+The backend is one SAM stack per environment, `renuix-backend-<env>`, in Europe (Stockholm) `eu-north-1` (`docs/DECISIONS.md`, *Backend region*), beside one mail stack for the account (§7) and one hand-made secret per environment (§8). The same stack holds the web app's address (§9). GitHub Actions deploys the backend (`.github/workflows/deploy-backend.yml`) on every push to `dev` that touches what the bundle holds. No development machine holds long-lived AWS credentials; the mail stack (§7), a policy edit (§3) and a deploy by hand (§5) may run from one, on a short-lived `aws login` session. Everything on this page is done by hand, in the AWS console, CloudShell or the Cloudflare dashboard. All of it but the mail stack is done once, and nothing in the repo recreates it.
 
 The account is Renuix's own, a standalone account outside any AWS Organization: free tiers count per account or per organization, and the budget below watches the whole account (*Backend shape*).
 
@@ -77,7 +77,9 @@ Settings → Environments → **`dev`**, its deployment branches limited to `dev
 | Kind | Name | Value |
 | --- | --- | --- |
 | Secret | `AWS_BACKEND_ROLE_ARN` | `arn:aws:iam::<account-id>:role/renuix-backend-deploy-dev` |
-| Secret | `AUTH_CERTIFICATE_ARN` | the certificate's ARN (§8) |
+| Secret | `AUTH_CERTIFICATE_ARN` | the auth domain's certificate, its ARN (§8) |
+| Secret | `WEB_CERTIFICATE_ARN` | the web app's certificate, its ARN (§9) |
+| Secret | `WEB_PASSWORD_HASH` | the hash of the password in front of dev's page (§9) |
 | Variable | `AWS_REGION` | `eu-north-1` |
 
 The workflow derives the execution role and the bucket from the account it signs in to, so the account ID appears nowhere in the repo.
@@ -98,10 +100,11 @@ for entry in health migrate auth pre-signup ops; do
 done
 rm -rf dist/migrations && cp -r migrations dist/
 ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-CERTIFICATE=$(aws acm list-certificates --region us-east-1 --output text \
-  --query "CertificateSummaryList[?DomainName=='auth.dev.renuix.com'].CertificateArn")
+certificate() { aws acm list-certificates --region us-east-1 --output text \
+  --query "CertificateSummaryList[?DomainName=='$1'].CertificateArn"; }
 sam deploy --template-file template.yaml --stack-name renuix-backend-dev \
-  --parameter-overrides Environment=dev "AuthCertificateArn=${CERTIFICATE}" \
+  --parameter-overrides Environment=dev "AuthCertificateArn=$(certificate auth.dev.renuix.com)" \
+    "WebCertificateArn=$(certificate dev.renuix.com)" "WebPasswordHash=$WEB_PASSWORD_HASH" \
   --role-arn "arn:aws:iam::${ACCOUNT_ID}:role/renuix-backend-cfn-exec-dev" \
   --s3-bucket "renuix-sam-artifacts-${ACCOUNT_ID}" --s3-prefix dev \
   --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset
@@ -111,19 +114,20 @@ curl -fsS "$(aws cloudformation describe-stacks --stack-name renuix-backend-dev 
   --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)/health"
 ```
 
-It runs as the administrator, but CloudFormation still acts as the execution role, so a missing grant fails here just as it would in the workflow.
+`WEB_PASSWORD_HASH` is the hash of §9; SAM refuses the deploy while it is empty. It runs as the administrator, but CloudFormation still acts as the execution role, so a missing grant fails here just as it would in the workflow.
 
-**The sign-in check** runs a client with a software passkey against the live stack: a code, a wrong code, the session, a passkey registered, listed, used and deleted, a sign-out, a passkey asked for with addresses that have no account. It asks for the code it has sent, and the address must be verified while SES is in the sandbox (§7). It deletes the passkey it registers; the Google check below leaves its own, and Cognito caps the passkeys of one user, so delete that test user now and then.
+**The sign-in check** runs a client with a software passkey against the live stack: a code, a wrong code, the session, a passkey registered, listed, used and deleted, a sign-out, a passkey asked for with addresses that have no account. It runs against the web app's address, so it also shows that CloudFront passes the session's cookie both ways. It asks for the code it has sent, and the address must be verified while SES is in the sandbox (§7). It deletes the passkey it registers; the Google check below leaves its own, and Cognito caps the passkeys of one user, so delete that test user now and then.
 
 ```sh
-node infra/scripts/auth-check.ts <ApiUrl> <address>          # from the root of the clone
-LATE=1 node infra/scripts/auth-check.ts <ApiUrl> <address>   # a right code past its ten minutes
+node infra/scripts/auth-check.ts https://dev.renuix.com <address>          # from the root of the clone
+LATE=1 node infra/scripts/auth-check.ts https://dev.renuix.com <address>   # a right code past its ten minutes
 ```
 
-**The Google check** signs in with Google, registers a passkey on that session, then signs in to the same address with a code and compares the two accounts. The browser's part is by hand: open the URL it prints, pick the account, and paste the address the browser ends on, though nothing answers there. Run it for an address with an account and for one without:
+**The Google check** signs in with Google, registers a passkey on that session, then signs in to the same address with a code and compares the two accounts. The browser's part is by hand: open the URL it prints, pick the account, and paste the address the browser ends on. Run it for an address with an account and for one without, and once with `ORIGIN`, which brings the browser back to the web app's dev server, where nothing has to answer:
 
 ```sh
-node infra/scripts/google-check.ts <ApiUrl> <address>        # from the root of the clone
+node infra/scripts/google-check.ts https://dev.renuix.com <address>        # from the root of the clone
+ORIGIN=http://localhost:3482 node infra/scripts/google-check.ts https://dev.renuix.com <address>
 ```
 
 Google cannot be made to report an address as unverified, so the trigger is asked directly. It must answer `auth.emailUnverified`:
@@ -137,7 +141,7 @@ aws lambda invoke --function-name renuix-backend-dev-pre-signup --cli-binary-for
 **The ops API check** signs in with a code the same way, then writes a home, reads it back, replays the batch, tries the refusals, sends two conflicting moves at once and a batch too large to store. Each run leaves two test homes on dev:
 
 ```sh
-node infra/scripts/api-check.ts <ApiUrl> <address>           # from the root of the clone
+node infra/scripts/api-check.ts https://dev.renuix.com <address>           # from the root of the clone
 ```
 
 **The recovery check:** `RecoveryPeriodInDays` is `35` and `DeletionProtectionEnabled` is `true`. Cloud Control answers with the service's own schema, where `aws dsql get-cluster` from an older CLI leaves the field out:
@@ -234,7 +238,7 @@ aws sesv2 send-email --from-email-address no-reply@renuix.com \
 
 Once per environment, before the first deploy that has it (*Auth*). In this order, for dev:
 
-1. **DNS.** In Cloudflare, an `A` record `dev` → `192.0.2.1`, **DNS only**, unless `dev.renuix.com` already resolves. Cognito refuses a domain whose parent does not; the address itself does not matter to it.
+1. **DNS.** In Cloudflare, an `A` record `dev` → `192.0.2.1`, **DNS only**, unless `dev.renuix.com` already resolves. Cognito refuses a domain whose parent does not; the address itself does not matter to it, and §9 replaces the record.
 2. **The certificate**, in `us-east-1`, the one region CloudFront takes them from: `aws acm request-certificate --region us-east-1 --domain-name auth.dev.renuix.com --validation-method DNS`, then its validation CNAME in Cloudflare, **DNS only**. Its ARN goes into the GitHub environment (§4).
 3. **The Google client.** In the Google Cloud console, a project for this environment alone, as Google asks. Google Auth Platform: audience External, left in Testing with the testers' accounts listed; authorized domain `renuix.com`. A client of type Web application with the one redirect URI `https://auth.dev.renuix.com/oauth2/idpresponse`.
 4. **The secret**, in CloudShell in `eu-north-1`. It asks for the two values, so neither reaches the shell's history:
@@ -252,7 +256,47 @@ rm google.json && unset ID SECRET
 
 **Changing the secret.** CloudFormation reads it only when the provider itself changes, so a new value alone never reaches Cognito. Add a second secret to the Google client, store it with `aws secretsmanager put-secret-value --secret-id renuix/dev/google --secret-string file://google.json`, name its version in the two references in `template.yaml` (`…:SecretString:client_secret::<version-id>`) and deploy. Disable the old one at Google once the check passes.
 
-## 9. Failure playbook
+## 9. The web app's address
+
+`dev.renuix.com` answers with the page and the API (*Backend shape*). Once per environment, for dev:
+
+1. **The certificate**, in `us-east-1`: `aws acm request-certificate --region us-east-1 --domain-name dev.renuix.com --validation-method DNS`, then its validation CNAME in Cloudflare, **DNS only**. Its ARN goes into the GitHub environment (§4).
+2. **The execution role's file** (§3) and **the password** (below), then **deploy** (§5).
+3. **DNS.** Replace the placeholder record of §8 with a CNAME `dev` → the stack's `WebTarget` output, **DNS only**.
+
+**The password** in front of dev's page is one user and password for everybody, kept in the owner's password manager. The stack takes only the hash of the header a browser sends, so a lost password is replaced, not read back. Make it random, of eight ASCII characters or more: the hash has no salt. To set or change it, in Git Bash, then deploy:
+
+```sh
+read -rp 'User: ' user && read -rsp 'Password: ' password && echo
+[ -n "$user" ] && [ -n "$password" ] &&
+  WEB_PASSWORD_HASH=$(printf 'Basic %s' "$(printf '%s:%s' "$user" "$password" | base64 -w0)" | sha256sum | cut -d' ' -f1) &&
+  printf %s "$WEB_PASSWORD_HASH" | GH_CONFIG_DIR="$HOME/.quirenote/gh-config" gh secret set WEB_PASSWORD_HASH --env dev
+unset user password
+```
+
+The function answers before the bucket does, so a file that must be public, such as one in `.well-known/` for the mobile app's passkeys, needs an exception in it.
+
+**The page** is whatever lies in the bucket the stack names as `WebBucketName`, `index.html` first. The files in `assets/` carry a hash in their names, so they may be kept for a year; the rest is asked for anew. By hand, from the root of the clone:
+
+```sh
+BUCKET=$(aws cloudformation describe-stacks --stack-name renuix-backend-dev \
+  --query "Stacks[0].Outputs[?OutputKey=='WebBucketName'].OutputValue" --output text)
+pnpm --filter @renuix/web exec vite build
+aws s3 cp apps/web/dist/assets "s3://$BUCKET/assets" --recursive \
+  --cache-control 'public, max-age=31536000, immutable'
+aws s3 cp apps/web/dist "s3://$BUCKET" --recursive --exclude 'assets/*' --cache-control no-cache
+```
+
+**The check:** 401 without the password, then the page, the same page at an address inside the app (curl asks for the password), and the API's own `auth.sessionExpired`:
+
+```sh
+curl -sI https://dev.renuix.com/ | grep -iE '^(HTTP|www-authenticate)'
+curl -sI -u <user> https://dev.renuix.com/ | grep -iE '^(HTTP|content-type|content-security-policy)'
+curl -sI -u <user> https://dev.renuix.com/rooms/any | grep -iE '^(HTTP|content-type)'
+curl -s https://dev.renuix.com/homes/none/nodes
+```
+
+## 10. Failure playbook
 
 | Symptom | Cause and fix |
 | --- | --- |
@@ -264,7 +308,10 @@ rm google.json && unset ID SECRET
 | A migration fails with `already exists` | An earlier run died between a statement and its record in `drizzle.__drizzle_migrations`. Check that the object matches the SQL, then, connected as `admin`, drop it if it is empty or insert its record by hand; deploy again |
 | Deploy green, `/health` fails | The route or the bundle: the `build` job's smoke test, and the function's log group `/aws/lambda/renuix-backend-dev-health` |
 | `POST /auth/…` answers `auth.unavailable` | The cause is in the log group `/aws/lambda/renuix-backend-dev-auth`; the client is never told it. `the linking trigger failed` there means it is in `/aws/lambda/renuix-backend-dev-pre-signup` |
-| `Custom domain is not a valid subdomain` during a deploy | `dev.renuix.com` does not resolve (§8) |
+| `Custom domain is not a valid subdomain` during a deploy | `dev.renuix.com` does not resolve (§8, §9). AWS asks for an A record and does not say whether a CNAME that leads to one will do: if the name resolves and the error stays, put the A record of §8 back for that deploy |
+| A page's address answers `AccessDenied` in XML | The bucket has no such file: `index.html` was not uploaded (§9), or the address ends in something that looks like a file extension |
+| `WebPasswordHash= is not a valid format` | The secret `WEB_PASSWORD_HASH` is missing: set it (§9) and deploy |
+| Dev's page refuses the right password | The deployed hash is of another pair: set it again (§9) and deploy |
 | Google answers `redirect_uri_mismatch` | The Google client lacks the URI of §8, to the letter |
 | Every Google sign-in answers `auth.googleRefused` | The relay logs the error Cognito came back with. After a change of the secret, check that the provider was deployed with it (§8) |
 | `POST /mutations` or a read answers `api.unavailable` | The cause is in the log group `/aws/lambda/renuix-backend-dev-ops`; the client is never told it |

@@ -1,5 +1,5 @@
 // The live check of the relay (docs/reference/DEPLOYMENT.md, §5): a client with a software passkey.
-//   node infra/scripts/auth-check.ts <ApiUrl> <email>
+//   node infra/scripts/auth-check.ts <address> <email>
 // The code is typed in, or written to the file named by CODE_FILE. With LATE=1 it only checks that
 // a code is refused past its ten minutes.
 import { randomUUID } from 'node:crypto';

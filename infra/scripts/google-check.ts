@@ -1,8 +1,9 @@
 // The live check of the Google sign-in (docs/reference/DEPLOYMENT.md, §5): that it and an emailed
 // code open one account, and that it can register a passkey.
-//   node infra/scripts/google-check.ts <ApiUrl> <email>
+//   node infra/scripts/google-check.ts <address> <email>
 // The browser's part is done by hand: open the URL, pick the account, and paste the address the
-// browser ends on, which no page needs to answer. CALLBACK_FILE names a file to read it from.
+// browser ends on, which no page needs to answer. CALLBACK_FILE names a file to read it from. With
+// ORIGIN=http://localhost:3482 the browser comes back to the dev server's address instead.
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 import { ask, call, email, expect, readCode, report, session } from './client.ts';

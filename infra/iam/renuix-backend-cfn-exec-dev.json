@@ -222,6 +222,90 @@
       "Resource": "arn:aws:cloudformation:eu-north-1:aws:transform/Serverless-2016-10-31"
     },
     {
+      "Sid": "WebBucket",
+      "Effect": "Allow",
+      "Action": [
+        "s3:CreateBucket",
+        "s3:DeleteBucket",
+        "s3:ListBucket",
+        "s3:GetBucketPublicAccessBlock",
+        "s3:PutBucketPublicAccessBlock",
+        "s3:GetBucketPolicy",
+        "s3:PutBucketPolicy",
+        "s3:DeleteBucketPolicy",
+        "s3:GetBucketTagging",
+        "s3:PutBucketTagging",
+        "s3:ListTagsForResource",
+        "s3:TagResource",
+        "s3:UntagResource"
+      ],
+      "Resource": "arn:aws:s3:::renuix-web-dev-${aws:PrincipalAccount}"
+    },
+    {
+      "Sid": "WebDistribution",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:GetDistribution",
+        "cloudfront:GetDistributionConfig",
+        "cloudfront:DeleteDistribution",
+        "cloudfront:ListTagsForResource",
+        "cloudfront:TagResource",
+        "cloudfront:UntagResource"
+      ],
+      "Resource": "arn:aws:cloudfront::*:distribution/*",
+      "Condition": { "StringEquals": { "aws:ResourceTag/env": "dev" } }
+    },
+    {
+      "Sid": "WebPageFunction",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:DescribeFunction",
+        "cloudfront:GetFunction",
+        "cloudfront:UpdateFunction",
+        "cloudfront:PublishFunction",
+        "cloudfront:DeleteFunction",
+        "cloudfront:ListTagsForResource",
+        "cloudfront:TagResource",
+        "cloudfront:UntagResource"
+      ],
+      "Resource": "arn:aws:cloudfront::*:function/renuix-backend-dev-*"
+    },
+    {
+      "Sid": "CreateOwnWebResources",
+      "Effect": "Allow",
+      "Action": ["cloudfront:CreateDistribution", "cloudfront:CreateFunction"],
+      "Resource": "*",
+      "Condition": { "StringEquals": { "aws:RequestTag/env": "dev" } }
+    },
+    {
+      "Sid": "TagANewDistribution",
+      "Effect": "Allow",
+      "Action": "cloudfront:TagResource",
+      "Resource": "arn:aws:cloudfront::*:distribution/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/env": "dev"
+        },
+        "Null": {
+          "aws:ResourceTag/env": "true"
+        }
+      }
+    },
+    {
+      "Sid": "WebAccessAndHeadersHaveNoNameOrTag",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:CreateOriginAccessControl",
+        "cloudfront:GetOriginAccessControl",
+        "cloudfront:DeleteOriginAccessControl",
+        "cloudfront:CreateResponseHeadersPolicy",
+        "cloudfront:GetResponseHeadersPolicy",
+        "cloudfront:UpdateResponseHeadersPolicy",
+        "cloudfront:DeleteResponseHeadersPolicy"
+      ],
+      "Resource": "*"
+    },
+    {
       "Sid": "NoResourceLevelSupport",
       "Effect": "Allow",
       "Action": [

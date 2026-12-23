@@ -159,11 +159,11 @@ export const createRelay = (deps: {
   now: () => number;
   /** The pool's own domain, which only a Google sign-in goes through. */
   domain: string;
-  /** Where Cognito sends the browser back to: a page of the client's, which calls the relay. */
-  callback: string;
+  /** Where Cognito may send the browser back to: a page of each client, which calls the relay. */
+  callbacks: string[];
   fetch: typeof fetch;
 }) => {
-  const { idp, db, pool, client, secret, now, domain, callback, fetch } = deps;
+  const { idp, db, pool, client, secret, now, domain, callbacks, fetch } = deps;
 
   const identified = async (username: string) => {
     const hash = createHmac('sha256', await secret()).update(username + client);
@@ -240,8 +240,15 @@ export const createRelay = (deps: {
     return signedIn(event, body.email, AuthenticationResult);
   };
 
+  /** The return page on the origin that asks, which a browser names on every POST. */
+  const callbackOf = (event: ApiEvent) => {
+    const found = callbacks.find((url) => new URL(url).origin === event.headers.origin);
+    if (!found) throw new Refusal('auth.requestInvalid');
+    return found;
+  };
+
   /** Cognito's token endpoint, which no SDK command covers. */
-  const redeem = async (code: string, verifier: string) => {
+  const redeem = async (code: string, verifier: string, callback: string) => {
     const res = await fetch(`https://${domain}/oauth2/token`, {
       method: 'POST',
       headers: { authorization: `Basic ${btoa(`${client}:${await secret()}`)}` },
@@ -353,13 +360,13 @@ export const createRelay = (deps: {
       await removePasskeys(db, userId, [id]);
       return answer(204);
     },
-    'POST /auth/google/start': async () => {
+    'POST /auth/google/start': async (event) => {
       const [state, verifier] = [1, 2].map(() => randomBytes(32).toString('base64url'));
       const url = new URL(`https://${domain}/oauth2/authorize`);
       url.search = new URLSearchParams({
         response_type: 'code',
         client_id: client,
-        redirect_uri: callback,
+        redirect_uri: callbackOf(event),
         // Named, so Cognito sends the browser straight on and shows no page of its own.
         identity_provider: 'Google',
         // The last scope is what registering a passkey takes.
@@ -389,7 +396,7 @@ export const createRelay = (deps: {
       }
       const [state, verifier] = cookieIn(event, FLOW)?.split('.') ?? [];
       if (!verifier || body.state !== state) throw new Refusal('auth.googleRefused');
-      const tokens = await redeem(body.code, verifier);
+      const tokens = await redeem(body.code, verifier, callbackOf(event));
       const google = claimsOf(GoogleClaims, tokens.id_token);
       if (!google.email_verified) throw new Refusal('auth.emailUnverified');
       const res = await signedIn(event, google.email, { AccessToken: tokens.access_token });
@@ -425,12 +432,12 @@ const pool = process.env.USER_POOL_ID!;
 const client = process.env.USER_POOL_CLIENT_ID!;
 const secret = secretOf(idp, pool, client);
 const domain = process.env.AUTH_DOMAIN!;
-const callback = process.env.AUTH_CALLBACK!;
 
 export const handler = async (event: ApiEvent) => {
   const db = drizzle({ connection: { host: process.env.DSQL_ENDPOINT!, user: 'relay' } });
   try {
-    const deps = { idp, db, pool, client, secret, now: Date.now, domain, callback, fetch };
+    const callbacks = process.env.AUTH_CALLBACKS!.split(',');
+    const deps = { idp, db, pool, client, secret, now: Date.now, domain, callbacks, fetch };
     return await createRelay(deps)(event);
   } finally {
     await db.$client.end();

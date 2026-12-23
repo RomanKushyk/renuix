@@ -18,6 +18,9 @@ const DAY = 24 * HOUR;
 // Shaped like Cognito's: a UUID whose variant bits are not RFC 9562's.
 const SUB = '00000000-0000-7000-0000-000000000001';
 const EMAIL = 'olena@example.com';
+// The web app's two addresses on dev.
+const DEPLOYED = 'https://dev.renuix.com';
+const LOCAL = 'http://localhost:3482';
 const jwt = (claims: object) =>
   `eyJhbGciOiJSUzI1NiJ9.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.c2lnbmF0dXJl`;
 const TOKENS = {
@@ -94,27 +97,35 @@ const relay = createRelay({
   secret: async () => 'secret',
   now: () => clock,
   domain: 'auth.dev.renuix.com',
-  callback: 'http://localhost:3482/auth/callback',
+  callbacks: [`${DEPLOYED}/sign-in/google`, `${LOCAL}/sign-in/google`],
   fetch: async (url, init) => {
     redeemed.push([String(url), init!]);
     return tokenEndpoint();
   },
 });
 
-const call = (routeKey: string, body?: unknown, cookies: string[] = [], agent?: string) =>
+const callFrom = (
+  origin: string | undefined,
+  routeKey: string,
+  body?: unknown,
+  cookies: string[] = [],
+  agent?: string,
+) =>
   relay({
     routeKey,
-    headers: { 'x-csrf': '1', 'user-agent': agent },
+    headers: { 'x-csrf': '1', 'user-agent': agent, origin },
     cookies,
     body: body === undefined ? undefined : JSON.stringify(body),
   } satisfies ApiEvent);
+const call = (routeKey: string, body?: unknown, cookies?: string[], agent?: string) =>
+  callFrom(DEPLOYED, routeKey, body, cookies, agent);
 const signIn = async () => {
   const res = await call('POST /auth/code/verify', CODE);
   return [res.cookies![0].split(';')[0]];
 };
 /** A Google sign-in up to Cognito's redirect back: the URL it left for and the flow's cookie. */
-const leaveForGoogle = async () => {
-  const start = await call('POST /auth/google/start');
+const leaveForGoogle = async (origin = DEPLOYED) => {
+  const start = await callFrom(origin, 'POST /auth/google/start');
   const url = new URL(JSON.parse(start.body!).url);
   const flow = start.cookies![0].split(';')[0];
   return { start, url, flow, state: url.searchParams.get('state')! };
@@ -529,7 +540,7 @@ describe('a Google sign-in', () => {
     expect(sent).toEqual({
       response_type: 'code',
       client_id: 'client',
-      redirect_uri: 'http://localhost:3482/auth/callback',
+      redirect_uri: 'https://dev.renuix.com/sign-in/google',
       identity_provider: 'Google',
       scope: 'openid email aws.cognito.signin.user.admin',
       prompt: 'select_account',
@@ -565,11 +576,41 @@ describe('a Google sign-in', () => {
       grant_type: 'authorization_code',
       client_id: 'client',
       code: 'the-code',
-      redirect_uri: 'http://localhost:3482/auth/callback',
+      redirect_uri: 'https://dev.renuix.com/sign-in/google',
     });
     expect(createHash('sha256').update(code_verifier).digest('base64url')).toBe(
       url.searchParams.get('code_challenge'),
     );
+  });
+
+  it.each([DEPLOYED, LOCAL])('begun on %s returns there', async (origin) => {
+    const { url, flow, state } = await leaveForGoogle(origin);
+    expect(url.searchParams.get('redirect_uri')).toBe(`${origin}/sign-in/google`);
+    const body = { state, code: 'the-code' };
+    const res = await callFrom(origin, 'POST /auth/google/verify', body, [flow]);
+    expect(res.statusCode).toBe(200);
+    // Cognito refuses a code redeemed with another address than it was sent to.
+    const form = redeemed[0][1].body as URLSearchParams;
+    expect(form.get('redirect_uri')).toBe(`${origin}/sign-in/google`);
+  });
+
+  it.each([
+    'https://example.com',
+    'https://dev.renuix.com.example.com',
+    'http://dev.renuix.com',
+    'http://localhost:3481',
+    'null',
+    undefined,
+  ])('from %s is refused at either end', async (origin) => {
+    const start = await callFrom(origin, 'POST /auth/google/start');
+    expect([start.statusCode, keyOf(start)]).toEqual([400, 'auth.requestInvalid']);
+    expect(start.cookies).toBeUndefined();
+
+    const { flow, state } = await leaveForGoogle();
+    const body = { state, code: 'the-code' };
+    const verify = await callFrom(origin, 'POST /auth/google/verify', body, [flow]);
+    expect([verify.statusCode, keyOf(verify)]).toEqual([400, 'auth.requestInvalid']);
+    expect(redeemed).toEqual([]);
   });
 
   it('is refused for a flow this client did not begin, and redeems nothing', async () => {

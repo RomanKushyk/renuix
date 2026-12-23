@@ -7,24 +7,35 @@ Parameters:
   Environment:
     Type: String
     AllowedValues: [dev, prod]
-  # An ACM certificate from N. Virginia, the one region CloudFront takes them from [Backend region].
-  # Its ARN names the account, so it comes from the deploy.
+  # ACM certificates from N. Virginia, the one region CloudFront takes them from [Backend region].
+  # Their ARNs name the account, so they come from the deploy.
   AuthCertificateArn:
     Type: String
+  WebCertificateArn:
+    Type: String
+  # What opens the page on dev: the SHA-256 of the whole `Authorization` header a browser sends.
+  # A dev stack created without it lets nobody in. Production never asks [Backend shape].
+  WebPasswordHash:
+    Type: String
+    Default: ''
+    NoEcho: true
+    AllowedPattern: '^([0-9a-f]{64})?$'
 
 Mappings:
-  # Where a Google sign-in goes out and comes back, which no other sign-in does [Auth].
   Hosts:
     dev:
+      # The page and the API, and the passkey domain.
+      Web: dev.renuix.com
+      # Where a Google sign-in goes out and comes back, which no other sign-in does [Auth].
       Auth: auth.dev.renuix.com
-      # The web app's dev server; its port is in apps/web/vite.config.ts.
-      Callback: http://localhost:3482/auth/callback
+      Callbacks:
+        - https://dev.renuix.com/sign-in/google
+        # The web app's dev server; its port is in apps/web/vite.config.ts.
+        - http://localhost:3482/sign-in/google
     prod:
+      Web: renuix.com
       Auth: auth.renuix.com
-      Callback: https://renuix.com/auth/callback
-
-Conditions:
-  IsProd: !Equals [!Ref Environment, prod]
+      Callbacks: [https://renuix.com/sign-in/google]
 
 Globals:
   Function:
@@ -141,7 +152,7 @@ Resources:
           # Cognito refuses a pool without PASSWORD; no user has one and no route takes one.
           AllowedFirstAuthFactors: [PASSWORD, EMAIL_OTP, WEB_AUTHN]
       # Permanent in effect: a passkey answers only the domain it was registered for.
-      WebAuthnRelyingPartyID: !If [IsProd, renuix.com, dev.renuix.com]
+      WebAuthnRelyingPartyID: !FindInMap [Hosts, !Ref Environment, Web]
       WebAuthnUserVerification: required
       # Cognito emails a sign-in code only through SES; the identity is the mail stack's.
       EmailConfiguration:
@@ -167,7 +178,7 @@ Resources:
       AllowedOAuthFlows: [code]
       # The last is what registering a passkey takes; a code sign-in's token has it unasked.
       AllowedOAuthScopes: [openid, email, aws.cognito.signin.user.admin]
-      CallbackURLs: [!FindInMap [Hosts, !Ref Environment, Callback]]
+      CallbackURLs: !FindInMap [Hosts, !Ref Environment, Callbacks]
       # Minutes a code or a passkey challenge lives.
       AuthSessionValidity: 10
       PreventUserExistenceErrors: ENABLED
@@ -275,7 +286,7 @@ Resources:
           USER_POOL_ID: !Ref UserPool
           USER_POOL_CLIENT_ID: !Ref UserPoolClient
           AUTH_DOMAIN: !Ref UserPoolDomain
-          AUTH_CALLBACK: !FindInMap [Hosts, !Ref Environment, Callback]
+          AUTH_CALLBACKS: !Join [',', !FindInMap [Hosts, !Ref Environment, Callbacks]]
       Policies:
         - Statement:
             - Sid: ConnectAsRelay
@@ -366,9 +377,173 @@ Resources:
           Type: HttpApi
           Properties: { ApiId: !Ref Api, Method: GET, Path: '/homes/{homeId}/coefficients' }
 
+  # The built web app; a deploy of its own fills it.
+  WebBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      # Bucket names are shared by every AWS account, so ours has the account in it.
+      BucketName: !Sub 'renuix-web-${Environment}-${AWS::AccountId}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  WebBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref WebBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub '${WebBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${WebDistribution}'
+
+  WebBucketAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub 'renuix-backend-${Environment}-web'
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  # The app draws every address of its own from one page. Not an error page: that would hold for the
+  # API's paths too and hide its errors.
+  WebPageFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub 'renuix-backend-${Environment}-web-page'
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Dev asks for a password, and an address with no file extension is the page
+        Runtime: cloudfront-js-2.0
+      FunctionCode: !Sub |
+        var crypto = require('crypto');
+        function allowed(headers) {
+          if ('${Environment}' === 'prod') return true;
+          var sent = headers.authorization ? headers.authorization.value : '';
+          return crypto.createHash('sha256').update(sent).digest('hex') === '${WebPasswordHash}';
+        }
+        function handler(event) {
+          var request = event.request;
+          if (!allowed(request.headers)) {
+            return {
+              statusCode: 401,
+              statusDescription: 'Unauthorized',
+              headers: { 'www-authenticate': { value: 'Basic realm="Renuix dev"' } }
+            };
+          }
+          if (!/\.[^/]+$/.test(request.uri)) request.uri = '/index.html';
+          return request;
+        }
+      Tags:
+        - Key: env
+          Value: !Ref Environment
+
+  WebHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub 'renuix-backend-${Environment}-web'
+        SecurityHeadersConfig:
+          # Styles alone may be inline: Radix's dialog writes one that holds the page still, and its
+          # text changes with the scrollbar's width, so no hash can name it [Backend shape].
+          ContentSecurityPolicy:
+            Override: true
+            ContentSecurityPolicy: >-
+              default-src 'none';
+              script-src 'self';
+              style-src 'self' 'unsafe-inline';
+              img-src 'self';
+              font-src 'self';
+              connect-src 'self';
+              base-uri 'none';
+              form-action 'self';
+              frame-ancestors 'none'
+          StrictTransportSecurity: { Override: true, AccessControlMaxAgeSec: 31536000 }
+          ContentTypeOptions: { Override: true }
+          # Google's code is in the address of the page it returns to (RFC 9700, 4.2.4).
+          ReferrerPolicy: { Override: true, ReferrerPolicy: same-origin }
+
+  # The page and the API on one host, which the session cookie and the passkeys need [Backend shape].
+  WebDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: !Sub 'renuix-backend-${Environment}: the web app and its API'
+        Enabled: true
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        # Europe and North America, the cheapest.
+        PriceClass: PriceClass_100
+        Aliases: [!FindInMap [Hosts, !Ref Environment, Web]]
+        ViewerCertificate:
+          AcmCertificateArn: !Ref WebCertificateArn
+          # By name: an address of its own for the certificate costs by the month (R-NFR-9).
+          SslSupportMethod: sni-only
+          MinimumProtocolVersion: TLSv1.2_2021
+        Origins:
+          - Id: page
+            DomainName: !GetAtt WebBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt WebBucketAccess.Id
+            # Empty, but CloudFront asks for it beside an access control.
+            S3OriginConfig: { OriginAccessIdentity: '' }
+          - Id: api
+            DomainName: !Sub '${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+        DefaultCacheBehavior:
+          TargetOriginId: page
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          # AWS's CachingOptimized: as long as the file's own cache-control says.
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          ResponseHeadersPolicyId: !Ref WebHeaders
+          FunctionAssociations:
+            - EventType: viewer-request
+              FunctionARN: !GetAtt WebPageFunction.FunctionARN
+        # The API's paths, which no page may have. A new route needs its line here; the test asks.
+        # The policies are AWS's CachingDisabled, and AllViewerExceptHostHeader: API Gateway answers
+        # its own host alone, and everything else of the request passes.
+        CacheBehaviors:
+          - PathPattern: /auth/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+          - PathPattern: /homes*
+            TargetOriginId: api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+          - PathPattern: /mutations
+            TargetOriginId: api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+      Tags:
+        # Its id is generated: the IAM policies reach it through this tag.
+        - Key: env
+          Value: !Ref Environment
+
 Outputs:
   ApiUrl:
     Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
   # What the DNS record of the auth domain points at; Cognito names it, so it is read, not built.
   AuthDomainTarget:
     Value: !GetAtt UserPoolDomain.CloudFrontDistribution
+  # What the DNS record of the web app's host points at.
+  WebTarget:
+    Value: !GetAtt WebDistribution.DomainName
+  WebBucketName:
+    Value: !Ref WebBucket
