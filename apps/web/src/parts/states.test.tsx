@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ChangeError, Empty, Loading, Offline, Waiting } from './states';
+import { ChangeError, Empty, Loading, NotLoaded, Offline, Waiting } from './states';
 
 beforeEach(() => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en']);
@@ -44,6 +44,22 @@ describe('a change that was not saved', () => {
     const onStep = vi.fn();
     render(<ChangeError change="replaced" error={error} onStep={onStep} />);
     expect(screen.getByRole('alert').textContent).toContain(words);
+    fireEvent.click(screen.getByRole('button', { name: step }));
+    expect(onStep).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a read that failed', () => {
+  it.each([
+    ['api.unavailable', false, "Not loaded. The server isn't responding.", 'Try again'],
+    ['api.unavailable', true, "Not updated. The server isn't responding.", 'Try again'],
+    ['auth.sessionExpired', false, 'Not loaded. Your session has ended. Sign in again.', 'Sign in'],
+    ['auth.sessionExpired', true, 'Not updated. Your session has ended. Sign in again.', 'Sign in'],
+    ['api.notAMember', false, 'You no longer have access to this home.', 'Refresh'],
+  ])('%s, with older data %s, says what is wrong and what to do', (error, older, words, step) => {
+    const onStep = vi.fn();
+    render(<NotLoaded error={error} older={older} onStep={onStep} />);
+    expect(screen.getByRole('alert').textContent).toBe(words + step);
     fireEvent.click(screen.getByRole('button', { name: step }));
     expect(onStep).toHaveBeenCalledTimes(1);
   });

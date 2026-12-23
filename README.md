@@ -29,7 +29,7 @@ Requires Node 22+ and pnpm 10.
 ```sh
 pnpm install
 pnpm mobile        # Expo dev server; open in Expo Go or a dev build
-pnpm web           # the web app, http://localhost:3482
+pnpm web           # the web app, http://localhost:3482; its API calls go to dev.renuix.com
 pnpm --filter @renuix/web build   # what dev.renuix.com serves, into apps/web/dist
 pnpm lint
 pnpm typecheck

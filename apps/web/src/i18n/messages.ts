@@ -75,6 +75,8 @@ export const en = {
     },
   },
   loading: 'Loading',
+  notLoaded: 'Not loaded.',
+  notUpdated: 'Not updated.',
   empty: {
     nothingYet: {
       title: 'Your supplies will be here',
@@ -257,6 +259,8 @@ export const uk: Dict = {
     },
   },
   loading: 'Завантажуємо',
+  notLoaded: 'Не завантажено.',
+  notUpdated: 'Не оновлено.',
   empty: {
     nothingYet: {
       title: 'Тут будуть ваші запаси',

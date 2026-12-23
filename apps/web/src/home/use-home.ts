@@ -1,0 +1,209 @@
+import {
+  apply,
+  type Coefficient,
+  type Entry,
+  type Home,
+  type HomeState,
+  type Op,
+  type Replacement,
+  type Stamp,
+  type TreeNode,
+} from '@renuix/core';
+import {
+  onlineManager,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+  type UseQueryResult,
+} from '@tanstack/react-query';
+import { useMemo, useSyncExternalStore } from 'react';
+import { SILENT_RETRIES, read, type ApiError } from './api';
+import {
+  createOutbox,
+  partOf,
+  tick,
+  type Box,
+  type Change,
+  type Outbox,
+  type Part,
+  type Unsaved,
+  type Views,
+} from './outbox';
+
+/** One read's records, and when it began. */
+interface Read<T> {
+  readonly begun: number;
+  readonly records: Readonly<Record<string, Entry<T>>>;
+}
+interface Reads {
+  readonly homes?: Read<Home>;
+  readonly nodes?: Read<TreeNode>;
+  readonly replacements?: Read<Replacement>;
+  readonly coefficients?: Read<Coefficient>;
+}
+
+const HOMES = ['homes'];
+
+/** A read of the API. Only a server that does not answer is asked again: a refusal would repeat. */
+const reading = <T>(path: string, name: Part, queryKey: string[]) => ({
+  queryKey,
+  queryFn: async (): Promise<Read<T>> => {
+    const begun = tick();
+    return { begun, records: await read<Entry<T>>(path, name) };
+  },
+  retry: (failures: number, error: ApiError) =>
+    error.key === 'api.unavailable' && failures < SILENT_RETRIES,
+});
+
+const outboxes = new WeakMap<QueryClient, Map<string, Outbox>>();
+/** The page's one outbox for a home, whichever screens are open. */
+function outboxOf(queryClient: QueryClient, homeId: string): Outbox {
+  const own = outboxes.get(queryClient) ?? new Map<string, Outbox>();
+  outboxes.set(queryClient, own);
+  const outbox =
+    own.get(homeId) ??
+    createOutbox(homeId, (written) => {
+      if (written === null) return void queryClient.invalidateQueries({ queryKey: HOMES });
+      for (const part of written)
+        void queryClient.invalidateQueries({
+          queryKey: part === 'homes' ? HOMES : [...HOMES, homeId, part],
+          exact: true,
+        });
+    });
+  own.set(homeId, outbox);
+  return outbox;
+}
+
+/** The last reads with the changes they do not show yet applied to them. */
+function viewsOf(homeId: string, reads: Reads, { changes, trouble }: Box): Views {
+  const isNeeded = ({ op, storedAt }: Change) => {
+    const part = partOf(op);
+    const begun = part === 'labels' ? undefined : reads[part]?.begun;
+    return storedAt === undefined || begun === undefined || begun < storedAt;
+  };
+  // An op that no longer fits what was read is left to the server, which decides.
+  const withOps = (state: HomeState, ops: readonly Change[]) =>
+    ops.reduce((before, { op }) => {
+      const result = apply(before, op);
+      return result.ok ? result.state : before;
+    }, state);
+
+  const needed = changes.filter(isNeeded);
+  const stored = withOps(
+    {
+      homeId,
+      home: reads.homes?.records[homeId] ?? null,
+      nodes: reads.nodes?.records ?? {},
+      replacements: reads.replacements?.records ?? {},
+      labels: {},
+      coefficients: reads.coefficients?.records ?? {},
+    },
+    needed.filter(({ storedAt }) => storedAt !== undefined),
+  );
+  // Refused for a fast clock, they are taken back until the person tries again [Shared parts].
+  const isHeld = trouble === 'op.stampAhead';
+  const unsent = needed.filter(({ storedAt }) => storedAt === undefined);
+  return { stored, shown: isHeld ? stored : withOps(stored, unsent), isNeeded };
+}
+
+const statusOf = ({ data, error }: UseQueryResult<unknown, ApiError>, otherwise?: string) => ({
+  /** Something was read, now or before. */
+  known: data !== undefined,
+  /** The key of why the last try brought nothing. */
+  error: error?.key ?? otherwise ?? null,
+});
+
+/** One home as the page shows it, and the way to change it. */
+export function useHome(homeId: string) {
+  const queryClient = useQueryClient();
+  const outbox = outboxOf(queryClient, homeId);
+  const box = useSyncExternalStore(outbox.subscribe, outbox.get);
+  const offline = !useSyncExternalStore(
+    (changed) => onlineManager.subscribe(changed),
+    () => onlineManager.isOnline(),
+  );
+
+  const homes = useQuery<Read<Home>, ApiError>(reading<Home>('/homes', 'homes', HOMES));
+  // A home the server does not have yet, or not for this person, is answered with a refusal.
+  const enabled = homes.data !== undefined && Object.hasOwn(homes.data.records, homeId);
+  const part = <T>(name: Part) => ({
+    ...reading<T>(`/homes/${homeId}/${name}`, name, [...HOMES, homeId, name]),
+    enabled,
+  });
+  const nodes = useQuery<Read<TreeNode>, ApiError>(part<TreeNode>('nodes'));
+  const replacements = useQuery<Read<Replacement>, ApiError>(part<Replacement>('replacements'));
+  const coefficients = useQuery<Read<Coefficient>, ApiError>(part<Coefficient>('coefficients'));
+
+  const { shown, isNeeded } = useMemo(
+    () =>
+      viewsOf(
+        homeId,
+        {
+          homes: homes.data,
+          nodes: nodes.data,
+          replacements: replacements.data,
+          coefficients: coefficients.data,
+        },
+        box,
+      ),
+    [homeId, homes.data, nodes.data, replacements.data, coefficients.data, box],
+  );
+
+  /** As they are now, not at the last render: two changes may come from one press. */
+  const views = () => {
+    const last = <T>(...key: string[]) => queryClient.getQueryData<Read<T>>([...HOMES, ...key]);
+    const reads = {
+      homes: last<Home>(),
+      nodes: last<TreeNode>(homeId, 'nodes'),
+      replacements: last<Replacement>(homeId, 'replacements'),
+      coefficients: last<Coefficient>(homeId, 'coefficients'),
+    };
+    return viewsOf(homeId, reads, outbox.get());
+  };
+
+  // Not asked for, so not refused: the API would answer with this key, for a home of nobody too.
+  const isMadeHere = box.changes.some(
+    (change) => change.op.op === 'home.create' && isNeeded(change),
+  );
+  const isNotTheirs = homes.data !== undefined && !enabled && !isMadeHere;
+  const partStatusOf = (result: UseQueryResult<unknown, ApiError>) =>
+    statusOf(result, isNotTheirs ? 'api.notAMember' : undefined);
+
+  return {
+    state: shown,
+    reads: {
+      homes: statusOf(homes),
+      nodes: partStatusOf(nodes),
+      replacements: partStatusOf(replacements),
+      coefficients: partStatusOf(coefficients),
+    },
+    offline,
+
+    /** Shown at once and sent in its turn; a rule it breaks is answered, and nothing is sent. */
+    change: (write: (base: { id: string; stamp: Stamp }, state: HomeState) => Op) =>
+      outbox.change(views(), write),
+
+    /** What there is to say of a thing's changes, the first of them: the rest may follow from it. */
+    said(about: string): Unsaved | { op: Op; waiting: true } | null {
+      const refused = box.refused.find((other) => other.about === about);
+      if (refused) return refused;
+      const unsent = box.changes.find(
+        (change) => change.storedAt === undefined && change.about === about,
+      );
+      if (!unsent) return null;
+      const { op } = unsent;
+      if (box.trouble && !(offline && box.trouble === 'api.unavailable'))
+        return { op, about, error: box.trouble };
+      return offline ? { op, waiting: true } : null;
+    },
+
+    /** A refusal's step has been taken, so its words go. */
+    dismiss: outbox.dismiss,
+
+    /** "Try again", and after signing in again: the changes are sent and everything is read. */
+    retry() {
+      outbox.retry(views());
+      void queryClient.invalidateQueries({ queryKey: HOMES });
+    },
+  };
+}

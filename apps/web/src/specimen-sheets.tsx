@@ -8,7 +8,15 @@ import { ItemRow } from './parts/item-row';
 import { Path } from './parts/path';
 import { Rows } from './parts/rows';
 import { Sheet } from './parts/sheet';
-import { ChangeError, Empty, Loading, MessageCard, Offline, Waiting } from './parts/states';
+import {
+  ChangeError,
+  Empty,
+  Loading,
+  MessageCard,
+  NotLoaded,
+  Offline,
+  Waiting,
+} from './parts/states';
 import { StatusLabel } from './parts/status-label';
 import { type Undoable, UndoMessage } from './parts/undo-message';
 import { WearBar } from './parts/wear-bar';
@@ -129,6 +137,9 @@ export function SpecimenSheets() {
           <MessageCard>
             <ChangeError change="edited" error="api.notAMember" onStep={nothing} />
           </MessageCard>
+          <NotLoaded error="api.unavailable" older={false} onStep={nothing} />
+          <NotLoaded error="auth.sessionExpired" older onStep={nothing} />
+          <NotLoaded error="api.notAMember" older={false} onStep={nothing} />
           <Rows>
             <ItemRow {...row(OSMOSIS)} note={<Waiting />} />
             <ItemRow

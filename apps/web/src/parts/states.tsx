@@ -50,24 +50,42 @@ export function ChangeError({
   const { refusal } = useT();
   const { why, step, unsaved } = refusalOf(error);
   return (
-    <div role="alert" className="flex items-start gap-8 text-small">
-      <span className="flex h-(--text-small--line-height) items-center text-error">
-        <Icon of={CircleAlert} size={16} />
-      </span>
-      <div>
-        <p>
-          <span className="font-strong text-error">
-            {unsaved ? refusal.unsaved : refusal.undone[change]}
-          </span>{' '}
-          {refusal.why[why]}
-        </p>
-        <p className="mt-12">
-          <LinkButton onClick={onStep}>{refusal.step[step]}</LinkButton>
-        </p>
-      </div>
-    </div>
+    <ErrorLine
+      lead={unsaved ? refusal.unsaved : refusal.undone[change]}
+      rest={refusal.why[why]}
+      step={refusal.step[step]}
+      onStep={onStep}
+    />
   );
 }
+
+/** *Foundations*' failed action: the first sentence in error, the rest in ink, the link under it. */
+const ErrorLine = ({
+  lead,
+  rest,
+  step,
+  onStep,
+}: {
+  lead: string;
+  rest?: string | false;
+  step: string;
+  onStep: () => void;
+}) => (
+  <div role="alert" className="flex items-start gap-8 text-small">
+    <span className="flex h-(--text-small--line-height) items-center text-error">
+      <Icon of={CircleAlert} size={16} />
+    </span>
+    <div>
+      <p>
+        <span className="font-strong text-error">{lead}</span>
+        {rest && <> {rest}</>}
+      </p>
+      <p className="mt-12">
+        <LinkButton onClick={onStep}>{step}</LinkButton>
+      </p>
+    </div>
+  </div>
+);
 
 /** A message with no item to stand on; one about the whole home has no name. */
 export const MessageCard = ({ name, children }: { name?: string; children: ReactNode }) => (
@@ -76,6 +94,32 @@ export const MessageCard = ({ name, children }: { name?: string; children: React
     {children}
   </div>
 );
+
+/** In place of what did not load, or above what an earlier read brought [Navigation and Home]. */
+export function NotLoaded({
+  error,
+  older,
+  onStep,
+}: {
+  /** The key the read was answered with. */
+  error: string;
+  /** What was read before still stands under it. */
+  older: boolean;
+  onStep: () => void;
+}) {
+  const { refusal, notLoaded, notUpdated } = useT();
+  const { why, step, unsaved } = refusalOf(error);
+  return (
+    <MessageCard>
+      <ErrorLine
+        lead={unsaved ? (older ? notUpdated : notLoaded) : refusal.why[why]}
+        rest={unsaved && refusal.why[why]}
+        step={refusal.step[step]}
+        onStep={onStep}
+      />
+    </MessageCard>
+  );
+}
 
 /** Nothing under a second, or a quick answer flashes shapes that go at once. */
 const QUIET = 1000;

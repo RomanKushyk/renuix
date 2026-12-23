@@ -1,0 +1,281 @@
+// The changes a page has made to one home and not yet read back, in their order, and their sending
+// (Op model and merge). In memory alone: a closed tab takes them with it [Shared parts].
+import {
+  apply,
+  parseOp,
+  receive,
+  restamp,
+  send,
+  startClock,
+  type Entry,
+  type HomeState,
+  type Op,
+  type Stamp,
+} from '@renuix/core';
+import { onlineManager } from '@tanstack/react-query';
+import { ApiError, SILENT_RETRIES, mutate } from './api';
+
+/** The API's four reads, and `labels`, which it has none for yet. */
+export type Part = 'homes' | 'nodes' | 'replacements' | 'coefficients' | 'labels';
+/** The read an op shows in: `node.move` in `nodes`. */
+export const partOf = (op: Op) => `${op.op.split('.')[0]}s` as Part;
+
+let ticks = 0;
+/** What came before what, on this page: a read shows an op only when it began after its answer. */
+export const tick = () => ++ticks;
+
+export interface Change {
+  readonly op: Op;
+  /** The id of the thing it is about: the item for a replacement, the home for its own fields. */
+  readonly about: string;
+  /** When the server answered that it is stored. */
+  readonly storedAt?: number;
+}
+
+export interface Unsaved {
+  readonly op: Op;
+  readonly about: string;
+  readonly error: string;
+}
+
+/** What keeps the unsent from going: no answer, though it is still tried, or the person is needed. */
+type Trouble = 'api.unavailable' | 'auth.sessionExpired' | 'op.stampAhead';
+
+export interface Box {
+  /** The stored ones first, then the unsent. */
+  readonly changes: readonly Change[];
+  readonly refused: readonly Unsaved[];
+  readonly trouble: Trouble | null;
+}
+
+/** What a change needs to know of the home: as it is shown, and what the server is known to hold. */
+export interface Views {
+  readonly shown: HomeState;
+  readonly stored: HomeState;
+  /** False once a read shows the op, so it need not be kept. */
+  readonly isNeeded: (change: Change) => boolean;
+}
+
+// The API's own limit; past DSQL's it asks for less with `api.batchTooLarge`.
+const MOST = 500;
+// As TanStack Query retries the reads: a second later, then twice as long each time.
+const FIRST_DELAY = 1000;
+const LONGEST_DELAY = 30_000;
+
+/** This page alone: two tabs with one node would write the same stamp for different changes. */
+const newNode = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  )
+    .join('')
+    .toUpperCase();
+
+/** The person's own day, as an ISO date. */
+const dayOf = (now: number) =>
+  new Date(now - new Date(now).getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+
+/** The latest stamp in a home: what is written next has to sort after it. */
+function latestStamp(state: HomeState): Stamp | null {
+  const { home, nodes, replacements, labels, coefficients } = state;
+  const records: Readonly<Record<string, Entry<unknown>>>[] = [
+    nodes,
+    replacements,
+    labels,
+    coefficients,
+  ];
+  const entries = [...(home ? [home] : []), ...records.flatMap((all) => Object.values(all))];
+  return entries
+    .flatMap(({ stamps }) => Object.values(stamps))
+    .reduce<Stamp | null>((a, b) => (a === null || b > a ? b : a), null);
+}
+
+function aboutOf(op: Op, state: HomeState): string {
+  switch (op.op) {
+    case 'home.create':
+    case 'home.update':
+      return state.homeId;
+    case 'node.create':
+      return op.node.id;
+    case 'replacement.log':
+      return op.replacement.consumableId;
+    case 'replacement.edit':
+    case 'replacement.delete':
+    case 'replacement.restore':
+      return state.replacements[op.replacementId]!.value.consumableId;
+    case 'coefficient.create':
+      return op.coefficient.id;
+    case 'coefficient.update':
+    case 'coefficient.delete':
+    case 'coefficient.restore':
+      return op.coefficientId;
+    case 'label.create':
+      return op.label.nodeId;
+    default:
+      return op.nodeId;
+  }
+}
+
+const isUnsent = ({ storedAt }: Change) => storedAt === undefined;
+
+/** `onAnswer` hears the parts that were written, or null when an op was refused: the page is out of date. */
+export function createOutbox(
+  homeId: string,
+  onAnswer: (written: ReadonlySet<Part> | null) => void,
+) {
+  let box: Box = { changes: [], refused: [], trouble: null };
+  let clock = startClock(newNode());
+  let isSending = false;
+  let failures = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let most = MOST;
+
+  const listeners = new Set<() => void>();
+  const set = (next: Partial<Box>) => {
+    box = { ...box, ...next };
+    listeners.forEach((changed) => changed());
+  };
+
+  /** Settles a batch by its errors; one op refused for its stamp holds all that is unsent. */
+  function settle(batch: readonly Change[], errors: readonly (string | null)[]) {
+    const storedAt = tick();
+    const errorOf = new Map(batch.map(({ op }, i) => [op.id, errors[i]!]));
+    const refused = batch.flatMap(({ op, about }) => {
+      const error = errorOf.get(op.id);
+      return error && error !== 'op.stampAhead' ? [{ op, about, error }] : [];
+    });
+    failures = 0;
+    set({
+      changes: box.changes.flatMap((change) => {
+        const error = errorOf.get(change.op.id);
+        if (error === undefined || error === 'op.stampAhead') return [change];
+        return error === null ? [{ ...change, storedAt }] : [];
+      }),
+      refused: [...box.refused, ...refused],
+      trouble: errors.includes('op.stampAhead') ? 'op.stampAhead' : null,
+    });
+    onAnswer(refused.length > 0 ? null : new Set(batch.map(({ op }) => partOf(op))));
+  }
+
+  function fail(batch: readonly Change[], key: string) {
+    if (key === 'api.batchTooLarge' && batch.length > 1) {
+      most = Math.floor(batch.length / 2);
+    } else if (key === 'auth.sessionExpired') {
+      set({ trouble: key });
+    } else if (key === 'api.unavailable') {
+      // Without a connection nothing is counted: it is sent the moment there is one.
+      if (!onlineManager.isOnline()) return;
+      const delay = Math.min(FIRST_DELAY * 2 ** failures, LONGEST_DELAY);
+      failures += 1;
+      if (failures > SILENT_RETRIES) set({ trouble: key });
+      timer = setTimeout(() => {
+        timer = undefined;
+        void flush();
+      }, delay);
+    } else {
+      settle(
+        batch,
+        batch.map(() => key),
+      );
+    }
+  }
+
+  /** Sends what is unsent, one batch at a time, so nothing overtakes a change with no answer. */
+  async function flush() {
+    const needsPerson = box.trouble === 'auth.sessionExpired' || box.trouble === 'op.stampAhead';
+    if (isSending || timer || needsPerson || !onlineManager.isOnline()) return;
+    const batch = box.changes.filter(isUnsent).slice(0, most);
+    if (batch.length === 0) {
+      most = MOST;
+      return;
+    }
+    isSending = true;
+    try {
+      const errors = await mutate(
+        homeId,
+        batch.map(({ op }) => op),
+      );
+      settle(batch, errors);
+    } catch (error) {
+      fail(batch, error instanceof ApiError ? error.key : 'api.unavailable');
+    } finally {
+      isSending = false;
+    }
+    void flush();
+  }
+
+  /** At once, whatever was being waited for. */
+  function wake() {
+    clearTimeout(timer);
+    timer = undefined;
+    failures = 0;
+    if (box.trouble === 'api.unavailable') set({ trouble: null });
+    void flush();
+  }
+  onlineManager.subscribe((isOnline) => {
+    if (isOnline) wake();
+  });
+
+  return {
+    get: () => box,
+    subscribe: (changed: () => void) => {
+      listeners.add(changed);
+      return () => void listeners.delete(changed);
+    },
+
+    /** Stamps a change and queues it, or answers with the rule it breaks: then nothing is sent. */
+    change(
+      { shown, isNeeded }: Views,
+      write: (base: { id: string; stamp: Stamp }, state: HomeState) => Op,
+    ): { ok: true } | { ok: false; error: string } {
+      // Its stamp would be refused as well. The held ones were said to be undone, so a person does
+      // them again: taken in, they would be done twice.
+      if (box.trouble === 'op.stampAhead') return { ok: false, error: box.trouble };
+      const now = Date.now();
+      const seen = latestStamp(shown);
+      const sent = send(seen === null ? clock : receive(clock, seen, now), now);
+      const parsed = parseOp(write({ id: crypto.randomUUID(), stamp: sent.stamp }, shown));
+      if (!parsed.ok) return parsed;
+      const { op } = parsed;
+      const result = apply(shown, op);
+      if (!result.ok) return result;
+      clock = sent.clock;
+      const about = aboutOf(op, result.state);
+      set({
+        changes: [...box.changes.filter(isNeeded), { op, about }],
+        refused: box.refused.filter((other) => other.about !== about),
+      });
+      void flush();
+      return { ok: true };
+    },
+
+    /** What was refused about a thing has been dealt with. */
+    dismiss(about: string) {
+      set({ refused: box.refused.filter((other) => other.about !== about) });
+    },
+
+    /** The person has signed in again, corrected the clock, or will not wait. */
+    retry({ stored }: Views) {
+      if (box.trouble === 'op.stampAhead') {
+        const now = Date.now();
+        const unsent = box.changes.filter(isUnsent);
+        const again = restamp(
+          clock,
+          latestStamp(stored),
+          unsent.map(({ op }) => op),
+          now,
+          dayOf(now),
+        );
+        clock = again.clock;
+        set({
+          changes: [
+            ...box.changes.filter((change) => !isUnsent(change)),
+            ...unsent.map((change, i) => ({ ...change, op: again.ops[i]! })),
+          ],
+        });
+      }
+      set({ trouble: null });
+      wake();
+    },
+  };
+}
+export type Outbox = ReturnType<typeof createOutbox>;
