@@ -1,5 +1,6 @@
 // The changes a page has made to one home and not yet read back, in their order, and their sending
-// (Op model and merge). In memory alone: a closed tab takes them with it [Shared parts].
+// (Op model and merge). In memory: a closed tab takes them with it [Shared parts], and a sign-in with
+// Google, which leaves the page, carries them over (src/session.ts).
 import {
   apply,
   parseOp,
@@ -46,6 +47,12 @@ export interface Box {
   readonly changes: readonly Change[];
   readonly refused: readonly Unsaved[];
   readonly trouble: Trouble | null;
+}
+
+export interface Unsent {
+  readonly changes: readonly Change[];
+  /** Taken back from view until the person tries again: their stamps are of a fast clock. */
+  readonly isHeld: boolean;
 }
 
 /** What a change needs to know of the home: as it is shown, and what the server is known to hold. */
@@ -211,7 +218,7 @@ export function createOutbox(
     if (box.trouble === 'api.unavailable') set({ trouble: null });
     void flush();
   }
-  onlineManager.subscribe((isOnline) => {
+  const stopListening = onlineManager.subscribe((isOnline) => {
     if (isOnline) wake();
   });
 
@@ -251,6 +258,35 @@ export function createOutbox(
     /** What was refused about a thing has been dealt with. */
     dismiss(about: string) {
       set({ refused: box.refused.filter((other) => other.about !== about) });
+    },
+
+    unsent: (): Unsent => ({
+      changes: box.changes.filter(isUnsent),
+      isHeld: box.trouble === 'op.stampAhead',
+    }),
+
+    /** What another page of this person left unsent, each once; the held still wait for their word. */
+    restore({ changes, isHeld }: Unsent) {
+      const own = new Set(box.changes.map(({ op }) => op.id));
+      set({
+        changes: [...box.changes, ...changes.filter(({ op }) => !own.has(op.id))],
+        trouble: isHeld ? 'op.stampAhead' : box.trouble,
+      });
+      void flush();
+    },
+
+    /** The person is signed in again. What a fast clock holds still waits for their word. */
+    resume() {
+      if (box.trouble !== 'auth.sessionExpired') return;
+      set({ trouble: null });
+      wake();
+    },
+
+    /** Another person is signed in, so nothing more is sent, whatever a request still answers. */
+    drop() {
+      stopListening();
+      clearTimeout(timer);
+      set({ changes: [], refused: [], trouble: null });
     },
 
     /** The person has signed in again, corrected the clock, or will not wait. */

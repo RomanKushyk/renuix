@@ -13,6 +13,7 @@ export function createApp(history?: RouterHistory) {
 
   const router = createRouter({
     routeTree,
+    context: { queryClient },
     history,
     notFoundMode: 'root',
     caseSensitive: true,
@@ -37,7 +38,17 @@ export function createApp(history?: RouterHistory) {
     },
   });
 
+  let isFirst = true;
+  // A place has its title only once the home is read.
+  const forTitle = new MutationObserver(() => {
+    const title = document.querySelector<HTMLElement>('main h1');
+    if (!title) return;
+    forTitle.disconnect();
+    if (document.activeElement === document.body) title.focus({ preventScroll: true });
+  });
   router.subscribe('onBeforeLoad', () => {
+    forTitle.disconnect();
+    isFirst = !document.querySelector('main');
     roomsScrolled = rooms()?.scrollTop ?? 0;
   });
   router.subscribe('onRendered', ({ fromLocation, toLocation, pathChanged }) => {
@@ -51,13 +62,19 @@ export function createApp(history?: RouterHistory) {
     style.setProperty('--scrolled', `${window.scrollY - scrolled}px`);
 
     // Back goes on from the link that was followed, or the next Tab would throw the page to its top.
-    const main = document.querySelector('main')!;
+    if (isFirst) return;
+    const main = document.querySelector('main');
+    if (!main) return;
     const isBack = toLocation.state.__TSR_index < fromLocation.state.__TSR_index;
     const links = isBack ? [...main.querySelectorAll('a')] : [];
     const followed =
       links.find((link) => link.getAttribute('href') === fromLocation.href) ??
       links.find((link) => link.pathname === fromLocation.pathname);
-    (followed ?? main.querySelector('h1'))?.focus({ preventScroll: true });
+    // A screen of one field gives it focus itself.
+    const own = main.querySelector<HTMLElement>('[data-takes-focus]');
+    const target = followed ?? own ?? main.querySelector('h1');
+    if (target) target.focus({ preventScroll: true });
+    else forTitle.observe(main, { childList: true, subtree: true });
   });
 
   return { queryClient, router };

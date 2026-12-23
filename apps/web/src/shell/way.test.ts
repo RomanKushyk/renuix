@@ -39,6 +39,8 @@ it.each([
   [`/rooms/${KITCHEN}`, `/rooms/${SHELF}`],
   [`/rooms/${SHELF}`, `/rooms/${BOX}`],
   [`/rooms/${BOX}`, `/rooms/${HALLWAY}`],
+  ['/sign-in', '/sign-in/code'],
+  ['/sign-in/google', '/sign-in/code'],
 ])('from %s forward to %s, and back', (earlier, later) => {
   expect(wayOf(home, earlier, later)).toBe('forward');
   expect(wayOf(home, later, earlier)).toBe('back');
@@ -47,4 +49,9 @@ it.each([
 it('has no way to a page the app does not know', () => {
   expect(wayOf(home, '/supplies', '/nowhere')).toBeUndefined();
   expect(wayOf(home, '/nowhere', '/supplies')).toBeUndefined();
+});
+
+it('has no way between the app and what stands outside it', () => {
+  expect(wayOf(home, '/sign-in/code', '/supplies')).toBeUndefined();
+  expect(wayOf(home, '/supplies', '/sign-in')).toBeUndefined();
 });

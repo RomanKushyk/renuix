@@ -22,16 +22,25 @@ export const [HOME, KITCHEN, SHELF, BOX, FILTER, LOG, PLACE] = [1, 2, 3, 4, 5, 6
   string,
 ];
 
+export const OLENA = { userId: id(101), email: 'olena@example.com' };
+/** Someone else, with no home. */
+export const TARAS = { userId: id(102), email: 'taras@example.com' };
+/** The one that signs in, to whichever address it was sent. */
+export const CODE = '40718295';
+
 const json = (status: number, body: object) => new Response(JSON.stringify(body), { status });
 type Request = { method: string; path: string };
 type Answer = Response | 'lost' | 'down' | 'silent' | undefined;
 
-/** The API as `infra/src/ops.ts` answers it: core's `apply`, one result per op, a replay skipped. */
+/** The API as `infra/src/ops.ts` answers it: core's `apply`, one result per op, a replay skipped; and
+ *  signing in as `infra/src/auth.ts` does. The home is Olena's. */
 export function fakeServer() {
   let state: HomeState = emptyHome(HOME);
   let clock = startClock('00000000000000FF');
   const applied = new Set<string>();
   const batches: Op[][] = [];
+  const asked: { path: string; body: Record<string, string> }[] = [];
+  const spent = new Set<string>();
 
   const mutate = (ops: Op[]) =>
     ops.map((input) => {
@@ -50,6 +59,12 @@ export function fakeServer() {
   const server = {
     /** Its own time, which a page's clock may run ahead of. */
     now: T,
+    /** Whose session the cookie holds. */
+    who: OLENA as typeof OLENA | null,
+    /** Every step of a sign-in that arrived. */
+    asked,
+    /** Where the browser is sent for Google. */
+    googleUrl: 'https://auth.example.com/oauth2/authorize',
     /** The most ops one transaction holds. */
     fits: 500,
     /** Every batch that arrived, answered or not. */
@@ -74,21 +89,58 @@ export function fakeServer() {
     fetch: async (path: string, init: RequestInit = {}): Promise<Response> => {
       const request = { method: init.method ?? 'GET', path };
       const body = init.body ? JSON.parse(init.body as string) : undefined;
-      if (body) batches.push(body.ops);
+      if (path.startsWith('/auth/') && body) asked.push({ path, body });
+      else if (body) batches.push(body.ops);
       const instead = server.before(request);
       if (instead === 'silent')
         return new Promise((_, reject) => {
           init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
         });
       if (instead === 'down') throw new TypeError('Failed to fetch');
-      const answer = instead instanceof Response ? instead : respond(path, body);
+      const answer =
+        instead instanceof Response
+          ? instead
+          : request.method === 'POST' && new Headers(init.headers).get('x-csrf') !== '1'
+            ? json(400, { error: 'auth.requestInvalid' })
+            : path.startsWith('/auth/')
+              ? signIn(path, body)
+              : respond(path, body);
       await server.late(request);
       if (instead === 'lost') throw new TypeError('Failed to fetch');
       return answer;
     },
   };
 
+  const signIn = (path: string, body: Record<string, string> = {}) => {
+    const person = [OLENA, TARAS].find(({ email }) => email === body.email);
+    const as = (who: typeof OLENA) => {
+      server.who = who;
+      return json(200, { ...who, expiresAt: '2027-03-23T10:00:00.000Z' });
+    };
+    switch (path) {
+      case '/auth/session':
+        return server.who ? as(server.who) : json(401, { error: 'auth.sessionExpired' });
+      case '/auth/code/start':
+        return json(200, { challenge: `challenge ${asked.length}` });
+      case '/auth/code/verify':
+        if (body.code !== CODE) return json(401, { error: 'auth.codeWrong' });
+        return as(person ?? { userId: id(103), email: body.email! });
+      case '/auth/google/start':
+        return json(200, { url: server.googleUrl });
+      case '/auth/google/verify':
+        // The code names who picked an account at Google, and works once.
+        if (!body.code || spent.has(body.code)) return json(401, { error: 'auth.googleRefused' });
+        spent.add(body.code);
+        return as(body.code.startsWith('taras') ? TARAS : OLENA);
+      default:
+        throw new Error(`no route ${path}`);
+    }
+  };
+
   const respond = (path: string, body?: { homeId: string; ops: Op[] }) => {
+    if (!server.who) return json(401, { error: 'auth.sessionExpired' });
+    if (server.who.userId !== OLENA.userId)
+      return path === '/homes' ? json(200, { homes: {} }) : json(403, { error: 'api.notAMember' });
     if (body) {
       if (body.ops.length > server.fits) return json(413, { error: 'api.batchTooLarge' });
       return json(200, { results: mutate(body.ops) });

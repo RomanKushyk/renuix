@@ -27,6 +27,7 @@ import {
   type Outbox,
   type Part,
   type Unsaved,
+  type Unsent,
   type Views,
 } from './outbox';
 
@@ -131,6 +132,37 @@ const idIn = (homes?: Read<Home>) => Object.keys(homes?.records ?? {})[0] ?? '';
 /** The person's home outside a component, as `useMyHome` shows it. */
 export const myHomeNow = (queryClient: QueryClient): HomeState =>
   viewsNow(queryClient, idIn(queryClient.getQueryData(HOMES))).shown;
+
+export type UnsentChanges = Readonly<Record<string, Unsent>>;
+/** What the page has not sent yet, by home; a home with nothing is not there. */
+export const unsentIn = (queryClient: QueryClient): UnsentChanges =>
+  Object.fromEntries(
+    [...(outboxes.get(queryClient) ?? [])]
+      .map(([homeId, outbox]) => [homeId, outbox.unsent()] as const)
+      .filter(([, { changes }]) => changes.length > 0),
+  );
+
+/** The same person is signed in again: what the ended session held up goes on. */
+export function resumeHomes(queryClient: QueryClient, unsent: UnsentChanges = {}) {
+  for (const [homeId, left] of Object.entries(unsent)) outboxOf(queryClient, homeId).restore(left);
+  outboxes.get(queryClient)?.forEach((outbox) => outbox.resume());
+  const ended = queryClient.getQueryCache().findAll({
+    queryKey: HOMES,
+    predicate: ({ state }) => (state.error as ApiError | null)?.key === 'auth.sessionExpired',
+  });
+  for (const { queryKey, state } of ended) {
+    // A query with data keeps its error until the next answer: the session would still read as ended.
+    if (state.data !== undefined) queryClient.setQueryData(queryKey, state.data);
+    void queryClient.invalidateQueries({ queryKey, exact: true });
+  }
+}
+
+/** Another person is signed in: nothing of the one before is shown or sent. */
+export function forgetHomes(queryClient: QueryClient) {
+  outboxes.get(queryClient)?.forEach((outbox) => outbox.drop());
+  outboxes.delete(queryClient);
+  void queryClient.resetQueries({ queryKey: HOMES });
+}
 
 /** The home of the person who is signed in. */
 export function useMyHome() {

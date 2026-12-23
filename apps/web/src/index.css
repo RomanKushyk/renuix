@@ -34,6 +34,9 @@
 
     scroll-padding-bottom: calc(var(--tab-bar) + 16px);
   }
+  &:has([data-outside]) {
+    --tab-bar: 0px;
+  }
 
   /* When the screen changes, the page around it is not captured, so it stands still and takes a
      press [Web stack]. */
@@ -43,14 +46,46 @@
 @utility screen-part {
   view-transition-name: screen;
 }
+/* From 768 the card outside the shell stays while what is in it changes, so it is captured apart from
+   that and from its lockup [Sign-in and settings]. */
+@utility card-part {
+  @media (width >= 48rem) {
+    view-transition-name: card;
+  }
+}
+@utility lockup-part {
+  @media (width >= 48rem) {
+    view-transition-name: lockup;
+  }
+}
 
 ::view-transition {
   /* What is captured is drawn over everything, the tabs too. */
   clip-path: inset(0 0 var(--tab-bar));
   pointer-events: none;
 }
-::view-transition-group(screen) {
+:root:not(:has([data-outside]))::view-transition-group(screen) {
   animation: none;
+}
+@media (width < 48rem) {
+  ::view-transition-group(screen) {
+    animation: none;
+  }
+}
+/* The card takes its new height, and what is in it goes along. */
+::view-transition-group(card),
+::view-transition-group(lockup),
+::view-transition-group(screen) {
+  animation-duration: var(--transition-duration-sheet-in);
+  animation-timing-function: var(--ease-enter);
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+::view-transition-old(card),
+::view-transition-new(card) {
+  height: 100%;
 }
 ::view-transition-old(screen),
 ::view-transition-new(screen) {
@@ -79,6 +114,12 @@
   }
   &:active-view-transition-type(back) {
     --away: -32px 0;
+  }
+  /* In a card nothing slides. */
+  &:has([data-outside]) {
+    @media (width >= 48rem) {
+      --away: 0 0;
+    }
   }
 }
 
@@ -113,6 +154,22 @@ body {
     width: max(100%, 44px);
     height: max(100%, 44px);
     translate: -50% -50%;
+  }
+}
+
+/* Google's own button (Google, Branding guidelines): its colours and font, light and dark. */
+@utility google-button {
+  border-color: light-dark(#747775, #8e918f);
+  background-color: light-dark(#ffffff, #131314);
+  color: light-dark(#1f1f1f, #e3e3e3);
+  font:
+    500 1rem / 1.375rem 'Google Sans',
+    var(--font-prose);
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: color-mix(in srgb, currentColor 8%, light-dark(#ffffff, #131314));
+    }
   }
 }
 

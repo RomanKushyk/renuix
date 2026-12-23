@@ -1,22 +1,29 @@
 import {
   Outlet,
   createLink,
-  createRootRoute,
+  createRootRouteWithContext,
   createRoute,
   lazyRouteComponent,
   redirect,
+  useMatches,
+  useRouter,
 } from '@tanstack/react-router';
-import { useEffect } from 'react';
+import type { QueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import * as z from 'zod';
 import { useMyHome } from './home/use-home';
 import type { Dict } from './i18n/messages';
 import { useT } from './i18n/use-t';
 import { Link } from './parts/link';
-import { Empty } from './parts/states';
+import { Empty, NotLoaded } from './parts/states';
 import { theme, useChosen } from './preferences';
+import { arrived, placeFor, useSession, useSignInAgain } from './session';
 import { Screen } from './shell/screen';
 import { Shell } from './shell/shell';
-import { levelsAt } from './shell/way';
+import { isOutside, levelsAt } from './shell/way';
+import { EnterCode } from './sign-in/enter-code';
+import { Surface } from './sign-in/surface';
+import { FromGoogle, WaysIn } from './sign-in/ways-in';
 
 // Every address of the app [Web stack]. The API's own are taken: /auth/, /homes and /mutations.
 
@@ -25,20 +32,112 @@ const oneOf = <const Value extends string>(...values: Value[]) =>
   z.enum(values).optional().catch(undefined);
 const id = z.string().optional().catch(undefined);
 
-const root = createRootRoute({
+const root = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  // Nobody gets past without a session, nor to the way in with one [Sign-in and settings].
+  beforeLoad: ({ context: { queryClient }, location }) => {
+    if (location.pathname === '/specimen') return;
+    const href = placeFor(queryClient, location);
+    if (href !== null) throw redirect({ href, replace: true });
+  },
   component: function Root() {
     const chosen = useChosen(theme);
     useEffect(() => {
       if (chosen) document.documentElement.dataset.theme = chosen;
       else delete document.documentElement.dataset.theme;
     }, [chosen]);
-    return <Outlet />;
+    return <Gate />;
   },
   notFoundComponent: () => (
     <Shell>
       <Unknown />
     </Shell>
   ),
+});
+
+/** Until it is known whether there is a session nothing is drawn, so no screen passes by, and once it
+ *  is, or has changed, the address is judged anew [Sign-in and settings]. */
+function Gate() {
+  const t = useT();
+  // What is drawn, not where the page is going: that is known before its screen is.
+  const pathname = useMatches({ select: (matches) => matches.at(-1)!.pathname.replace(/\/$/, '') });
+  const { state, again } = useSession();
+  // Held once a screen is drawn: it stands until the next one takes its place.
+  const [isDrawn, setDrawn] = useState(false);
+  const isIn = state === 'in' && !isOutside(pathname);
+  useEffect(() => {
+    if (isIn) arrived();
+  }, [isIn]);
+
+  if (pathname === '/specimen') return <Outlet />;
+  if (state === 'unknown') return <title>{t.name}</title>;
+  if (state === 'silent')
+    return (
+      <Surface>
+        <title>{t.name}</title>
+        <NotLoaded error="api.unavailable" older={false} bare onStep={again} />
+      </Surface>
+    );
+  const isElsewhere = isOutside(pathname) === (state === 'in');
+  if (!isElsewhere && !isDrawn) setDrawn(true);
+  return (
+    <>
+      {(isDrawn || !isElsewhere) && <Outlet />}
+      {isElsewhere && <Move />}
+    </>
+  );
+}
+
+/** The root's `beforeLoad` once more. */
+function Move() {
+  const router = useRouter();
+  useEffect(() => void router.invalidate(), [router]);
+  return null;
+}
+
+const signIn = createRoute({
+  getParentRoute: () => root,
+  path: '/sign-in',
+  component: () => (
+    <Surface>
+      <Outlet />
+    </Surface>
+  ),
+});
+const waysIn = createRoute({
+  getParentRoute: () => signIn,
+  path: '/',
+  component: () => <WaysIn />,
+});
+const toWaysIn = () => redirect({ to: '/sign-in', replace: true });
+const fromGoogle = createRoute({
+  getParentRoute: () => signIn,
+  path: '/google',
+  // Held by the route: while the screen leaves, the address is already the next one's.
+  beforeLoad: ({ location: { searchStr } }) => {
+    if (!searchStr) throw toWaysIn();
+    return { carried: searchStr };
+  },
+  component: function Google() {
+    return <FromGoogle carried={fromGoogle.useRouteContext().carried} />;
+  },
+});
+const noWayIn = createRoute({
+  getParentRoute: () => signIn,
+  path: '$',
+  beforeLoad: () => {
+    throw toWaysIn();
+  },
+});
+const enterCode = createRoute({
+  getParentRoute: () => signIn,
+  path: '/code',
+  beforeLoad: ({ location: { state } }) => {
+    if (!state.code) throw toWaysIn();
+    return { sent: state.code };
+  },
+  component: function Code() {
+    return <EnterCode sent={enterCode.useRouteContext().sent} />;
+  },
 });
 
 const shell = createRoute({
@@ -59,10 +158,25 @@ const start = createRoute({
   },
 });
 
+/** A session that ended, said where the home was read. A screen says it itself once it is built (#18). */
+function Ended() {
+  const { homes } = useMyHome().reads;
+  const signInAgain = useSignInAgain();
+  return (
+    homes.error === 'auth.sessionExpired' && (
+      <NotLoaded error={homes.error} older={homes.known} onStep={signInAgain} />
+    )
+  );
+}
+
 /** A screen that is its title alone until its own issue fills it in (#18). */
 const titled = (name: (t: Dict) => string) =>
   function Titled() {
-    return <Screen name={name(useT())} />;
+    return (
+      <Screen name={name(useT())}>
+        <Ended />
+      </Screen>
+    );
   };
 
 const suppliesRoute = createRoute({
@@ -95,7 +209,11 @@ const levelRoute = createRoute({
     const isThere = levelsAt(state, `/rooms/${nodeId}`) !== null;
     if (!isThere && !reads.nodes.known && !reads.nodes.error && !reads.homes.error)
       return <title>{t.name}</title>;
-    return <Screen name={isThere ? state.nodes[nodeId]!.value.name : t.place} />;
+    return (
+      <Screen name={isThere ? state.nodes[nodeId]!.value.name : t.place}>
+        <Ended />
+      </Screen>
+    );
   },
 });
 
@@ -127,6 +245,7 @@ const onDevServer = import.meta.env.DEV
 
 export const routeTree = root.addChildren([
   start,
+  signIn.addChildren([waysIn, fromGoogle, enterCode, noWayIn]),
   shell.addChildren([
     suppliesRoute,
     roomsRoute,

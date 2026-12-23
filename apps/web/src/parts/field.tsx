@@ -2,10 +2,13 @@ import { CircleAlert } from 'lucide-react';
 import { type ComponentProps, useId } from 'react';
 import { Icon } from './icon';
 
-/** Its fill is the ground it does not lie on: page on a card or a sheet, card on the page. */
+/** Its fill is the ground it does not lie on: page on a card or a sheet, card on the page. Outside the
+ *  shell the page becomes a card at 768. */
 const FILLS = {
   card: 'bg-page hover:bg-[color-mix(in_srgb,var(--color-ink)_4%,var(--color-page))]',
   page: 'bg-card hover:bg-[color-mix(in_srgb,var(--color-ink)_4%,var(--color-card))]',
+  outside:
+    'bg-card hover:bg-[color-mix(in_srgb,var(--color-ink)_4%,var(--color-card))] wide:bg-page wide:hover:bg-[color-mix(in_srgb,var(--color-ink)_4%,var(--color-page))]',
 };
 
 export function Field({

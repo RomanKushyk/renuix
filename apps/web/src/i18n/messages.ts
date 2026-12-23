@@ -96,6 +96,51 @@ export const en = {
       signIn: 'Sign in',
     },
   },
+  signIn: {
+    title: 'Sign in to Renuix',
+    lead: "If you're new, this creates your account.",
+    google: 'Sign in with Google',
+    or: 'or',
+    email: 'Email',
+    getCode: 'Get a code',
+    noEmail: 'Enter your email.',
+    notEmail: 'Enter an address like name@example.com.',
+    code: {
+      title: 'Enter the code',
+      /** The address stands between the two. */
+      sent: ['We sent a code to ', '. It works for 10 minutes.'],
+      otherEmail: 'Another address',
+      label: 'Code from the email, 8 digits',
+      hint: 'After the last digit you will be signed in.',
+      checking: 'Signing in',
+      again: 'Send a new code',
+      againIn: 'You can get a new code in ',
+      sentAgain: 'New code sent. The previous one no longer works.',
+      notSentAgain: 'The new code was not sent.',
+      noEmail: 'No email? Check your spam folder.',
+    },
+    /** What happened, and what to do. */
+    refused: {
+      codeWrong: ["That code doesn't match.", 'Check the digits.'],
+      codeExpired: ['That code no longer works.', 'Get a new one.'],
+      passkey: ["Couldn't sign in with a passkey.", 'Get a code by email.'],
+      google: ["Couldn't sign in with Google.", 'Try again or get a code.'],
+      emailUnverified: ["Google hasn't verified this address.", 'Get a code sent to it.'],
+      tooManyAttempts: ['Too many attempts.', 'Wait a little and try again.'],
+      unavailable: ["Couldn't sign in.", "The server isn't responding."],
+      app: ['Something went wrong in the app.', 'Update it and try again.'],
+    },
+    tryAgain: 'Try again.',
+    failed: {
+      passkeyNotAdded: 'The passkey was not added.',
+      passkeyNotDeleted: 'The passkey was not deleted.',
+      notSignedOut: "Couldn't sign out.",
+    },
+    again: {
+      toAdd: 'Sign in again to add a passkey.',
+      toDelete: 'Sign in again to delete a passkey.',
+    },
+  },
   loading: 'Loading',
   notLoaded: 'Not loaded.',
   notUpdated: 'Not updated.',
@@ -302,6 +347,49 @@ export const uk: Dict = {
       signIn: 'Увійти',
     },
   },
+  signIn: {
+    title: 'Увійти в Renuix',
+    lead: 'Уперше тут? Акаунт створиться сам.',
+    google: 'Увійти через Google',
+    or: 'або',
+    email: 'Електронна пошта',
+    getCode: 'Отримати код',
+    noEmail: 'Введіть електронну пошту.',
+    notEmail: 'Введіть адресу на зразок name@example.com.',
+    code: {
+      title: 'Введіть код',
+      sent: ['Ми надіслали код на ', '. Він діє 10 хвилин.'],
+      otherEmail: 'Інша адреса',
+      label: 'Код із листа, 8 цифр',
+      hint: 'Після останньої цифри вхід почнеться сам.',
+      checking: 'Входимо',
+      again: 'Надіслати новий код',
+      againIn: 'Новий код можна отримати через ',
+      sentAgain: 'Надіслали новий код. Попередній уже не діє.',
+      notSentAgain: 'Новий код не надіслано.',
+      noEmail: 'Листа немає? Перевірте теку зі спамом.',
+    },
+    refused: {
+      codeWrong: ['Код не підходить.', 'Перевірте цифри.'],
+      codeExpired: ['Цей код уже не діє.', 'Отримайте новий.'],
+      passkey: ['Не вдалося увійти з ключем доступу.', 'Отримайте код на пошту.'],
+      google: ['Не вдалося увійти через Google.', 'Спробуйте ще раз або отримайте код.'],
+      emailUnverified: ['Google не підтвердив цю адресу.', 'Отримайте на неї код.'],
+      tooManyAttempts: ['Забагато спроб.', 'Зачекайте трохи і спробуйте ще раз.'],
+      unavailable: ['Не вдалося увійти.', 'Сервер не відповідає.'],
+      app: ['У застосунку сталася помилка.', 'Оновіть його і спробуйте ще раз.'],
+    },
+    tryAgain: 'Спробуйте ще раз.',
+    failed: {
+      passkeyNotAdded: 'Ключ доступу не додано.',
+      passkeyNotDeleted: 'Ключ не видалено.',
+      notSignedOut: 'Не вдалося вийти.',
+    },
+    again: {
+      toAdd: 'Щоб додати ключ доступу, увійдіть ще раз.',
+      toDelete: 'Щоб видалити ключ доступу, увійдіть ще раз.',
+    },
+  },
   loading: 'Завантажуємо',
   notLoaded: 'Не завантажено.',
   notUpdated: 'Не оновлено.',
@@ -423,6 +511,11 @@ export const uk: Dict = {
 
 export const dictionaries = { en, uk };
 export type Language = keyof typeof dictionaries;
+/** Each in its own words, whichever language the page speaks. */
+export const LANGUAGES: readonly { code: Language; name: string }[] = [
+  { code: 'uk', name: 'Українська' },
+  { code: 'en', name: 'English' },
+];
 
 const isSupported = (code: string): code is Language => Object.hasOwn(dictionaries, code);
 

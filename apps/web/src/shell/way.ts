@@ -3,6 +3,11 @@ import { type HomeState, breadcrumb, children } from '@renuix/core';
 export const DESTINATIONS = ['/supplies', '/rooms', '/history', '/home'] as const;
 export type Destination = (typeof DESTINATIONS)[number];
 
+/** The screens outside the shell, in their order. Google returns to the first of them. */
+const OUTSIDE = ['/sign-in', '/sign-in/google', '/sign-in/code'];
+/** Whatever stands under the first of them, an address that is not known too. */
+export const isOutside = (pathname: string) => `${pathname}/`.startsWith(`${OUTSIDE[0]}/`);
+
 /** What stands behind Home's own rows, in their order. */
 const BEHIND_HOME = [
   '/home/coefficients',
@@ -38,6 +43,8 @@ function placeOf(home: HomeState, pathname: string): number[] | null {
 
 /** Which way the page moves from one address to another; undefined when one of them has no place. */
 export function wayOf(home: HomeState, from: string, to: string): 'forward' | 'back' | undefined {
+  if (isOutside(from) && isOutside(to))
+    return OUTSIDE.indexOf(to) > OUTSIDE.indexOf(from) ? 'forward' : 'back';
   const [a, b] = [placeOf(home, from), placeOf(home, to)];
   if (!a || !b) return undefined;
   const parted = a.findIndex((step, i) => step !== b[i]);

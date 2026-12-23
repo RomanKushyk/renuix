@@ -2,7 +2,10 @@ import type { Op } from '@renuix/core';
 
 /** Why a request brought nothing: the API's own key, or `api.unavailable` when it did not answer. */
 export class ApiError extends Error {
-  constructor(readonly key: string) {
+  constructor(
+    readonly key: string,
+    readonly status?: number,
+  ) {
     super(key);
   }
 }
@@ -14,11 +17,40 @@ export const SILENT_RETRIES = 3;
 // this a request on a dead connection holds up every one behind it.
 const LONGEST_SILENCE = 30_000;
 
+// An answer that the session has expired clears the cookie (infra/src/http.ts), and one that came after
+// a sign-in would clear the new one's. So while a sign-in is checked no other request is open.
+let checks = 0;
+const open = new Set<AbortController>();
+async function alone<T>(check: () => Promise<T>): Promise<T> {
+  open.forEach((connection) => connection.abort());
+  checks += 1;
+  try {
+    return await check();
+  } finally {
+    checks -= 1;
+  }
+}
+
+/** What waits for the session: refused while one is being made, and then asked again as ever. */
+async function ask(path: string, init?: RequestInit) {
+  if (checks > 0) throw new ApiError('api.unavailable');
+  const connection = new AbortController();
+  open.add(connection);
+  try {
+    return await request(path, init, connection);
+  } finally {
+    open.delete(connection);
+  }
+}
+
 /** Only the API's own words count: a proxy's page or the gateway's bare 429 is no answer from it. */
-async function request(path: string, init?: RequestInit): Promise<Record<string, unknown>> {
+async function request(
+  path: string,
+  init?: RequestInit,
+  connection = new AbortController(),
+): Promise<Record<string, unknown>> {
   let status = 0;
   let body: unknown;
-  const connection = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const hear = () => {
     clearTimeout(timer);
@@ -45,23 +77,62 @@ async function request(path: string, init?: RequestInit): Promise<Record<string,
   const answer = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
   if (status === 200) return answer;
   if (typeof answer.error === 'string') throw new ApiError(answer.error);
-  throw new ApiError(status === 413 ? 'api.batchTooLarge' : 'api.unavailable');
+  throw new ApiError(status === 413 ? 'api.batchTooLarge' : 'api.unavailable', status);
 }
+
+const posted = (body: object): RequestInit => ({
+  method: 'POST',
+  headers: { 'content-type': 'application/json', 'x-csrf': '1' },
+  body: JSON.stringify(body),
+});
+
+export interface Person {
+  readonly userId: string;
+  readonly email: string;
+}
+function personIn({ userId, email }: Record<string, unknown>): Person {
+  if (typeof userId !== 'string' || typeof email !== 'string')
+    throw new ApiError('api.unavailable');
+  return { userId, email };
+}
+
+/** Who is signed in; the answer also moves the session's end [Auth]. */
+export const readSession = async () => personIn(await ask('/auth/session'));
+
+/** One step of signing in. The gateway's own throttle has no key: it answers before the relay does. */
+async function signInStep(path: string, body: object) {
+  try {
+    return await request(`/auth/${path}`, posted(body));
+  } catch (error) {
+    const isThrottled = error instanceof ApiError && error.status === 429;
+    throw isThrottled ? new ApiError('auth.tooManyAttempts') : error;
+  }
+}
+const textIn = async (step: Promise<Record<string, unknown>>, name: string) => {
+  const { [name]: text } = await step;
+  if (typeof text !== 'string') throw new ApiError('api.unavailable');
+  return text;
+};
+/** Sends a code, and answers with what it is checked against. */
+export const sendCode = (email: string) => textIn(signInStep('code/start', { email }), 'challenge');
+export const checkCode = async (step: { email: string; challenge: string; code: string }) =>
+  personIn(await alone(() => signInStep('code/verify', step)));
+/** Where Google is waiting. */
+export const startGoogle = () => textIn(signInStep('google/start', {}), 'url');
+/** What Google's return address carried: a code, or why there is none. */
+export const checkGoogle = async (carried: object) =>
+  personIn(await alone(() => signInStep('google/verify', carried)));
 
 /** The records of one read, by id. */
 export async function read<T>(path: string, name: string) {
-  const { [name]: records } = await request(path);
+  const { [name]: records } = await ask(path);
   if (typeof records !== 'object' || records === null) throw new ApiError('api.unavailable');
   return records as Readonly<Record<string, T>>;
 }
 
 /** The error of each op, in their order; null for one that is stored. */
 export async function mutate(homeId: string, ops: readonly Op[]): Promise<(string | null)[]> {
-  const { results } = await request('/mutations', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-csrf': '1' },
-    body: JSON.stringify({ homeId, ops }),
-  });
+  const { results } = await ask('/mutations', posted({ homeId, ops }));
   if (!Array.isArray(results) || results.length !== ops.length)
     throw new ApiError('api.unavailable');
   return results.map((result: { error?: string }) => result.error ?? null);

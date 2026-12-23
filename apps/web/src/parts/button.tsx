@@ -2,9 +2,9 @@ import { LoaderCircle, type LucideIcon } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { Icon } from './icon';
 
-type Native = Omit<ComponentProps<'button'>, 'children' | 'className' | 'disabled'>;
+export type Native = Omit<ComponentProps<'button'>, 'children' | 'className' | 'disabled'>;
 
-const CONTROL =
+export const CONTROL =
   'relative inline-flex items-center justify-center outline-offset-2 outline-accent focus-visible:outline-2 press-motion active:scale-97 active:opacity-88 motion-reduce:active:scale-none';
 
 const VARIANTS = {
@@ -15,7 +15,12 @@ const VARIANTS = {
 };
 
 /** Busy, it keeps its name and its focus, and a press does nothing, a form's submit included. */
-const native = ({ busy, onClick, type = 'button', ...rest }: Native & { busy?: boolean }) => ({
+export const native = ({
+  busy,
+  onClick,
+  type = 'button',
+  ...rest
+}: Native & { busy?: boolean }) => ({
   ...rest,
   type,
   'aria-busy': busy || undefined,
