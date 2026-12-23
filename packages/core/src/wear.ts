@@ -2,6 +2,7 @@
 // (Derived, not stored). The PRD's Wear calculation is the formula and the status table.
 import { INTERVAL_DAYS, type Coefficient, type Consumable } from './entities';
 import type { HomeState } from './ops';
+import { isLive } from './tree';
 
 export const WEAR_STATUSES = ['ok', 'dueSoon', 'overdue', 'noData'] as const;
 export type WearStatus = (typeof WEAR_STATUSES)[number];
@@ -49,6 +50,13 @@ export function liveCoefficients(state: HomeState): Coefficient[] {
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
+/** The same by name, as a list is read: in the order of `language`, the reader's own (Language). */
+export function coefficientsByName(state: HomeState, language: string): Coefficient[] {
+  const { compare } = new Intl.Collator(language, { numeric: true });
+  // The sort is stable, so equal names stay by id.
+  return liveCoefficients(state).sort((a, b) => compare(a.name, b.name));
+}
+
 /**
  * Every home-wide coefficient, then the item ones the consumable lists. `coefficients` are the
  * consumable's own home's: a home-wide one from another home would apply here too.
@@ -81,6 +89,17 @@ export function effectiveInterval(
   };
 }
 
+/** How many live items a coefficient applies to: all for a home-wide one, none for a deleted one. */
+export function appliesTo(state: HomeState, coefficientId: string): number {
+  const coefficients = liveCoefficients(state);
+  return Object.values(state.nodes).filter(
+    ({ value }) =>
+      value.kind === 'consumable' &&
+      isLive(state, value.id) &&
+      effectiveInterval(value, coefficients).factors.some((f) => f.coefficientId === coefficientId),
+  ).length;
+}
+
 // ISO date-only strings parse as UTC midnight, so day counts carry no zone or DST shift.
 const epochDay = (isoDate: string): number => Date.parse(isoDate) / DAY_MS;
 const isoDate = (day: number): string => new Date(day * DAY_MS).toISOString().slice(0, 10);
@@ -111,4 +130,9 @@ export function wear(
     overdueOn: isoDate(overdueFrom),
     ...(status === 'overdue' && { overdueBy: epochDay(today) - overdueFrom + 1 }),
   };
+}
+
+/** Home's "In 30 days": due from today to the thirtieth day, both included, and not yet overdue. */
+export function isDueIn30Days({ status, dueOn }: Wear, today: string): boolean {
+  return status !== 'overdue' && dueOn !== undefined && dueOn <= isoDate(epochDay(today) + 30);
 }

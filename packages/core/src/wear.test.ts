@@ -4,7 +4,14 @@ import * as z from 'zod';
 import type { Coefficient, Consumable } from './entities';
 import { send, startClock, type Clock } from './hlc';
 import { OpSchema, apply, emptyHome, type HomeState } from './ops';
-import { effectiveInterval, liveCoefficients, wear } from './wear';
+import {
+  appliesTo,
+  coefficientsByName,
+  effectiveInterval,
+  isDueIn30Days,
+  liveCoefficients,
+  wear,
+} from './wear';
 
 const HOME = '0193e1a2-7b4c-7d8e-9f01-000000000001';
 
@@ -209,6 +216,47 @@ describe('the coefficients of a home (R-ITEM-4)', () => {
     for (const arrival of [order, [...order].reverse()])
       expect(liveCoefficients(run(emptyHome(HOME), ...arrival.map(add)))).toEqual(order);
   });
+
+  const named = (...names: string[]) =>
+    run(
+      emptyHome(HOME),
+      // The ids run against the names, so an order by id would show.
+      ...names.map((name, i) => add({ ...hardWater, id: `${HOME.slice(0, -2)}${90 - i}`, name })),
+    );
+  const namesIn = (state: HomeState, language: string) =>
+    coefficientsByName(state, language).map((c) => c.name);
+
+  it("are listed by name in the reader's language", () => {
+    const state = named('Їжа', 'Hard water', 'Ґрунт', 'Жорстка вода', 'Єнот', 'Гості', 'Іній');
+    const cyrillic = ['Гості', 'Ґрунт', 'Єнот', 'Жорстка вода', 'Іній', 'Їжа'];
+    expect(namesIn(state, 'uk')).toEqual([...cyrillic, 'Hard water']);
+    expect(namesIn(state, 'en')[0]).toBe('Hard water');
+  });
+
+  it('are listed by name with a number read as a number, a deleted one left out', () => {
+    const state = named('10 людей', 'спека', '2 людини', 'Гості');
+    expect(namesIn(state, 'uk')).toEqual(['2 людини', '10 людей', 'Гості', 'спека']);
+    const coefficientId = coefficientsByName(state, 'uk')[2]!.id;
+    const without = run(state, { op: 'coefficient.delete', coefficientId });
+    expect(namesIn(without, 'uk')).toEqual(['2 людини', '10 людей', 'спека']);
+  });
+
+  it('are listed by id when their names are the same, whichever arrived first', () => {
+    const twins = [hardWater, { ...fourPeople, name: hardWater.name }];
+    for (const arrival of [twins, [...twins].reverse()])
+      expect(coefficientsByName(run(emptyHome(HOME), ...arrival.map(add)), 'uk')).toEqual(twins);
+  });
+
+  it('count the live items they apply to', () => {
+    const plain = { op: 'node.create', node: { ...consumable(90), id: MISSING } };
+    const three = run(home, plain);
+    const counts = (state: HomeState) => [hardWater, fourPeople].map((c) => appliesTo(state, c.id));
+    expect(counts(three)).toEqual([3, 2]);
+    expect(counts(run(three, { op: 'node.delete', nodeId: KETTLE }))).toEqual([2, 1]);
+    expect(counts(run(three, { op: 'node.delete', nodeId: ROOM }))).toEqual([0, 0]);
+    const without = run(three, { op: 'coefficient.delete', coefficientId: fourPeople.id });
+    expect(counts(without)).toEqual([3, 0]);
+  });
 });
 
 describe('wear status (R-ITEM-5)', () => {
@@ -291,5 +339,33 @@ describe('days overdue', () => {
   it('is absent until then, and with no data', () => {
     expect(read(100)).not.toHaveProperty('overdueBy');
     expect(wear(filter, [], undefined, since)).not.toHaveProperty('overdueBy');
+  });
+});
+
+describe('due in 30 days (R-ITEM-6)', () => {
+  const today = dayAfterNewYear(0);
+  /** An item of `days`, replaced `ago` days before today. */
+  const read = (days: number, ago: number) =>
+    isDueIn30Days(wear(consumable(days), [], dayAfterNewYear(-ago), today), today);
+
+  it('holds from today to the thirtieth day, both included', () => {
+    expect(read(100, 100)).toBe(true);
+    expect(read(100, 70)).toBe(true);
+    expect(read(100, 69)).toBe(false);
+  });
+
+  it('takes in an item with a short interval that is still OK', () => {
+    expect(wear(consumable(30), [], today, today).status).toBe('ok');
+    expect(read(30, 0)).toBe(true);
+  });
+
+  it('leaves out an overdue item and one with no data', () => {
+    expect(read(100, 101)).toBe(false);
+    // 90 × 0.7 × 0.7 = 44.1: overdue on the very day it is due.
+    const coldWater = { ...hardWater, id: fourPeople.id };
+    const decimal = wear(consumable(90), [hardWater, coldWater], dayAfterNewYear(-45), today);
+    expect(decimal).toMatchObject({ status: 'overdue', dueOn: today });
+    expect(isDueIn30Days(decimal, today)).toBe(false);
+    expect(isDueIn30Days(wear(consumable(100), [], undefined, today), today)).toBe(false);
   });
 });

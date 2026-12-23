@@ -589,4 +589,49 @@ describe('the history and the spending of the whole home (R-REPL-2, R-REPL-4)', 
     expect(spent(lived, inKitchen)).toEqual([uah(34990)]);
     expect(total(run(lived, del(T + 2000, KITCHEN, REMOVE)))).toEqual([uah(40000 - 34990)]);
   });
+
+  describe('narrowed', () => {
+    const lastYear = run(lived, paid(id(0x2c), FILTER, '2025-12-31', uah(300)));
+    type Narrow = Parameters<typeof homeHistory>[1];
+    const rows = (state: HomeState, by: Narrow) =>
+      homeHistory(state, by).map(({ replacement }) => replacement.id);
+
+    it('by year, by room and by item, newest first', () => {
+      expect(rows(lastYear, { year: 2026 })).toEqual([0x21, 0x23, 0x22, 0x20].map(id));
+      expect(rows(lastYear, { year: 2025 })).toEqual([id(0x2c)]);
+      expect(rows(lastYear, { year: 2024 })).toEqual([]);
+      expect(rows(lastYear, { roomId: KITCHEN })).toEqual([0x23, 0x22, 0x20, 0x2c].map(id));
+      expect(rows(lastYear, { roomId: HALL })).toEqual([id(0x21)]);
+      expect(rows(lastYear, { consumableId: FILTER })).toEqual([0x23, 0x20, 0x2c].map(id));
+    });
+
+    it('by several at once, and by none', () => {
+      const by = { year: 2026, roomId: KITCHEN, consumableId: FILTER };
+      expect(rows(lastYear, by)).toEqual([0x23, 0x20].map(id));
+      expect(rows(lastYear, { ...by, roomId: HALL })).toEqual([]);
+      expect(homeHistory(lastYear, {})).toEqual(homeHistory(lastYear));
+      expect(spent(lastYear, homeHistory(lastYear, by))).toEqual([uah(24990)]);
+    });
+
+    it('by the room of a deleted item, or by a deleted room', () => {
+      for (const nodeId of [FILTER, SHELF, KITCHEN]) {
+        const gone = run(lastYear, del(T + 2000, nodeId));
+        expect(rows(gone, { roomId: KITCHEN })).toEqual(rows(lastYear, { roomId: KITCHEN }));
+        expect(homeHistory(gone).map(({ roomId }) => roomId)).toEqual([
+          HALL,
+          KITCHEN,
+          KITCHEN,
+          KITCHEN,
+          KITCHEN,
+        ]);
+      }
+    });
+
+    it('by the room an item was moved to, its history with it (R-TREE-6)', () => {
+      const move = phone.op(T + 2000, { op: 'node.move', nodeId: FILTER, parentId: HALL });
+      const moved = run(lastYear, move);
+      expect(rows(moved, { roomId: HALL })).toEqual([0x21, 0x23, 0x20, 0x2c].map(id));
+      expect(rows(moved, { roomId: KITCHEN })).toEqual([id(0x22)]);
+    });
+  });
 });

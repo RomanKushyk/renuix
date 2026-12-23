@@ -2,6 +2,7 @@
 // a move out of a deleted subtree keeps its children (Op model and merge).
 import type { TreeNode } from './entities';
 import type { Stamp } from './hlc';
+import { checkNesting, type NodeKind } from './nesting';
 import type { Entry, HomeState, Op } from './ops';
 
 /** The node and its ancestors up to the home, or null when a link is missing or loops. */
@@ -33,6 +34,11 @@ export function isRemovedFromSpending(state: HomeState, nodeId: string): boolean
 /** True when `nodeId` is `rootId` or sits anywhere under it. */
 export function isWithin(state: HomeState, nodeId: string, rootId: string): boolean {
   return chain(state, nodeId)?.some((entry) => entry.value.id === rootId) ?? false;
+}
+
+/** The room a node is in, or is itself, deleted or not; undefined when a link is missing. */
+export function roomOf(state: HomeState, nodeId: string): string | undefined {
+  return chain(state, nodeId)?.at(-1)?.value.id;
 }
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -94,6 +100,16 @@ function peers(state: HomeState, nodeId: string): Entry<TreeNode>[] {
   return siblings(state, node.value.parentId).filter((entry) => isItem(entry) === isItem(node));
 }
 
+/** Where a node stands among its peers, from 1: "2 of 6". Null when it is not live. */
+export function positionOf(
+  state: HomeState,
+  nodeId: string,
+): { position: number; of: number } | null {
+  const all = peers(state, nodeId);
+  const index = all.findIndex((entry) => entry.value.id === nodeId);
+  return index < 0 ? null : { position: index + 1, of: all.length };
+}
+
 /** The move that makes a node the `index`th of its peers; null when it is, or cannot be. */
 export function moveToIndex(state: HomeState, nodeId: string, index: number): Reorder | null {
   const all = peers(state, nodeId);
@@ -117,6 +133,24 @@ export function reorder(
   const index = all.findIndex((entry) => entry.value.id === nodeId);
   const target = { top: 0, up: index - 1, down: index + 1, bottom: all.length - 1 };
   return moveToIndex(state, nodeId, target[to]);
+}
+
+export interface PlaceOption {
+  readonly place: TreeNode;
+  /** Ids of the levels above the place, its room first; empty for a room. */
+  readonly path: readonly string[];
+}
+
+/**
+ * The rooms and places a thing may be put in, each followed by what is inside it. A thing that
+ * exists brings its id: itself and all inside it are left out. None for a room.
+ */
+export function placesFor(state: HomeState, thing: { kind: NodeKind; id?: string }): PlaceOption[] {
+  const inside = (parentId: string, path: readonly string[]): PlaceOption[] =>
+    children(state, parentId)
+      .filter((node) => node.id !== thing.id && !checkNesting(node.kind, thing.kind))
+      .flatMap((place) => [{ place, path }, ...inside(place.id, [...path, place.id])]);
+  return inside(state.homeId, []);
 }
 
 /** Level ids from the home down to the node, home first; null when the node is not live. */

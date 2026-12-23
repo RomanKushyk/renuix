@@ -142,10 +142,21 @@ const house = run(
 );
 
 describe('room badges (R-TREE-2)', () => {
-  it('counts overdue and due-soon items per room, at any depth', () => {
-    expect(roomBadge(house, KITCHEN, TODAY)).toEqual({ overdue: 1, dueSoon: 1 });
-    expect(roomBadge(house, HALL, TODAY)).toEqual({ overdue: 0, dueSoon: 1 });
-    expect(roomBadge(house, BATH, TODAY)).toEqual({ overdue: 0, dueSoon: 0 });
+  it('counts the items of a room, the overdue and the due-soon ones, at any depth', () => {
+    expect(roomBadge(house, KITCHEN, TODAY)).toEqual({ items: 5, overdue: 1, dueSoon: 1 });
+    expect(roomBadge(house, HALL, TODAY)).toEqual({ items: 1, overdue: 0, dueSoon: 1 });
+    expect(roomBadge(house, BATH, TODAY)).toEqual({ items: 1, overdue: 0, dueSoon: 0 });
+  });
+
+  it('leaves out what was deleted, by itself or with the place it is in', () => {
+    const without = (nodeId: string) => run(house, phone(T, { op: 'node.delete', nodeId }));
+    expect(roomBadge(without(TOWEL), KITCHEN, TODAY).items).toBe(4);
+    expect(roomBadge(without(PURIFIER), KITCHEN, TODAY)).toEqual({
+      items: 4,
+      overdue: 0,
+      dueSoon: 1,
+    });
+    expect(roomBadge(without(SINK), KITCHEN, TODAY).items).toBe(1);
   });
 });
 

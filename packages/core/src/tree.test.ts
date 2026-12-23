@@ -4,7 +4,16 @@ import { send, startClock, type Clock } from './hlc';
 import { OpSchema, apply, emptyHome, type HomeState, type Op } from './ops';
 import { formatItemPath } from './index';
 import { history } from './replacements';
-import { breadcrumb, children, drillDown, isLive, moveToIndex, reorder } from './tree';
+import {
+  breadcrumb,
+  children,
+  drillDown,
+  isLive,
+  moveToIndex,
+  placesFor,
+  positionOf,
+  reorder,
+} from './tree';
 
 const id = (n: number) => `0193e1a2-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
 const HOME = id(0);
@@ -284,6 +293,75 @@ describe('places are ordered among places, items among items (R-TREE-1)', () => 
   it('gives nothing past the first and the last place', () => {
     for (const to of ['top', 'up'] as const) expect(reorder(room, PLACE_A, to)).toBeNull();
     for (const to of ['down', 'bottom'] as const) expect(reorder(room, PLACE_B, to)).toBeNull();
+  });
+
+  it('says where a thing stands among its own, from 1', () => {
+    expect(positionOf(room, PLACE_B)).toEqual({ position: 2, of: 2 });
+    expect(positionOf(room, ITEM_B)).toEqual({ position: 2, of: 3 });
+    expect(positionOf(room, KITCHEN)).toEqual({ position: 1, of: 2 });
+    expect(positionOf(room, SINK)).toEqual({ position: 1, of: 1 });
+  });
+
+  it('follows a reorder and a delete, and is nothing for what is not live', () => {
+    const six = run(
+      emptyHome(HOME),
+      ...[1, 2, 3, 4, 5, 6].map((n) => node(id(0x70 + n), 'room', HOME, `Room ${n}`)),
+    );
+    const moved = run(six, phone(T, { ...moveToIndex(six, id(0x76), 1) }));
+    expect(positionOf(moved, id(0x76))).toEqual({ position: 2, of: 6 });
+    const gone = run(moved, phone(T, { op: 'node.delete', nodeId: id(0x71) }));
+    expect(positionOf(gone, id(0x76))).toEqual({ position: 1, of: 5 });
+    for (const nodeId of [id(0x71), id(0xff), HOME]) expect(positionOf(gone, nodeId)).toBeNull();
+  });
+});
+
+describe('the places a thing may be put in (R-TREE-6)', () => {
+  const SHELF = id(0x7a);
+  const home = run(seeded, node(SHELF, 'place', HALL, 'Shelf'));
+  const offered = (state: HomeState, thing: Parameters<typeof placesFor>[1]) =>
+    placesFor(state, thing).map(({ place, path }) => [place.id, path]);
+  const everywhere = [
+    [KITCHEN, []],
+    [SINK, [KITCHEN]],
+    [PURIFIER, [KITCHEN, SINK]],
+    [STAGE, [KITCHEN, SINK, PURIFIER]],
+    [HALL, []],
+    [SHELF, [HALL]],
+  ];
+
+  it.each(['place', 'device', 'part', 'consumable'] as const)(
+    "are, for a new %s, every room and place in the home's order, never an item",
+    (kind) => expect(offered(home, { kind })).toEqual(everywhere),
+  );
+
+  it('are never the thing itself or what is inside it, and its own place is among them', () => {
+    expect(offered(home, home.nodes[PURIFIER]!.value)).toEqual([
+      [KITCHEN, []],
+      [SINK, [KITCHEN]],
+      [HALL, []],
+      [SHELF, [HALL]],
+    ]);
+    expect(offered(home, home.nodes[FILTER_A]!.value)).toEqual(everywhere);
+  });
+
+  it('are never a deleted place or what is in it', () => {
+    const gone = run(home, phone(T, { op: 'node.delete', nodeId: SINK }));
+    expect(offered(gone, { kind: 'consumable' })).toEqual([
+      [KITCHEN, []],
+      [HALL, []],
+      [SHELF, [HALL]],
+    ]);
+  });
+
+  it('are none for a room, which stands in the home alone', () => {
+    expect(offered(home, { kind: 'room' })).toEqual([]);
+    expect(offered(home, home.nodes[HALL]!.value)).toEqual([]);
+  });
+
+  it('are all taken by a move', () => {
+    const purifier = home.nodes[PURIFIER]!.value;
+    for (const { place } of placesFor(home, purifier))
+      expect(refusal(home, move(T + 60_000, PURIFIER, place.id))).toBeNull();
   });
 });
 

@@ -14,6 +14,7 @@ export interface Supply {
 }
 
 export interface RoomBadge {
+  readonly items: number;
   readonly overdue: number;
   readonly dueSoon: number;
 }
@@ -50,10 +51,11 @@ export function supplies(state: HomeState, rootId: string, today: string): Suppl
   return found.sort(byUrgency);
 }
 
-/** Overdue and due-soon counts over every live consumable under the room, at any depth. */
+/** How many live consumables are under the room, at any depth, how many overdue and due soon. */
 export function roomBadge(state: HomeState, roomId: string, today: string): RoomBadge {
   const all = supplies(state, roomId, today);
   return {
+    items: all.length,
     overdue: all.filter((s) => s.wear.status === 'overdue').length,
     dueSoon: all.filter((s) => s.wear.status === 'dueSoon').length,
   };

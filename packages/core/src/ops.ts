@@ -24,9 +24,17 @@ const Fields = z.record(z.string(), z.unknown());
 const base = { id: Id, stamp: StampSchema };
 
 /** False for what PostgreSQL cannot store: a NUL, or half of a surrogate pair. */
-const isStorable = (value: unknown): boolean => {
-  if (typeof value === 'string') return !value.includes('\0') && !/[\ud800-\udfff]/u.test(value);
-  return typeof value !== 'object' || value === null || Object.values(value).every(isStorable);
+const isStorable = (text: string) => !text.includes('\0') && !/[\ud800-\udfff]/u.test(text);
+
+interface Text {
+  readonly path: string[];
+  readonly text: string;
+}
+/** Every text in a value, with the path of its field. */
+const textsOf = (value: unknown, path: string[] = []): Text[] => {
+  if (typeof value === 'string') return [{ path, text: value }];
+  if (typeof value !== 'object' || value === null) return [];
+  return Object.entries(value).flatMap(([key, v]) => textsOf(v, [...path, key]));
 };
 
 // A column of Aurora DSQL holds 1 MiB, and a character of a string takes 3 bytes at most. No stored
@@ -36,7 +44,7 @@ const isShallow = (value: unknown, levels = 8): boolean =>
   typeof value !== 'object' ||
   value === null ||
   (levels > 0 && Object.values(value).every((v) => isShallow(v, levels - 1)));
-const isSmall = (op: unknown) => isShallow(op) && JSON.stringify(op).length <= MAX_LENGTH;
+const lengthOf = (value: unknown) => JSON.stringify(value).length;
 
 const AnyOp = z.discriminatedUnion('op', [
   // Strict here and not in `HomeSchema`, which a stored home must still pass after losing a field.
@@ -84,10 +92,22 @@ const AnyOp = z.discriminatedUnion('op', [
   z.strictObject({ ...base, op: z.literal('coefficient.restore'), coefficientId: Id }),
 ]);
 // What the server can never store must not enter a phone's queue: it would stop there.
-export const OpSchema = AnyOp.refine(isSmall, { error: 'op.tooLarge', abort: true }).refine(
-  isStorable,
-  'op.unstorableText',
-);
+// The path names the field, so a form shows the key under it. The size is the whole op's: the
+// longest text answers for it.
+export const OpSchema = AnyOp.superRefine((op, ctx) => {
+  const refuse = (message: string, path: string[]) =>
+    ctx.addIssue({ code: 'custom', message, path });
+  if (!isShallow(op)) return refuse('op.tooLarge', []);
+  const texts = textsOf(op);
+  if (lengthOf(op) > MAX_LENGTH) {
+    // Each is measured once: an op this large may hold any number of them.
+    const longest = texts
+      .map(({ path, text }) => ({ path, length: lengthOf(text) }))
+      .reduce((a, b) => (b.length > a.length ? b : a));
+    return refuse('op.tooLarge', longest.path);
+  }
+  for (const { path, text } of texts) if (!isStorable(text)) refuse('op.unstorableText', path);
+});
 
 export type Op = z.infer<typeof OpSchema>;
 

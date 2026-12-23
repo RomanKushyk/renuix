@@ -88,6 +88,7 @@ From the top: the switch, then three fields, the coefficients, and "Більше
 Pressed, the field becomes a search over every room and place the thing can stand in, with the list open under it in the menu's floating surface.
 
 - **A row** is the name in body, and under it, small and muted, its way from the room: "Кухня › Шафа під мийкою". The current place is in 600 with `check` of 16 at the right. A row is 44 at the least.
+- **The order** is the home's own: the rooms as in the sidebar, each followed by what is inside it, core's `placesFor`.
 - **Typing** keeps the rows whose name holds what is typed, in any case. No row left: "Такого місця немає." / "No such place." in the list.
 - **Left out** are the thing itself and everything inside it, the parts that get replaced, and for anything but a room the home. A room has no place field. Core still refuses what slips through (`nesting.*`), and its words stand where *After Save* says.
 - **The keyboard** is the combobox of W3C's pattern: arrows move, Enter chooses, Escape closes the list and keeps the old place.

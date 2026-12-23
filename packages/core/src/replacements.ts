@@ -4,7 +4,7 @@
 import type { Consumable, Replacement } from './entities';
 import type { Stamp } from './hlc';
 import type { Entry, HomeState, Op } from './ops';
-import { isLive, isRemovedFromSpending } from './tree';
+import { isLive, isRemovedFromSpending, roomOf } from './tree';
 
 export type ReplacementLog = Extract<Op, { op: 'replacement.log' }>;
 
@@ -31,22 +31,39 @@ export function history(state: HomeState, consumableId: string): Replacement[] {
 /** A row of the home's history (R-REPL-4). */
 export interface HistoryEntry {
   readonly replacement: Replacement;
+  /** The room the item is in now, a deleted one too. */
+  readonly roomId: string | undefined;
   /** The item was deleted, or something it is in. */
   readonly gone: boolean;
   /** False once a delete took the item's prices out of the spending. */
   readonly counts: boolean;
 }
 
+/** What the History tab is narrowed to; a filter left out lets every row through. */
+export interface HistoryFilter {
+  readonly year?: number;
+  readonly roomId?: string;
+  readonly consumableId?: string;
+}
+
 /** The home's replacements, newest first, those of deleted items included (Item card). */
-export function homeHistory(state: HomeState): HistoryEntry[] {
+export function homeHistory(state: HomeState, filter: HistoryFilter = {}): HistoryEntry[] {
+  const { year, roomId, consumableId } = filter;
   return Object.values(state.replacements)
     .filter((entry) => !entry.deleted)
     .sort(newestFirst)
     .map(({ value }) => ({
       replacement: value,
+      roomId: roomOf(state, value.consumableId),
       gone: !isLive(state, value.consumableId),
       counts: !isRemovedFromSpending(state, value.consumableId),
-    }));
+    }))
+    .filter(
+      (row) =>
+        (year === undefined || Number(row.replacement.date.slice(0, 4)) === year) &&
+        (roomId === undefined || row.roomId === roomId) &&
+        (consumableId === undefined || row.replacement.consumableId === consumableId),
+    );
 }
 
 /** What the rows that count cost: one sum per currency, the home's first; empty with no price. */

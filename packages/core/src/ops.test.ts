@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { isTooFarAhead, send, startClock, type Clock, type Stamp } from './hlc';
 import { OpSchema, apply, emptyHome, parseOp, restamp, type HomeState, type Op } from './ops';
@@ -905,6 +905,68 @@ describe('parseOp', () => {
     expect(errorOf({ op: 'node.update', nodeId: SINK, fields: { name: deep } })).toBe(
       'op.tooLarge',
     );
+  });
+
+  describe('tells a text by its field', () => {
+    const LIMIT = 64 * 1024;
+    const told = (op: object) =>
+      OpSchema.safeParse(op).error?.issues.map(({ message, path }) => [message, path.join('.')]);
+    const { id, stamp } = room('');
+    const create = (fields: object) => ({
+      id,
+      stamp,
+      op: 'node.create',
+      node: { ...filter, ...fields },
+    });
+    const edit = (fields: object) => ({
+      id,
+      stamp,
+      op: 'replacement.edit',
+      replacementId: LOG_A,
+      fields,
+    });
+
+    it('when it cannot be stored, each field that has one', () => {
+      expect(told(create({ name: 'a\0', brand: 'Brita', productName: '\ud83d' }))).toEqual([
+        ['op.unstorableText', 'node.name'],
+        ['op.unstorableText', 'node.productName'],
+      ]);
+      expect(told(edit({ product: { brand: 'a\0' }, note: 'b\0' }))).toEqual([
+        ['op.unstorableText', 'fields.product.brand'],
+        ['op.unstorableText', 'fields.note'],
+      ]);
+    });
+
+    it('when it is too long, at the limit of the op', () => {
+      const room = LIMIT - JSON.stringify(create({ brand: '' })).length;
+      expect(told(create({ brand: 'x'.repeat(room) }))).toBeUndefined();
+      expect(told(create({ brand: 'x'.repeat(room + 1) }))).toEqual([
+        ['op.tooLarge', 'node.brand'],
+      ]);
+    });
+
+    it('when several are too long together, the one that takes the most', () => {
+      const [long, longer] = ['x'.repeat(40_000), 'x'.repeat(40_001)];
+      expect(told(create({ brand: long, productName: longer }))).toEqual([
+        ['op.tooLarge', 'node.productName'],
+      ]);
+      // A line break takes two characters of the op.
+      expect(told(edit({ note: '\n'.repeat(30_000), product: { brand: long } }))).toEqual([
+        ['op.tooLarge', 'fields.note'],
+      ]);
+    });
+
+    // The server checks every op of a batch before it knows who sent it.
+    it('when it is too long, reading each text once however many there are', () => {
+      const op = edit({ note: 'x'.repeat(LIMIT), others: Array(1000).fill('') });
+      const size = JSON.stringify(op).length;
+      const stringify = vi.spyOn(JSON, 'stringify');
+      const errors = told(op);
+      const read = stringify.mock.results.reduce((sum, { value }) => sum + value.length, 0);
+      stringify.mockRestore();
+      expect(errors).toEqual([['op.tooLarge', 'fields.note']]);
+      expect(read).toBeLessThan(3 * size);
+    });
   });
 
   // Cognito's user ids are shaped like a UUID, but their variant bits are not RFC 9562's.
