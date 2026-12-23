@@ -14,6 +14,28 @@ const ukLevels = counted('uk', { one: 'рівень', few: 'рівні', many: '
 // English is the shape: `uk` must satisfy `Dict`, so a missing or extra text does not compile.
 export const en = {
   name: 'Renuix',
+  nav: {
+    name: 'Main navigation',
+    supplies: 'Supplies',
+    rooms: 'Rooms',
+    history: 'History',
+    home: 'Home',
+    overdue: (name: string, count: number) => `${name}, ${count} overdue`,
+  },
+  place: 'Place',
+  coefficients: 'Coefficients',
+  settings: {
+    name: 'Settings',
+    home: 'Home',
+    appearance: 'Appearance',
+    account: 'Account',
+    data: 'Data',
+  },
+  unknown: {
+    title: 'Page not found',
+    text: 'Check the address, or start from Supplies.',
+    toSupplies: 'Go to Supplies',
+  },
   wear: {
     name: 'Wear',
     status: { noData: 'No data', ok: 'OK', dueSoon: 'Due soon', overdue: 'Overdue' },
@@ -197,6 +219,28 @@ export type Dict = typeof en;
 
 export const uk: Dict = {
   name: 'Renuix',
+  nav: {
+    name: 'Головна навігація',
+    supplies: 'Запаси',
+    rooms: 'Кімнати',
+    history: 'Історія',
+    home: 'Дім',
+    overdue: (name, count) => `${name}, прострочено: ${count}`,
+  },
+  place: 'Місце',
+  coefficients: 'Коефіцієнти',
+  settings: {
+    name: 'Налаштування',
+    home: 'Дім',
+    appearance: 'Вигляд',
+    account: 'Акаунт',
+    data: 'Дані',
+  },
+  unknown: {
+    title: 'Сторінку не знайдено',
+    text: 'Перевірте адресу або почніть із запасів.',
+    toSupplies: 'До запасів',
+  },
   wear: {
     name: 'Знос',
     status: { noData: 'Немає даних', ok: 'У нормі', dueSoon: 'Скоро', overdue: 'Прострочено' },

@@ -32,7 +32,7 @@ Sizes are px on the web and dp or pt on a phone. Words are given in Ukrainian an
 
 - They keep this order in the sidebar and in the tab bar, and none is ever hidden or drawn as disabled. One with nothing in it says so on its own screen.
 - **Hover, pressed and focus.** A row of the sidebar and a tab take the 4% veil on hover and when pressed, with no fade, as an item row does; the selected one keeps its own look. The focus outline of a row stands inside it, 3 from its edge, because the list that scrolls would cut one outside. A tab's stands inside too. The settings row on Home behaves as a counter does.
-- Both are a `nav` named "Головна навігація" / "Main navigation", and the selected one carries `aria-current="page"`.
+- Both are a `nav` named "Головна навігація" / "Main navigation", and the selected one carries `aria-current="page"`, or `"true"` while something inside it is open: a room under Rooms on a phone, the coefficients or the settings under Home.
 
 ### The sidebar
 
@@ -72,6 +72,8 @@ Below 768.
 - **The header is the screen's title,** 16 from the top of the page and 16 above what follows (on Home the home's name comes between them), and it scrolls with the page. There is no lockup in it. The alpha has no action there (since then it has Add, and a way up stands over the title of a room or a level: [*Supplies and rooms*](../supplies-and-rooms/README.md)); search and the scanner will stand at the right of the title's line.
 - **The tab bar** has the page's colour, a hairline above it and padding 8, and the system's safe area under that. An icon of 22 stands 4 above its label. The selected tab is ink and 600, the others are muted.
 - The page scrolls until its end is 16 clear of the bar, and what has focus is never hidden under it.
+- **A new screen** begins at its top with focus on its title. Back returns to the same place in the list, with focus on the link that was followed, or on the title when that link is not in the screen itself: it is gone, or it stands in the sidebar or the tab bar.
+- **An address the app does not know** keeps the sidebar and the tab bar. Its title is "Сторінку не знайдено" / "Page not found", and under it the empty card without a head: "Перевірте адресу або почніть із запасів." / "Check the address, or start from Supplies.", with the link "До запасів" / "Go to Supplies". A destination is selected when the address begins with its own.
 
 ### The change at 768
 
@@ -82,7 +84,7 @@ Below 768.
 | the count on the Supplies tab | a count on each room |
 | the title alone | the lockup in the sidebar, the title over the page |
 
-The address stays the same, so nothing that was open is lost. An open item changes its shape as *Shared parts* has it. Between destinations the page changes as *Foundations*' screen does: forward to one that stands later in the order, back to an earlier one, with the rooms after the four. The sidebar and the tab bar stay still.
+The address stays the same, so nothing that was open is lost. The open item is in it too, after the question mark: `/supplies?show=overdue&item=<id>`. An open item changes its shape as *Shared parts* has it. Between destinations the page changes as *Foundations*' screen does: forward to one that stands later in the order, back to an earlier one, with the rooms after the four. The sidebar and the tab bar stay still.
 
 ### The place of the item panel
 

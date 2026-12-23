@@ -5,6 +5,7 @@ Alerts and automated security fixes are on as repository settings; there is no `
 - A transitive advisory whose fix its parent's range admits gets no PR: Dependabot's security job ends `security_update_not_possible` ([dependabot-core#15766](https://github.com/dependabot/dependabot-core/issues/15766)). Fix it with the in-range update, `pnpm update <pkg> -r`, never an override, unless the package is an Expo SDK one (below).
 - Where the parent's range does not admit the fix (`npm view '<parent>@<version>' dependencies`), add a bounded override or move to a parent that admits it. Overrides, where one is unavoidable, live in `pnpm-workspace.yaml`, never in `package.json`'s `pnpm` field.
 - An advisory with no fix, or one accepted as it stands, goes under `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml` with its reason beside it. Never `pnpm audit --fix`: it writes overrides.
+- A fix younger than `minimumReleaseAge` in `pnpm-workspace.yaml` is refused. Read what changed in it, then add that one version, `<pkg>@<version>`, under `minimumReleaseAgeExclude` there, and take the line out once the version is old enough.
 - An Expo SDK package is never bumped alone: its version comes from the SDK (`expo install --fix`).
 
 ## The advisories issue

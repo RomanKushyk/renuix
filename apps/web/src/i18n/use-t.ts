@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
+import { language as chosen, useChosen } from '../preferences';
 import { type Dict, dictionaries, type Language, languageOf } from './messages';
 
 const subscribe = (changed: () => void) => {
@@ -7,8 +8,10 @@ const subscribe = (changed: () => void) => {
 };
 
 /** The language the page speaks, for what `Intl` writes. */
-export const useLanguage = (): Language =>
-  useSyncExternalStore(subscribe, () => languageOf(navigator.languages));
+export function useLanguage(): Language {
+  const browser = useSyncExternalStore(subscribe, () => languageOf(navigator.languages));
+  return useChosen(chosen) ?? browser;
+}
 
 /** The whole dictionary rather than a lookup by key, so a mistyped key does not compile. */
 export function useT(): Dict {

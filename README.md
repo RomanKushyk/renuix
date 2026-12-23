@@ -14,7 +14,7 @@ pnpm workspace:
 | Path | What |
 | --- | --- |
 | `apps/mobile` | iOS and Android app, Expo (React Native) with Expo Router |
-| `apps/web` | Web dashboard, React with Vite and Tailwind; the shared parts in every state on one specimen page so far |
+| `apps/web` | Web dashboard, React with Vite and Tailwind; on the dev server `/specimen` shows the shared parts in every state |
 | `packages/core` | Pure domain layer shared by every app; no platform imports |
 | `packages/theme` | The signed colours, type, sizes and motion as plain values; a test holds them to `docs/specs/` |
 | `packages/lint` | The lint rules both apps share: no colour or text written in a component |

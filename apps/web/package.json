@@ -16,6 +16,7 @@
     "@renuix/core": "workspace:*",
     "@renuix/theme": "workspace:*",
     "@tanstack/react-query": "5.108.7",
+    "@tanstack/react-router": "1.171.0",
     "lucide-react": "^1.94.0",
     "radix-ui": "^1.9.1",
     "react": "19.3.0",

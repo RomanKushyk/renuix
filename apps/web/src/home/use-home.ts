@@ -113,6 +113,31 @@ const statusOf = ({ data, error }: UseQueryResult<unknown, ApiError>, otherwise?
   error: error?.key ?? otherwise ?? null,
 });
 
+/** A home as it is now, not at the last render: two changes may come from one press. */
+function viewsNow(queryClient: QueryClient, homeId: string): Views {
+  const last = <T>(...key: string[]) => queryClient.getQueryData<Read<T>>([...HOMES, ...key]);
+  const reads = {
+    homes: last<Home>(),
+    nodes: last<TreeNode>(homeId, 'nodes'),
+    replacements: last<Replacement>(homeId, 'replacements'),
+    coefficients: last<Coefficient>(homeId, 'coefficients'),
+  };
+  return viewsOf(homeId, reads, outboxOf(queryClient, homeId).get());
+}
+
+// A person has one home for now. The empty id, while theirs is not known, is of a home with nothing.
+const idIn = (homes?: Read<Home>) => Object.keys(homes?.records ?? {})[0] ?? '';
+
+/** The person's home outside a component, as `useMyHome` shows it. */
+export const myHomeNow = (queryClient: QueryClient): HomeState =>
+  viewsNow(queryClient, idIn(queryClient.getQueryData(HOMES))).shown;
+
+/** The home of the person who is signed in. */
+export function useMyHome() {
+  const { data } = useQuery<Read<Home>, ApiError>(reading<Home>('/homes', 'homes', HOMES));
+  return useHome(idIn(data));
+}
+
 /** One home as the page shows it, and the way to change it. */
 export function useHome(homeId: string) {
   const queryClient = useQueryClient();
@@ -149,18 +174,6 @@ export function useHome(homeId: string) {
     [homeId, homes.data, nodes.data, replacements.data, coefficients.data, box],
   );
 
-  /** As they are now, not at the last render: two changes may come from one press. */
-  const views = () => {
-    const last = <T>(...key: string[]) => queryClient.getQueryData<Read<T>>([...HOMES, ...key]);
-    const reads = {
-      homes: last<Home>(),
-      nodes: last<TreeNode>(homeId, 'nodes'),
-      replacements: last<Replacement>(homeId, 'replacements'),
-      coefficients: last<Coefficient>(homeId, 'coefficients'),
-    };
-    return viewsOf(homeId, reads, outbox.get());
-  };
-
   // Not asked for, so not refused: the API would answer with this key, for a home of nobody too.
   const isMadeHere = box.changes.some(
     (change) => change.op.op === 'home.create' && isNeeded(change),
@@ -181,7 +194,7 @@ export function useHome(homeId: string) {
 
     /** Shown at once and sent in its turn; a rule it breaks is answered, and nothing is sent. */
     change: (write: (base: { id: string; stamp: Stamp }, state: HomeState) => Op) =>
-      outbox.change(views(), write),
+      outbox.change(viewsNow(queryClient, homeId), write),
 
     /** What there is to say of a thing's changes, the first of them: the rest may follow from it. */
     said(about: string): Unsaved | { op: Op; waiting: true } | null {
@@ -202,7 +215,7 @@ export function useHome(homeId: string) {
 
     /** "Try again", and after signing in again: the changes are sent and everything is read. */
     retry() {
-      outbox.retry(views());
+      outbox.retry(viewsNow(queryClient, homeId));
       void queryClient.invalidateQueries({ queryKey: HOMES });
     },
   };

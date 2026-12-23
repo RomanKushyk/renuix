@@ -161,7 +161,7 @@ export function Sheet({ holds, open, title, above, onClose, children }: SheetPro
           <div
             inert={!open}
             data-state={open ? 'open' : 'closed'}
-            className={`pointer-events-auto absolute inset-x-0 bottom-0 max-h-[calc(100dvh-48px)] overflow-y-auto overscroll-contain max-wide:scroll-pb-(--undo-room) rounded-t-sheet border border-hairline bg-floating px-20 pt-8 pb-20 text-ink shadow-floating travel [--away:0_100%] [--in:var(--transition-duration-sheet-in)] [--out:var(--transition-duration-sheet-out)] ${SHAPES[holds]}`}
+            className={`pointer-events-auto absolute inset-x-0 bottom-0 max-h-[calc(100dvh-48px)] overflow-y-auto overscroll-contain max-wide:scroll-pb-(--undo-room) rounded-t-sheet border border-hairline bg-floating px-20 pt-8 pb-[max(20px,env(safe-area-inset-bottom))] text-ink shadow-floating travel [--away:0_100%] [--in:var(--transition-duration-sheet-in)] [--out:var(--transition-duration-sheet-out)] ${SHAPES[holds]}`}
           >
             <div className="relative">
               {inside(

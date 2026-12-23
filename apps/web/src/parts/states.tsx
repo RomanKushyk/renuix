@@ -123,17 +123,23 @@ export function NotLoaded({
 
 /** Nothing under a second, or a quick answer flashes shapes that go at once. */
 const QUIET = 1000;
+/** Whether what is loading has taken long enough to say so. */
+export function useLate() {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), QUIET);
+    return () => clearTimeout(timer);
+  }, []);
+  return late;
+}
+
 const NAMES = ['w-[62%]', 'w-[48%]', 'w-[70%]'];
 const PLACES = ['w-[44%]', 'w-[52%]', 'w-[38%]'];
 
 /** A first visit alone: a list that is being refreshed keeps its rows. */
 export function Loading() {
   const t = useT();
-  const [late, setLate] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setLate(true), QUIET);
-    return () => clearTimeout(timer);
-  }, []);
+  const late = useLate();
 
   return (
     <>
@@ -191,19 +197,20 @@ const Shapes = ({
   </div>
 );
 
-/** A head, a sentence and one action: nothing yet, nothing found, nothing due. */
+/** A head, a sentence and one action: nothing yet, nothing found, nothing due. Under a screen's title
+ *  that says it all, it has no head. */
 export const Empty = ({
   title,
   text,
   children,
 }: {
-  title: string;
+  title?: string;
   text: ReactNode;
   children: ReactNode;
 }) => (
   <div className="rounded-card border border-hairline bg-card p-20">
-    <h2 className="text-head wrap-anywhere">{title}</h2>
-    <p className="mt-4 max-w-[80ch] text-body wrap-anywhere text-muted">{text}</p>
+    {title && <h2 className="mb-4 text-head wrap-anywhere">{title}</h2>}
+    <p className="max-w-[80ch] text-body wrap-anywhere text-muted">{text}</p>
     <div className="mt-16">{children}</div>
   </div>
 );

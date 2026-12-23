@@ -3,6 +3,10 @@ packages:
   - packages/*
   - infra
 
+# In minutes, three days: a malicious release is usually found within hours, and an author may take
+# one back for 72 [Web stack]. A security fix that cannot wait: docs/reference/DEPENDABOT.md.
+minimumReleaseAge: 4320
+
 auditConfig:
   ignoreGhsas:
     # minimatch 10, reached only through Expo SDK 58's @expo/fingerprint; neither path runs there.

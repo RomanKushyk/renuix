@@ -17,6 +17,69 @@
 
 :root {
   color-scheme: light dark;
+
+  /* What the person chose, over the system's [Language]. */
+  &[data-theme='light'] {
+    color-scheme: light;
+  }
+  &[data-theme='dark'] {
+    color-scheme: dark;
+  }
+
+  /* As tall as the tabs, which stand there below 768: what has focus is never under them. */
+  --tab-bar: 0px;
+
+  @media (width < 48rem) {
+    --tab-bar: calc(43px + min(1rem, 24px) + env(safe-area-inset-bottom));
+
+    scroll-padding-bottom: calc(var(--tab-bar) + 16px);
+  }
+
+  /* When the screen changes, the page around it is not captured, so it stands still and takes a
+     press [Web stack]. */
+  view-transition-name: none;
+}
+
+@utility screen-part {
+  view-transition-name: screen;
+}
+
+::view-transition {
+  /* What is captured is drawn over everything, the tabs too. */
+  clip-path: inset(0 0 var(--tab-bar));
+  pointer-events: none;
+}
+::view-transition-group(screen) {
+  animation: none;
+}
+::view-transition-old(screen),
+::view-transition-new(screen) {
+  height: auto;
+  mix-blend-mode: normal;
+}
+::view-transition-old(screen) {
+  /* It fades where it stood, however far the page was scrolled: src/app.tsx says how far. */
+  translate: 0 var(--scrolled, 0px);
+  animation: fade-out var(--transition-duration-screen-out) var(--ease-leave) both;
+}
+::view-transition-new(screen) {
+  animation:
+    travel-in var(--transition-duration-screen-in) var(--ease-enter) both,
+    fade-in var(--transition-duration-screen-in) var(--ease-fade) both;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: fade-in var(--transition-duration-screen-in) var(--ease-fade) both;
+  }
+}
+:root {
+  --away: 0 0;
+
+  &:active-view-transition-type(forward) {
+    --away: 32px 0;
+  }
+  &:active-view-transition-type(back) {
+    --away: -32px 0;
+  }
 }
 
 body {
