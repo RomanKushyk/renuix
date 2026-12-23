@@ -5,6 +5,8 @@ export class ApiError extends Error {
   constructor(
     readonly key: string,
     readonly status?: number,
+    /** Given up after the longest silence, so the line may be too slow for what was sent. */
+    readonly isSilent = false,
   ) {
     super(key);
   }
@@ -51,10 +53,14 @@ async function request(
 ): Promise<Record<string, unknown>> {
   let status = 0;
   let body: unknown;
+  let isSilent = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const hear = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => connection.abort(), LONGEST_SILENCE);
+    timer = setTimeout(() => {
+      isSilent = true;
+      connection.abort();
+    }, LONGEST_SILENCE);
   };
   try {
     hear();
@@ -70,7 +76,7 @@ async function request(
     body = await new Response(response.body?.pipeThrough(pieces)).json();
   } catch {
     // The gateway refuses a body past its size before the API sees it, in words of its own.
-    if (status !== 413) throw new ApiError('api.unavailable');
+    if (status !== 413) throw new ApiError('api.unavailable', undefined, isSilent);
   } finally {
     clearTimeout(timer);
   }

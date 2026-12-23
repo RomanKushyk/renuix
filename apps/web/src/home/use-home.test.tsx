@@ -113,6 +113,20 @@ const deferred = () => {
 };
 const refusedWith = (status: number, error: string) =>
   new Response(JSON.stringify({ error }), { status });
+/** The next request is taken and applied, and its answer stops after the headers. */
+const stallNextAnswer = () => {
+  const fetch = server.fetch;
+  server.fetch = async (path, init) => {
+    const { status } = await fetch(path, init);
+    server.fetch = fetch;
+    const body = new ReadableStream({
+      start(out) {
+        init?.signal?.addEventListener('abort', () => out.error(new Error('aborted')));
+      },
+    });
+    return new Response(body, { status });
+  };
+};
 
 describe('a home', () => {
   it('is read whole, a part at a time', async () => {
@@ -297,17 +311,7 @@ describe('a change with no answer', () => {
 
   it('is sent again when its answer breaks off half way', async () => {
     const page = await open();
-    const fetch = server.fetch;
-    server.fetch = async (path, init) => {
-      const { status } = await fetch(path, init);
-      server.fetch = fetch;
-      const body = new ReadableStream({
-        start(out) {
-          init?.signal?.addEventListener('abort', () => out.error(new Error('aborted')));
-        },
-      });
-      return new Response(body, { status });
-    };
+    stallNextAnswer();
     page.change(replace);
     page.change(rename(KITCHEN, 'Cookhouse'));
     await pass(35_000);
@@ -578,6 +582,121 @@ describe('a batch too large', () => {
     connection('online');
     await pass();
     expect(server.batches.map((ops) => ops.length)).toEqual([500, 1]);
+  });
+});
+
+describe('a line too slow for the batch', () => {
+  /** A page with this many changes made offline: a replacement, and then names for the kitchen. */
+  async function offlineWith(count: number) {
+    const page = await open();
+    connection('offline');
+    page.change(replace);
+    for (let i = 1; i < count; i++) page.change(rename(KITCHEN, `Kitchen ${i}`));
+    return page;
+  }
+  const sizes = () => server.batches.map((ops) => ops.length);
+  const MINUTE = 60_000;
+
+  it('carries them all in smaller ones, in their order and each once', async () => {
+    const page = await offlineWith(500);
+    const carries = 120;
+    server.before = (request) =>
+      isChange(request) && server.batches.at(-1)!.length > carries ? 'silent' : undefined;
+    connection('online');
+    await pass(5 * MINUTE);
+    const arrived = server.batches.filter((ops) => ops.length <= carries);
+    expect(arrived.flatMap(idsOf)).toEqual(idsOf(server.batches[0]));
+    expect(server.state.nodes[KITCHEN]?.value.name).toBe('Kitchen 499');
+    expect(page.home.said(KITCHEN)).toBeNull();
+  });
+
+  it('stores nothing twice when the batch arrived and its answer did not', async () => {
+    const page = await offlineWith(8);
+    stallNextAnswer();
+    connection('online');
+    await pass(MINUTE);
+    expect(sizes()).toEqual([8, 4, 4]);
+    expect(server.batches.slice(1).flatMap(idsOf)).toEqual(idsOf(server.batches[0]));
+    expect(Object.keys(server.state.replacements)).toEqual([LOG]);
+    expect(server.state.nodes[KITCHEN]?.value.name).toBe('Kitchen 7');
+    expect([page.home.said(FILTER), page.home.said(KITCHEN)]).toEqual([null, null]);
+  });
+
+  it('sends larger ones again once the answers are quick', async () => {
+    await offlineWith(100);
+    server.before = (request) => (isChange(request) ? 'silent' : undefined);
+    connection('online');
+    await pass(10 * MINUTE);
+    expect(sizes().slice(0, 8)).toEqual([100, 50, 25, 12, 6, 3, 1, 1]);
+    const tried = server.batches.length;
+    server.before = () => undefined;
+    // The try still open goes unanswered, and the longest delay follows it.
+    await pass(2 * MINUTE);
+    expect(sizes().slice(tried)).toEqual([1, 2, 4, 8, 16, 32, 37]);
+  });
+
+  it('keeps the size that only just passes', async () => {
+    await offlineWith(8);
+    server.before = (request) =>
+      isChange(request) && server.batches.at(-1)!.length > 2 ? 'silent' : undefined;
+    server.late = (request) =>
+      new Promise((resolve) => setTimeout(resolve, isChange(request) ? 12_000 : 0));
+    connection('online');
+    await pass(3 * MINUTE);
+    expect(sizes()).toEqual([8, 4, 2, 2, 2, 2]);
+  });
+
+  it('is forgotten once everything is stored', async () => {
+    const page = await offlineWith(8);
+    server.before = (request) =>
+      isChange(request) && server.batches.at(-1)!.length > 2 ? 'silent' : undefined;
+    server.late = (request) =>
+      new Promise((resolve) => setTimeout(resolve, isChange(request) ? 12_000 : 0));
+    connection('online');
+    await pass(3 * MINUTE);
+    const tried = server.batches.length;
+    server.before = () => undefined;
+    connection('offline');
+    for (let i = 0; i < 8; i++) page.change(rename(KITCHEN, `Galley ${i}`));
+    connection('online');
+    await pass(MINUTE);
+    expect(sizes().slice(tried)).toEqual([8]);
+  });
+
+  it('is not what one small batch means for the many behind it', async () => {
+    const page = await open();
+    const answer = deferred();
+    server.late = (request) => (isChange(request) ? answer.until : Promise.resolve());
+    page.change(replace);
+    for (let i = 0; i < 50; i++) page.change(rename(KITCHEN, `Kitchen ${i}`));
+    await pass();
+    answer.release();
+    await pass();
+    expect(sizes()).toEqual([1, 50]);
+  });
+
+  it('is not what a connection refused at once means', async () => {
+    await offlineWith(8);
+    server.before = (request) => (isChange(request) ? 'down' : undefined);
+    connection('online');
+    await pass(5000);
+    server.before = () => undefined;
+    await pass(5000);
+    expect(server.batches.length).toBeGreaterThan(2);
+    expect(new Set(sizes())).toEqual(new Set([8]));
+  });
+
+  it('is not what a connection that is gone means', async () => {
+    await offlineWith(8);
+    server.before = (request) => (isChange(request) ? 'silent' : undefined);
+    connection('online');
+    await pass();
+    connection('offline');
+    await pass(MINUTE);
+    server.before = () => undefined;
+    connection('online');
+    await pass();
+    expect(sizes()).toEqual([8, 8]);
   });
 });
 

@@ -65,6 +65,8 @@ export interface Views {
 
 // The API's own limit; past DSQL's it asks for less with `api.batchTooLarge`.
 const MOST = 500;
+// A third of the longest silence, so a batch twice as large still arrives (Mux UpChunk's own bound).
+const QUICK = 10_000;
 // As TanStack Query retries the reads: a second later, then twice as long each time.
 const FIRST_DELAY = 1000;
 const LONGEST_DELAY = 30_000;
@@ -134,7 +136,9 @@ export function createOutbox(
   let isSending = false;
   let failures = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let most = MOST;
+  // How many changes the server takes at once, and how many the line carries before it is given up.
+  let fits = MOST;
+  let carries = MOST;
 
   const listeners = new Set<() => void>();
   const set = (next: Partial<Box>) => {
@@ -163,14 +167,16 @@ export function createOutbox(
     onAnswer(refused.length > 0 ? null : new Set(batch.map(({ op }) => partOf(op))));
   }
 
-  function fail(batch: readonly Change[], key: string) {
+  function fail(batch: readonly Change[], { key, isSilent }: ApiError) {
     if (key === 'api.batchTooLarge' && batch.length > 1) {
-      most = Math.floor(batch.length / 2);
+      fits = Math.floor(batch.length / 2);
     } else if (key === 'auth.sessionExpired') {
       set({ trouble: key });
     } else if (key === 'api.unavailable') {
       // Without a connection nothing is counted: it is sent the moment there is one.
       if (!onlineManager.isOnline()) return;
+      // The upload counts as silence, so on a slow line the same batch would be cut again.
+      if (isSilent) carries = Math.max(1, Math.floor(batch.length / 2));
       const delay = Math.min(FIRST_DELAY * 2 ** failures, LONGEST_DELAY);
       failures += 1;
       if (failures > SILENT_RETRIES) set({ trouble: key });
@@ -190,20 +196,23 @@ export function createOutbox(
   async function flush() {
     const needsPerson = box.trouble === 'auth.sessionExpired' || box.trouble === 'op.stampAhead';
     if (isSending || timer || needsPerson || !onlineManager.isOnline()) return;
-    const batch = box.changes.filter(isUnsent).slice(0, most);
+    const batch = box.changes.filter(isUnsent).slice(0, Math.min(fits, carries));
     if (batch.length === 0) {
-      most = MOST;
+      fits = MOST;
+      carries = MOST;
       return;
     }
     isSending = true;
+    const begun = performance.now();
     try {
       const errors = await mutate(
         homeId,
         batch.map(({ op }) => op),
       );
+      if (performance.now() - begun < QUICK) carries = Math.max(carries, batch.length * 2);
       settle(batch, errors);
     } catch (error) {
-      fail(batch, error instanceof ApiError ? error.key : 'api.unavailable');
+      fail(batch, error instanceof ApiError ? error : new ApiError('api.unavailable'));
     } finally {
       isSending = false;
     }
