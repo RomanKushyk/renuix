@@ -30,11 +30,19 @@ function hasValidCheckDigit(gtin: string): boolean {
   return (10 - (sum % 10)) % 10 === check;
 }
 
+// Zeros in front leave the check digit as it is, so every spelling of one code passes it.
+function oneForm(gtin: string): string {
+  const digits = gtin.replace(/^0+/, '');
+  return digits.padStart(digits.length > 8 ? 13 : 8, '0');
+}
+
+/** A barcode in its one form: an EAN-13, an EAN-8, or a GTIN-14 that is neither (Barcode lookup). */
 export const EanSchema = z
   .string()
   .trim()
   .regex(/^(\d{8}|\d{12,14})$/, { abort: true })
-  .refine(hasValidCheckDigit, 'ean.invalidCheckDigit');
+  .refine(hasValidCheckDigit, 'ean.invalidCheckDigit')
+  .overwrite(oneForm);
 
 const NodeBase = {
   id: Id,
@@ -99,7 +107,7 @@ export const ReplacementSchema = z.object({
   consumableId: Id,
   date: IsoDate,
   // What was fitted, copied at the time so a later edit of the consumable leaves history intact.
-  product: ConsumableSchema.pick({ brand: true, productName: true, partNumber: true }),
+  product: ConsumableSchema.pick({ brand: true, productName: true, partNumber: true, ean: true }),
   // Whether this change used one of the consumable's spares (R-ITEM-6); a setup date does not.
   tookSpare: z.boolean().optional(),
   price: z.object({ amountMinor: z.number().int().nonnegative(), currency: Currency }).optional(),

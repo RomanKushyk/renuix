@@ -73,7 +73,7 @@ From the top: the switch, then three fields, the coefficients, and "Більше
 - **The last replacement** is the date field of a replacement's form: `dd.MM.yyyy` typed, `calendar-days` inside at the right. It begins empty. Filled, it is logged as the item's first replacement (R-REPL-5); left empty, the item is in the card's "no data" state, which asks for the date.
 - **In "Змінити річ"** spares shows what is left now, as the card counts it, and a changed number is a new count from today. The last replacement stands only while the item has no replacement; after that its history is changed on the card (*Item card*).
 - **Spares** is a field with `minus` and `plus` inside its right edge, each a target of 44: "Одну менше" / "One fewer", "Одну більше" / "One more". Empty means spares are not counted.
-- **What to fit.** The brand, the product, the part number and the barcode are what to fit from now on: the card shows them at once, and the next Replaced logs them, until something else is fitted after that (*Item card*). The barcode is logged with them from #71. The form opens with what to fit now, and a change to one of its fields saves them all, so two products are never mixed.
+- **What to fit.** The brand, the product, the part number and the barcode are what to fit from now on: the card shows them at once, and the next Replaced logs them, until something else is fitted after that (*Item card*). The form opens with what to fit now, and a change to one of its fields saves them all, so two products are never mixed.
 
 ### The coefficients in the form
 

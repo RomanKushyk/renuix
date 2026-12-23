@@ -94,11 +94,12 @@ export function hasNoSpare(state: HomeState, consumableId: string): boolean {
   return spares(state, consumableId) === 0;
 }
 
-function productOf({ brand, productName, partNumber }: Consumable): Replacement['product'] {
+function productOf({ brand, productName, partNumber, ean }: Consumable): Replacement['product'] {
   return {
     ...(brand !== undefined && { brand }),
     ...(productName !== undefined && { productName }),
     ...(partNumber !== undefined && { partNumber }),
+    ...(ean !== undefined && { ean }),
   };
 }
 
@@ -116,9 +117,9 @@ export function toFit(state: HomeState, consumableId: string): Replacement['prod
   const own = productOf(entry.value);
   const newest = liveEntries(state, consumableId)[0];
   if (!newest) return own;
-  const { id: created, brand, productName, partNumber } = entry.stamps;
+  const { id: created, brand, productName, partNumber, ean } = entry.stamps;
   // The product an item was created with is no change: its first date may be long before.
-  const changed = [brand, productName, partNumber]
+  const changed = [brand, productName, partNumber, ean]
     .filter((stamp) => stamp !== undefined && stamp !== created)
     .sort()
     .at(-1);

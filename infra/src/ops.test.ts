@@ -61,7 +61,7 @@ const log = {
   id: LOG,
   consumableId: FILTER,
   date: '2026-12-01',
-  product: { brand: 'Ecosoft' },
+  product: { brand: 'Ecosoft', ean: '4006381333931' },
   price: { amountMinor: 24900, currency: 'UAH' },
 };
 const hardWater = { id: HARD_WATER, name: 'Жорстка вода', factor: 0.7, scope: 'home' };

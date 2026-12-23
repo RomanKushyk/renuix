@@ -261,6 +261,38 @@ describe('what to fit is the last product fitted, or the one chosen since (R-ITE
   });
 });
 
+describe('a replacement keeps the barcode of what was fitted (R-QR-9)', () => {
+  const CODED = id(8);
+  const BRITA = { brand: 'Brita', ean: '5012345670003' };
+  const coded = run(seeded, consumable(CODED, BRITA));
+  const logged = run(coded, replacedOn(coded, T + 1000, CODED));
+  const next = (state: HomeState) =>
+    run(state, replacedOn(state, T + 3000, CODED, { replacementId: LOG_2 }));
+  const productsIn = (state: HomeState) => history(state, CODED).map(({ product }) => product);
+
+  it('is logged by Replaced, and by the next one', () => {
+    expect(productsIn(logged)).toEqual([BRITA]);
+    expect(productsIn(next(logged))).toEqual([BRITA, BRITA]);
+  });
+
+  it('is the one the item was given since', () => {
+    const fields = { ean: '96385074' };
+    const changed = run(logged, phone.op(T + 2000, { op: 'node.update', nodeId: CODED, fields }));
+    expect(productsIn(next(changed))).toEqual([{ ...BRITA, ...fields }, BRITA]);
+  });
+
+  it('goes when another product was fitted and has none', () => {
+    expect(productsIn(logged)).toEqual([BRITA]);
+    const fields = { product: { brand: 'Aquaphor' } };
+    const edited = run(
+      logged,
+      phone.op(T + 2000, { op: 'replacement.edit', replacementId: LOG, fields }),
+    );
+    expect(productsIn(edited)).toEqual([{ brand: 'Aquaphor' }]);
+    expect(productsIn(next(edited))).toEqual([{ brand: 'Aquaphor' }, { brand: 'Aquaphor' }]);
+  });
+});
+
 describe('undo restores the state before, spares included (R-REPL-2)', () => {
   const log = replacedOn(seeded, T + 1000, FILTER);
   const logged = run(seeded, log);

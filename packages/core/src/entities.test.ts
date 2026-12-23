@@ -56,6 +56,32 @@ describe('consumable: exact product (R-ITEM-2)', () => {
   });
 });
 
+describe('a barcode has one form (R-QR-9)', () => {
+  const stored = (ean: string) => NodeSchema.parse({ ...minimal, ean });
+
+  it.each(['036000291452', '0036000291452', '00036000291452'])(
+    'stores the UPC written as %s as its EAN-13',
+    (ean) => {
+      expect(stored(ean)).toMatchObject({ ean: '0036000291452' });
+    },
+  );
+
+  it.each(['96385074', '000096385074', '0000096385074', '00000096385074'])(
+    'stores the EAN-8 written as %s in its eight digits',
+    (ean) => {
+      expect(stored(ean)).toMatchObject({ ean: '96385074' });
+    },
+  );
+
+  // Every op reads the whole record again, so a stored code must come back as it is.
+  it.each(['0036000291452', '96385074', '01234565', '5012345670003', '10036000291459'])(
+    'leaves %s as it is',
+    (ean) => {
+      expect(stored(ean)).toMatchObject({ ean });
+    },
+  );
+});
+
 describe('consumable: integrity', () => {
   it('gives a badly formed EAN no check-digit key', () => {
     const found = issues({ ...minimal, ean: '12345' });
@@ -175,6 +201,10 @@ describe('replacement', () => {
       product: { brand: 'Brita' },
       price: { amountMinor: 45000 },
     });
+  });
+
+  it('accepts one stored with no barcode, and adds none (R-QR-9)', () => {
+    expect(ReplacementSchema.parse(replacement).product).toEqual({ brand: 'Brita' });
   });
 
   it.each(['16.12.2026', '2026-02-30'])('rejects date %s', (date) => {
