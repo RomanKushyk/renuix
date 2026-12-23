@@ -20,7 +20,7 @@ pnpm workspace:
 | `packages/lint` | The lint rules both apps share: no colour or text written in a component |
 | `infra` | AWS backend: SAM template, Lambda handlers, deploy roles; setup in `docs/reference/DEPLOYMENT.md` |
 
-The backend deploys from GitHub Actions; a repair may be deployed by hand (`docs/reference/DEPLOYMENT.md`, §5).
+The backend and the web app deploy from GitHub Actions; a repair may be deployed by hand (`docs/reference/DEPLOYMENT.md`, §5 and §9).
 
 ## Run
 
@@ -30,6 +30,7 @@ Requires Node 22+ and pnpm 10.
 pnpm install
 pnpm mobile        # Expo dev server; open in Expo Go or a dev build
 pnpm web           # the web app, http://localhost:3482
+pnpm --filter @renuix/web build   # what dev.renuix.com serves, into apps/web/dist
 pnpm lint
 pnpm typecheck
 pnpm test

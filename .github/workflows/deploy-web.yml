@@ -1,0 +1,89 @@
+name: Deploy web
+
+# The web app at dev.renuix.com, from `dev` alone; the bucket behind it is the backend stack's.
+# One-time AWS setup: docs/reference/DEPLOYMENT.md.
+on:
+  push:
+    branches: [dev]
+    # What the page is built from. Some of what it bundles has its version in the lockfile alone.
+    paths:
+      - 'apps/web/**'
+      - 'packages/theme/**'
+      - 'packages/core/**'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/deploy-web.yml'
+  workflow_dispatch:
+
+# Never two uploads at once. A re-run of an old run still puts its old page back.
+concurrency:
+  group: deploy-web-dev
+  cancel-in-progress: false
+
+# Read-only here; `id-token: write` sits on the one job that assumes a role [Backend shape].
+permissions:
+  contents: read
+
+jobs:
+  # Runs dependency code, so it holds no token: it hands `deploy` the page as an artifact.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - name: Enable pnpm via corepack
+        run: corepack enable # honors packageManager
+
+      - run: pnpm install --frozen-lockfile
+
+      # CI runs these on the same push, but this run may finish first: what deploys must have passed.
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm format:check
+
+      - run: pnpm --filter @renuix/web build
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-page
+          path: apps/web/dist/
+          retention-days: 1
+          if-no-files-found: error
+
+  # Holds the token and runs no dependency code: the built page and the AWS CLI.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: dev
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-page
+          path: dist
+
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ secrets.AWS_WEB_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          # The logs are public, and the bucket's name has the account in it.
+          mask-aws-account-id: true
+
+      # The files first, then the page that names them. Nothing is deleted: a page already open
+      # still asks for the files of its own build [Backend shape].
+      - name: Upload the page
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          bucket="s3://renuix-web-dev-${account}"
+          aws s3 cp dist/assets "${bucket}/assets" --recursive \
+            --cache-control 'public, max-age=31536000, immutable'
+          aws s3 cp dist "${bucket}" --recursive --exclude 'assets/*' --cache-control no-cache

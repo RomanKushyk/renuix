@@ -1,6 +1,6 @@
 # Deployment — the backend on AWS
 
-The backend is one SAM stack per environment, `renuix-backend-<env>`, in Europe (Stockholm) `eu-north-1` (`docs/DECISIONS.md`, *Backend region*), beside one mail stack for the account (§7) and one hand-made secret per environment (§8). The same stack holds the web app's address (§9). GitHub Actions deploys the backend (`.github/workflows/deploy-backend.yml`) on every push to `dev` that touches what the bundle holds. No development machine holds long-lived AWS credentials; the mail stack (§7), a policy edit (§3) and a deploy by hand (§5) may run from one, on a short-lived `aws login` session. Everything on this page is done by hand, in the AWS console, CloudShell or the Cloudflare dashboard. All of it but the mail stack is done once, and nothing in the repo recreates it.
+The backend is one SAM stack per environment, `renuix-backend-<env>`, in Europe (Stockholm) `eu-north-1` (`docs/DECISIONS.md`, *Backend region*), beside one mail stack for the account (§7) and one hand-made secret per environment (§8). The same stack holds the web app's address (§9). GitHub Actions deploys the backend (`.github/workflows/deploy-backend.yml`) and the web app (`.github/workflows/deploy-web.yml`), each on every push to `dev` that touches what it is built from. No development machine holds long-lived AWS credentials; the mail stack (§7), a policy edit (§3) and a deploy by hand (§5) may run from one, on a short-lived `aws login` session. Everything on this page is done by hand, in the AWS console, CloudShell or the Cloudflare dashboard. All of it but the mail stack is done once, and nothing in the repo recreates it.
 
 The account is Renuix's own, a standalone account outside any AWS Organization: free tiers count per account or per organization, and the budget below watches the whole account (*Backend shape*).
 
@@ -19,13 +19,14 @@ This creates `renuix-sam-artifacts-<account-id>`: private, and no object expires
 
 ## 3. The roles
 
-Three IAM pieces per environment, all from files in `infra/iam/`. `put-role-policy` replaces a whole inline document, so every later edit applies the change to the file and puts the file again. The boundary is a managed policy, so its edit is a new version: `aws iam create-policy-version --set-as-default --policy-arn "arn:aws:iam::${ACCOUNT_ID}:policy/renuix-backend-boundary-dev" --policy-document file://infra/iam/renuix-backend-boundary-dev.json`. Put the files before the push that needs them.
+Four IAM pieces per environment, all from files in `infra/iam/`. `put-role-policy` replaces a whole inline document, so every later edit applies the change to the file and puts the file again. The boundary is a managed policy, so its edit is a new version: `aws iam create-policy-version --set-as-default --policy-arn "arn:aws:iam::${ACCOUNT_ID}:policy/renuix-backend-boundary-dev" --policy-document file://infra/iam/renuix-backend-boundary-dev.json`. Put the files before the push that needs them.
 
 | Piece | What it is | File |
 | --- | --- | --- |
 | `renuix-backend-boundary-dev` | Managed policy: the permissions boundary every role the stack creates must carry | `renuix-backend-boundary-dev.json` |
 | `renuix-backend-cfn-exec-dev` | Role CloudFormation runs the stack as; it reaches only dev's names | `renuix-backend-cfn-exec-dev.json` |
 | `renuix-backend-deploy-dev` | Role the workflow assumes over OIDC; it drives the stack, invokes the migration function and passes the role above, nothing else | `renuix-backend-deploy-dev.json` |
+| `renuix-web-deploy-dev` | Role the web's workflow assumes over OIDC; it writes files to the web app's bucket, nothing else | `renuix-web-deploy-dev.json` |
 
 ```sh
 ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
@@ -46,7 +47,7 @@ aws iam put-role-policy --role-name renuix-backend-cfn-exec-dev \
   --policy-name renuix-backend-cfn-exec-devPolicy \
   --policy-document file://infra/iam/renuix-backend-cfn-exec-dev.json
 
-aws iam create-role --role-name renuix-backend-deploy-dev --assume-role-policy-document "{
+TRUST="{
   \"Version\": \"2012-10-17\",
   \"Statement\": [{
     \"Effect\": \"Allow\",
@@ -59,16 +60,18 @@ aws iam create-role --role-name renuix-backend-deploy-dev --assume-role-policy-d
     } }
   }]
 }"
-aws iam put-role-policy --role-name renuix-backend-deploy-dev \
-  --policy-name renuix-backend-deploy-devPolicy \
-  --policy-document file://infra/iam/renuix-backend-deploy-dev.json
+for role in renuix-backend-deploy-dev renuix-web-deploy-dev; do
+  aws iam create-role --role-name $role --assume-role-policy-document "$TRUST"
+  aws iam put-role-policy --role-name $role --policy-name ${role}Policy \
+    --policy-document file://infra/iam/$role.json
+done
 ```
 
 **The trust names the environment and the branch.** The repo uses immutable subject claims, so `sub` carries the owner's and the repo's numeric IDs; `gh api repos/RomanKushyk/renuix/actions/oidc/customization/sub` prints the prefix. A job in an environment carries `…:environment:dev`, and `ref` holds it to the `dev` branch, even if the environment's branch policy is edited. **Never `environment:*`**: GitHub creates an environment a workflow merely names, with no protection rules.
 
 **A database cluster and a user pool have no name to scope by**, so the policies reach them through the tag `env=dev`, which the template sets. The account's first cluster also creates the `AWSServiceRoleForAuroraDsql` service-linked role, and its first user pool that sends through SES creates `AWSServiceRoleForAmazonCognitoIdpEmailService`; the execution role may create these two.
 
-**The token goes only to a job that runs no dependency code.** Any step of a job holding `id-token: write` can mint it. So the install, the gates and esbuild run in `build`, which holds no token, and `deploy` gets the bundle as an artifact.
+**The token goes only to a job that runs no dependency code.** Any step of a job holding `id-token: write` can mint it. So the install, the gates and the bundler run in `build`, which holds no token, and `deploy` gets what they made as an artifact. `scripts/deploy-workflows.test.ts` holds both workflows to it.
 
 ## 4. GitHub
 
@@ -77,12 +80,13 @@ Settings → Environments → **`dev`**, its deployment branches limited to `dev
 | Kind | Name | Value |
 | --- | --- | --- |
 | Secret | `AWS_BACKEND_ROLE_ARN` | `arn:aws:iam::<account-id>:role/renuix-backend-deploy-dev` |
+| Secret | `AWS_WEB_ROLE_ARN` | `arn:aws:iam::<account-id>:role/renuix-web-deploy-dev` |
 | Secret | `AUTH_CERTIFICATE_ARN` | the auth domain's certificate, its ARN (§8) |
 | Secret | `WEB_CERTIFICATE_ARN` | the web app's certificate, its ARN (§9) |
 | Secret | `WEB_PASSWORD_HASH` | the hash of the password in front of dev's page (§9) |
 | Variable | `AWS_REGION` | `eu-north-1` |
 
-The workflow derives the execution role and the bucket from the account it signs in to, so the account ID appears nowhere in the repo.
+The workflows derive the execution role and the buckets from the account they sign in to, so the account ID appears nowhere in the repo.
 
 ## 5. Deploying and verifying
 
@@ -276,12 +280,12 @@ unset user password
 
 The function answers before the bucket does, so a file that must be public, such as one in `.well-known/` for the mobile app's passkeys, needs an exception in it.
 
-**The page** is whatever lies in the bucket the stack names as `WebBucketName`, `index.html` first. The files in `assets/` carry a hash in their names, so they may be kept for a year; the rest is asked for anew. By hand, from the root of the clone:
+**The page** is whatever lies in the bucket the stack names as `WebBucketName`, `index.html` first. The files in `assets/` carry a hash in their names, so they may be kept for a year; the rest is asked for anew. The workflow uploads `assets/` first and deletes nothing, because a page already open still asks for the files of its own build. Never set the bucket to expire files by age: a file of the live page is as old as its last deploy. By hand, a repair, from the root of the clone:
 
 ```sh
 BUCKET=$(aws cloudformation describe-stacks --stack-name renuix-backend-dev \
   --query "Stacks[0].Outputs[?OutputKey=='WebBucketName'].OutputValue" --output text)
-pnpm --filter @renuix/web exec vite build
+pnpm --filter @renuix/web build
 aws s3 cp apps/web/dist/assets "s3://$BUCKET/assets" --recursive \
   --cache-control 'public, max-age=31536000, immutable'
 aws s3 cp apps/web/dist "s3://$BUCKET" --recursive --exclude 'assets/*' --cache-control no-cache
@@ -311,6 +315,7 @@ curl -s https://dev.renuix.com/homes/none/nodes
 | `Custom domain is not a valid subdomain` during a deploy | `dev.renuix.com` does not resolve (§8, §9). AWS asks for an A record and does not say whether a CNAME that leads to one will do: if the name resolves and the error stays, put the A record of §8 back for that deploy |
 | A page's address answers `AccessDenied` in XML | The bucket has no such file: `index.html` was not uploaded (§9), or the address ends in something that looks like a file extension |
 | `WebPasswordHash= is not a valid format` | The secret `WEB_PASSWORD_HASH` is missing: set it (§9) and deploy |
+| CI is green, but dev's page is an old one | Deploy web failed a gate, and the fix touched none of its paths; or an old run was run again. Start it on `dev`: `GH_CONFIG_DIR="$HOME/.quirenote/gh-config" gh workflow run deploy-web.yml --ref dev` |
 | Dev's page refuses the right password | The deployed hash is of another pair: set it again (§9) and deploy |
 | Google answers `redirect_uri_mismatch` | The Google client lacks the URI of §8, to the letter |
 | Every Google sign-in answers `auth.googleRefused` | The relay logs the error Cognito came back with. After a change of the secret, check that the provider was deployed with it (§8) |
