@@ -109,7 +109,7 @@ export function WaysIn({ google }: { google?: { isBusy: boolean; error: string |
 export function FromGoogle({ carried }: { carried: string }) {
   const queryClient = useQueryClient();
   // A query and not an effect: the code works once, and an effect may run twice.
-  const { error, isPending } = useQuery({
+  const { error } = useQuery({
     queryKey: ['google', carried],
     queryFn: async () => {
       try {
@@ -129,5 +129,6 @@ export function FromGoogle({ carried }: { carried: string }) {
     refetchOnReconnect: false,
     networkMode: 'always',
   });
-  return <WaysIn google={{ isBusy: isPending, error: error && keyOf(error) }} />;
+  // Still busy once they are in: the screen stands until the next one is known.
+  return <WaysIn google={{ isBusy: !error, error: error && keyOf(error) }} />;
 }

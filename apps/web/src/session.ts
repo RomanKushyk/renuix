@@ -1,9 +1,18 @@
 // Who is signed in, and what a change of that does to the page [Web stack, Auth].
 import { onlineManager, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
 import { ApiError, SILENT_RETRIES, readSession, startGoogle, type Person } from './home/api';
-import { forgetHomes, resumeHomes, unsentIn, type UnsentChanges } from './home/use-home';
-import { isOutside } from './shell/way';
+import {
+  forgetHomes,
+  homesErrorNow,
+  homesNow,
+  resumeHomes,
+  unsentIn,
+  useHomes,
+  type UnsentChanges,
+} from './home/use-home';
+import { type Area, areaOf } from './shell/way';
 
 /** What a tab remembers of the person until they are back: signing in with Google leaves the page. */
 interface Kept {
@@ -57,16 +66,32 @@ export function signedIn(queryClient: QueryClient, person: Person) {
   queryClient.setQueryData<Person | null>(SESSION, person);
 }
 
-/** Where someone at an address has to be instead, once it is known whether they are signed in. */
+/** The area someone at an address has to be in; undefined until it is known. */
+function areaFor(
+  person: Person | null | undefined,
+  homes: object | undefined,
+  pathname: string,
+): Area | undefined {
+  if (person === undefined) return undefined;
+  if (person === null) return 'sign-in';
+  if (homes) return Object.keys(homes).length > 0 ? 'app' : 'first-home';
+  // No home yet is only ever the server's answer. In the app the screens say what did not arrive.
+  return areaOf(pathname) === 'app' ? 'app' : undefined;
+}
+
+/** Where someone at an address has to be instead, once it is known. */
 export function placeFor(
   queryClient: QueryClient,
   { pathname, href }: { pathname: string; href: string },
 ): string | null {
+  const here = areaOf(pathname);
   const person = queryClient.getQueryData<Person | null>(SESSION);
-  if (person === undefined || isOutside(pathname) !== !!person) return null;
-  if (person) return kept().left ?? '/supplies';
-  keep({ ...kept(), left: href });
-  return '/sign-in';
+  const area = areaFor(person, homesNow(queryClient), pathname);
+  if (area === undefined || area === here) return null;
+  if (area === 'app') return kept().left ?? '/supplies';
+  // A new home has nothing yet at the address that brought them, so it opens on Supplies.
+  keep({ ...kept(), left: area === 'sign-in' && here === 'app' ? href : undefined });
+  return `/${area}`;
 }
 /** They are there. */
 export const arrived = () => {
@@ -97,22 +122,54 @@ const sessionQuery = (queryClient: QueryClient) => ({
   refetchOnReconnect: true,
 });
 
-export type SessionState = 'unknown' | 'silent' | 'in' | 'out';
-
 /** For the root of the page alone: it reads the session again when the person comes back to it. */
-export function useSession(): { state: SessionState; again: () => void } {
-  const { data, error, refetch } = useQuery(sessionQuery(useQueryClient()));
+export function useArea(pathname: string): {
+  /** Undefined until it is known. */
+  area: Area | undefined;
+  /** The key of why it could not be learned. */
+  error: string | null;
+  again: () => void;
+} {
+  const session = useQuery(sessionQuery(useQueryClient()));
+  const homes = useHomes(!!session.data);
+  const area = areaFor(session.data, homes.data?.records, pathname);
+
+  const asked = session.data === undefined ? session : homes;
+  const key =
+    asked.error && (asked.error instanceof ApiError ? asked.error.key : 'api.unavailable');
+  // With no connection the homes would be waited for in silence.
+  const fault = key ?? (asked.isPaused ? 'api.unavailable' : null);
   // Asked again, a query forgets its error; the words stay until there is an answer.
-  const [isSilent, setSilent] = useState(false);
-  if (data === undefined && error && !isSilent) setSilent(true);
-  const state = data ? 'in' : data === null ? 'out' : isSilent ? 'silent' : 'unknown';
-  return { state, again: () => void refetch() };
+  const [said, setSaid] = useState<string | null>(null);
+  const error = area === undefined ? (fault ?? said) : null;
+  if (error !== said) setSaid(error);
+  return { area, error, again: () => void asked.refetch() };
+}
+
+/** Whose the page is, also while they sign in again: what is typed is nobody else's. */
+export function usePersonId() {
+  const queryClient = useQueryClient();
+  // Heard and not asked for: the root of the page does that.
+  useQuery({ ...sessionQuery(queryClient), enabled: false });
+  return shownTo.get(queryClient);
 }
 
 /** The step "Sign in" on a screen whose session has ended. */
 export function useSignInAgain() {
   const queryClient = useQueryClient();
   return () => queryClient.setQueryData<Person | null>(SESSION, null);
+}
+
+/** The same where the homes never arrived: first off the page Google or a code led to, whose address
+ *  is spent. Meanwhile the session may be there again, from another tab. */
+export function useSignInAnew() {
+  const queryClient = useQueryClient();
+  const router = useRouter();
+  const signInAgain = useSignInAgain();
+  return async () => {
+    await router.navigate({ to: '/sign-in', replace: true });
+    if (homesErrorNow(queryClient) === 'auth.sessionExpired') signInAgain();
+  };
 }
 
 /** Off to Google. The page goes, and what it had not sent is kept for the way back. */

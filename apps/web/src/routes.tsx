@@ -9,18 +9,20 @@ import {
   useRouter,
 } from '@tanstack/react-router';
 import type { QueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import * as z from 'zod';
+import { FirstHome } from './first-home/first-home';
+import { HomeUnchanged, NoRooms } from './first-home/no-rooms';
 import { useMyHome } from './home/use-home';
 import type { Dict } from './i18n/messages';
 import { useT } from './i18n/use-t';
 import { Link } from './parts/link';
 import { Empty, NotLoaded } from './parts/states';
 import { theme, useChosen } from './preferences';
-import { arrived, placeFor, useSession, useSignInAgain } from './session';
+import { arrived, placeFor, useArea, usePersonId, useSignInAgain, useSignInAnew } from './session';
 import { Screen } from './shell/screen';
 import { Shell } from './shell/shell';
-import { isOutside, levelsAt } from './shell/way';
+import { areaOf, levelsAt } from './shell/way';
 import { EnterCode } from './sign-in/enter-code';
 import { Surface } from './sign-in/surface';
 import { FromGoogle, WaysIn } from './sign-in/ways-in';
@@ -33,7 +35,8 @@ const oneOf = <const Value extends string>(...values: Value[]) =>
 const id = z.string().optional().catch(undefined);
 
 const root = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  // Nobody gets past without a session, nor to the way in with one [Sign-in and settings].
+  // Nobody gets past without a session and a home, nor back to where those are got
+  // [Sign-in and settings].
   beforeLoad: ({ context: { queryClient }, location }) => {
     if (location.pathname === '/specimen') return;
     const href = placeFor(queryClient, location);
@@ -54,35 +57,48 @@ const root = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   ),
 });
 
-/** Until it is known whether there is a session nothing is drawn, so no screen passes by, and once it
- *  is, or has changed, the address is judged anew [Sign-in and settings]. */
+/** Until it is known who may be here nothing new is drawn, so no screen passes by, and once it is, or
+ *  has changed, the address is judged anew [Sign-in and settings]. */
 function Gate() {
   const t = useT();
   // What is drawn, not where the page is going: that is known before its screen is.
   const pathname = useMatches({ select: (matches) => matches.at(-1)!.pathname.replace(/\/$/, '') });
-  const { state, again } = useSession();
+  const here = areaOf(pathname);
+  const { area, error, again } = useArea(pathname);
+  const signInAnew = useSignInAnew();
   // Held once a screen is drawn: it stands until the next one takes its place.
   const [isDrawn, setDrawn] = useState(false);
-  const isIn = state === 'in' && !isOutside(pathname);
+  const isIn = area === 'app' && here === 'app';
   useEffect(() => {
     if (isIn) arrived();
   }, [isIn]);
 
   if (pathname === '/specimen') return <Outlet />;
-  if (state === 'unknown') return <title>{t.name}</title>;
-  if (state === 'silent')
+  if (error) {
+    // The screen that stood is not to pass by again on the way to the next.
+    if (isDrawn) setDrawn(false);
     return (
       <Surface>
         <title>{t.name}</title>
-        <NotLoaded error="api.unavailable" older={false} bare onStep={again} />
+        <NotLoaded
+          error={error}
+          older={false}
+          bare
+          onStep={error === 'auth.sessionExpired' ? () => void signInAnew() : again}
+        />
       </Surface>
     );
-  const isElsewhere = isOutside(pathname) === (state === 'in');
+  }
+  // The first home stands only on a list with no home, and another person's is not read yet.
+  if (area === undefined)
+    return isDrawn && here !== 'first-home' ? <Outlet /> : <title>{t.name}</title>;
+  const isElsewhere = area !== here;
   if (!isElsewhere && !isDrawn) setDrawn(true);
   return (
     <>
       {(isDrawn || !isElsewhere) && <Outlet />}
-      {isElsewhere && <Move />}
+      {/* Anew for each area: it may change again before the screen of the last one is drawn. */}
+      {isElsewhere && <Move key={area} />}
     </>
   );
 }
@@ -140,6 +156,18 @@ const enterCode = createRoute({
   },
 });
 
+const firstHome = createRoute({
+  getParentRoute: () => root,
+  path: '/first-home',
+  component: function FirstHomeOfOne() {
+    return (
+      <Surface>
+        <FirstHome key={usePersonId()} />
+      </Surface>
+    );
+  },
+});
+
 const shell = createRoute({
   getParentRoute: () => root,
   id: 'shell',
@@ -170,11 +198,12 @@ function Ended() {
 }
 
 /** A screen that is its title alone until its own issue fills it in (#18). */
-const titled = (name: (t: Dict) => string) =>
+const titled = (name: (t: Dict) => string, whole?: ReactNode) =>
   function Titled() {
     return (
       <Screen name={name(useT())}>
         <Ended />
+        {whole}
       </Screen>
     );
   };
@@ -188,13 +217,19 @@ const suppliesRoute = createRoute({
     by: oneOf('room', 'none'),
     item: id,
   }),
-  component: titled((t) => t.nav.supplies),
+  component: titled(
+    (t) => t.nav.supplies,
+    <>
+      <HomeUnchanged />
+      <NoRooms of="supplies" />
+    </>,
+  ),
 });
 
 const roomsRoute = createRoute({
   getParentRoute: () => shell,
   path: '/rooms',
-  component: titled((t) => t.nav.rooms),
+  component: titled((t) => t.nav.rooms, <NoRooms of="rooms" />),
 });
 
 /** A room or a level: a place that is moved to another room keeps its address. */
@@ -229,8 +264,11 @@ const historyRoute = createRoute({
   component: titled((t) => t.nav.history),
 });
 
-const behindHome = <const Path extends string>(path: Path, name: (t: Dict) => string) =>
-  createRoute({ getParentRoute: () => shell, path, component: titled(name) });
+const behindHome = <const Path extends string>(
+  path: Path,
+  name: (t: Dict) => string,
+  whole?: ReactNode,
+) => createRoute({ getParentRoute: () => shell, path, component: titled(name, whole) });
 
 /** The shared parts in every state. Its import stands in the condition, or a build would hold it. */
 const onDevServer = import.meta.env.DEV
@@ -246,12 +284,13 @@ const onDevServer = import.meta.env.DEV
 export const routeTree = root.addChildren([
   start,
   signIn.addChildren([waysIn, fromGoogle, enterCode, noWayIn]),
+  firstHome,
   shell.addChildren([
     suppliesRoute,
     roomsRoute,
     levelRoute,
     historyRoute,
-    behindHome('/home', (t) => t.nav.home),
+    behindHome('/home', (t) => t.nav.home, <NoRooms of="supplies" />),
     behindHome('/home/coefficients', (t) => t.coefficients),
     behindHome('/home/settings', (t) => t.settings.name),
     behindHome('/home/settings/home', (t) => t.settings.home),

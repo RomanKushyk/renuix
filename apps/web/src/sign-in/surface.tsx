@@ -10,7 +10,8 @@ export const Surface = ({ children }: { children: ReactNode }) => (
     data-outside
     className="flex min-h-dvh flex-col px-[max(16px,env(safe-area-inset-left),env(safe-area-inset-right))] pt-16 pb-[max(4px,env(safe-area-inset-bottom))]"
   >
-    <div className="card-part mb-24 w-full wide:m-auto wide:w-[400px] wide:rounded-card wide:border wide:border-hairline wide:bg-card wide:p-32">
+    {/* Over the languages, or they would show through a list that hangs out of the card. */}
+    <div className="card-part mb-24 w-full wide:z-10 wide:m-auto wide:w-[400px] wide:rounded-card wide:border wide:border-hairline wide:bg-card wide:p-32">
       <div className="lockup-part w-fit">
         <Lockup size="header" />
       </div>

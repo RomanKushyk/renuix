@@ -64,6 +64,7 @@ function outboxOf(queryClient: QueryClient, homeId: string): Outbox {
   const outbox =
     own.get(homeId) ??
     createOutbox(homeId, (written) => {
+      listMade(queryClient, homeId);
       if (written === null) return void queryClient.invalidateQueries({ queryKey: HOMES });
       for (const part of written)
         void queryClient.invalidateQueries({
@@ -133,6 +134,27 @@ const idIn = (homes?: Read<Home>) => Object.keys(homes?.records ?? {})[0] ?? '';
 export const myHomeNow = (queryClient: QueryClient): HomeState =>
   viewsNow(queryClient, idIn(queryClient.getQueryData(HOMES))).shown;
 
+/** A home stored just now is in the list before the list is read again, so it can be opened. With no
+ *  list yet it makes one, or a first read begun before would arrive later and say there is no home. */
+function listMade(queryClient: QueryClient, homeId: string) {
+  const list = queryClient.getQueryData<Read<Home>>(HOMES) ?? { begun: 0, records: {} };
+  if (Object.hasOwn(list.records, homeId)) return;
+  const { home } = viewsNow(queryClient, homeId).stored;
+  if (home)
+    queryClient.setQueryData<Read<Home>>(HOMES, {
+      ...list,
+      records: { ...list.records, [homeId]: home },
+    });
+}
+
+/** The key of why the last read of the person's homes brought nothing. */
+export const homesErrorNow = (queryClient: QueryClient) =>
+  queryClient.getQueryState<Read<Home>, ApiError>(HOMES)?.error?.key;
+
+/** The person's homes as last read; undefined until the server has said. */
+export const homesNow = (queryClient: QueryClient) =>
+  queryClient.getQueryData<Read<Home>>(HOMES)?.records;
+
 export type UnsentChanges = Readonly<Record<string, Unsent>>;
 /** What the page has not sent yet, by home; a home with nothing is not there. */
 export const unsentIn = (queryClient: QueryClient): UnsentChanges =>
@@ -141,6 +163,19 @@ export const unsentIn = (queryClient: QueryClient): UnsentChanges =>
       .map(([homeId, outbox]) => [homeId, outbox.unsent()] as const)
       .filter(([, { changes }]) => changes.length > 0),
   );
+
+/** The home that was made on this page and is not stored yet, as it was last sent. */
+export function homeInTheMaking(queryClient: QueryClient): Home | undefined {
+  for (const { changes } of Object.values(unsentIn(queryClient))) {
+    const [first, ...rest] = changes.map(({ op }) => op);
+    if (first?.op === 'home.create')
+      return rest.reduce<Home>(
+        (home, op) => (op.op === 'home.update' ? { ...home, ...op.fields } : home),
+        first.home,
+      );
+  }
+  return undefined;
+}
 
 /** The same person is signed in again: what the ended session held up goes on. */
 export function resumeHomes(queryClient: QueryClient, unsent: UnsentChanges = {}) {
@@ -164,9 +199,13 @@ export function forgetHomes(queryClient: QueryClient) {
   void queryClient.resetQueries({ queryKey: HOMES });
 }
 
+/** The person's homes, asked for once there is a person. */
+export const useHomes = (enabled = true) =>
+  useQuery<Read<Home>, ApiError>({ ...reading<Home>('/homes', 'homes', HOMES), enabled });
+
 /** The home of the person who is signed in. */
 export function useMyHome() {
-  const { data } = useQuery<Read<Home>, ApiError>(reading<Home>('/homes', 'homes', HOMES));
+  const { data } = useHomes();
   return useHome(idIn(data));
 }
 
@@ -180,7 +219,7 @@ export function useHome(homeId: string) {
     () => onlineManager.isOnline(),
   );
 
-  const homes = useQuery<Read<Home>, ApiError>(reading<Home>('/homes', 'homes', HOMES));
+  const homes = useHomes();
   // A home the server does not have yet, or not for this person, is answered with a refusal.
   const enabled = homes.data !== undefined && Object.hasOwn(homes.data.records, homeId);
   const part = <T>(name: Part) => ({
@@ -232,8 +271,10 @@ export function useHome(homeId: string) {
     said(about: string): Unsaved | { op: Op; waiting: true } | null {
       const refused = box.refused.find((other) => other.about === about);
       if (refused) return refused;
+      // A home in the list is stored, though the answer that said so was lost.
       const unsent = box.changes.find(
-        (change) => change.storedAt === undefined && change.about === about,
+        ({ op, storedAt, about: thing }) =>
+          storedAt === undefined && thing === about && !(op.op === 'home.create' && enabled),
       );
       if (!unsent) return null;
       const { op } = unsent;

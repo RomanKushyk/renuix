@@ -141,6 +141,21 @@ export const en = {
       toDelete: 'Sign in again to delete a passkey.',
     },
   },
+  firstHome: {
+    title: 'Your home',
+    lead: 'You can change the name and the currency later in settings.',
+    name: 'Name',
+    /** What the name holds until another is typed. */
+    home: 'Home',
+    noName: 'Enter a name.',
+    create: 'Create the home',
+    notCreated: 'The home was not created.',
+  },
+  currency: {
+    label: 'Currency for prices',
+    find: 'Find a currency',
+    none: 'No such currency.',
+  },
   loading: 'Loading',
   notLoaded: 'Not loaded.',
   notUpdated: 'Not updated.',
@@ -149,6 +164,10 @@ export const en = {
       title: 'Your supplies will be here',
       text: 'Add the first item, and Renuix will tell you when to replace it.',
       action: 'Add an item',
+    },
+    noRooms: {
+      title: 'Your rooms will be here',
+      text: 'Add a room first, then the items in it.',
     },
     nothingFound: {
       title: (search: string) => `Nothing found for “${search}”`,
@@ -390,6 +409,20 @@ export const uk: Dict = {
       toDelete: 'Щоб видалити ключ доступу, увійдіть ще раз.',
     },
   },
+  firstHome: {
+    title: 'Ваш дім',
+    lead: 'Назву й валюту можна змінити потім у налаштуваннях.',
+    name: 'Назва',
+    home: 'Дім',
+    noName: 'Вкажіть назву.',
+    create: 'Створити дім',
+    notCreated: 'Дім не створено.',
+  },
+  currency: {
+    label: 'Валюта цін',
+    find: 'Знайти валюту',
+    none: 'Такої валюти немає.',
+  },
   loading: 'Завантажуємо',
   notLoaded: 'Не завантажено.',
   notUpdated: 'Не оновлено.',
@@ -398,6 +431,10 @@ export const uk: Dict = {
       title: 'Тут будуть ваші запаси',
       text: 'Додайте першу річ, і Renuix підкаже, коли її замінити.',
       action: 'Додати річ',
+    },
+    noRooms: {
+      title: 'Тут будуть ваші кімнати',
+      text: 'Спершу додайте кімнату, а потім речі в ній.',
     },
     nothingFound: {
       title: (search) => `Нічого не знайшли за «${search}»`,

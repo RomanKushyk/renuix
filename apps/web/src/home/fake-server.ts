@@ -49,6 +49,8 @@ export function fakeServer() {
       const { op } = parsed;
       if (applied.has(op.id)) return { id: op.id };
       if (isTooFarAhead(op.stamp, server.now)) return { id: op.id, error: 'op.stampAhead' };
+      // The first home takes the id the page gave it.
+      if (!state.home && op.op === 'home.create') state = emptyHome(op.home.id);
       const result = apply(state, op);
       if (!result.ok) return { id: op.id, error: result.error };
       state = result.state;
@@ -145,7 +147,8 @@ export function fakeServer() {
       if (body.ops.length > server.fits) return json(413, { error: 'api.batchTooLarge' });
       return json(200, { results: mutate(body.ops) });
     }
-    if (path === '/homes') return json(200, { homes: state.home ? { [HOME]: state.home } : {} });
+    if (path === '/homes')
+      return json(200, { homes: state.home ? { [state.homeId]: state.home } : {} });
     if (!state.home) return json(403, { error: 'api.notAMember' });
     const part = path.split('/').at(-1) as 'nodes' | 'replacements' | 'coefficients';
     return json(200, { [part]: state[part] });

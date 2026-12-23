@@ -289,8 +289,8 @@ describe('a session that ends while the page is open', () => {
     server.before = () => undefined;
 
     await signInWithCode(TARAS);
-    await title('Supplies');
-    expect(app.at()).toBe('/supplies');
+    await title('Your home');
+    expect(app.at()).toBe('/first-home');
     await waitFor(() => expect(app.queryClient.isFetching()).toBe(0));
     expect(document.body.textContent).not.toMatch(/Kitchen|Pantry/);
     const held = JSON.stringify(
@@ -396,8 +396,8 @@ describe('changes not sent yet, on the way to Google and back', () => {
   it('are dropped when another person comes back', async () => {
     await leave();
     const app = load('/sign-in/google?code=taras-1&state=s');
-    await title('Supplies');
-    expect(app.at()).toBe('/supplies');
+    await title('Your home');
+    expect(app.at()).toBe('/first-home');
     expect(JSON.stringify({ ...sessionStorage })).not.toContain('Pantry');
 
     server.who = null;
@@ -410,12 +410,12 @@ describe('changes not sent yet, on the way to Google and back', () => {
   it('are not sent by the page Back brings, once another person has signed in', async () => {
     const page = await leave();
     load('/sign-in/google?code=taras-1&state=s');
-    await title('Supplies');
+    await title('Your home');
     cleanup();
     // The browser kept the page whole: what it holds in memory is still Olena's.
     render(<App {...page} />);
     look();
-    await title('Supplies');
+    await title('Your home');
     await waitFor(() => expect(page.queryClient.isFetching()).toBe(0));
     expect(sentNames()).toEqual([]);
     expect(

@@ -4,9 +4,16 @@ export const DESTINATIONS = ['/supplies', '/rooms', '/history', '/home'] as cons
 export type Destination = (typeof DESTINATIONS)[number];
 
 /** The screens outside the shell, in their order. Google returns to the first of them. */
-const OUTSIDE = ['/sign-in', '/sign-in/google', '/sign-in/code'];
-/** Whatever stands under the first of them, an address that is not known too. */
-export const isOutside = (pathname: string) => `${pathname}/`.startsWith(`${OUTSIDE[0]}/`);
+const OUTSIDE = ['/sign-in', '/sign-in/google', '/sign-in/code', '/first-home'];
+
+/** The three areas of the app: a person is let into one of them at a time (src/session.ts). */
+export type Area = 'sign-in' | 'first-home' | 'app';
+export function areaOf(pathname: string): Area {
+  // An address under the way in that is not known is the way in, too.
+  if (`${pathname}/`.startsWith('/sign-in/')) return 'sign-in';
+  return pathname === '/first-home' ? 'first-home' : 'app';
+}
+const isOutside = (pathname: string) => areaOf(pathname) !== 'app';
 
 /** What stands behind Home's own rows, in their order. */
 const BEHIND_HOME = [

@@ -18,6 +18,8 @@
     "@renuix/theme": "workspace:*",
     "@tanstack/react-query": "5.108.7",
     "@tanstack/react-router": "1.171.0",
+    "country-to-currency": "3.0.2",
+    "downshift": "9.6.0",
     "input-otp": "1.5.0",
     "lucide-react": "^1.94.0",
     "radix-ui": "^1.9.1",
