@@ -1,7 +1,13 @@
 // Who is signed in, and what a change of that does to the page [Web stack, Auth].
-import { onlineManager, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import {
+  onlineManager,
+  skipToken,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ApiError, SILENT_RETRIES, readSession, startGoogle, type Person } from './home/api';
 import {
   forgetHomes,
@@ -66,14 +72,29 @@ export function signedIn(queryClient: QueryClient, person: Person) {
   queryClient.setQueryData<Person | null>(SESSION, person);
 }
 
+/** The id of a home whose first screen still holds what was not sent; null when none does. */
+const UNFINISHED = ['unfinished-home'];
+
+/** Keeps the person on the first home, though it is stored: the way on is their press. */
+export function useUnfinished(homeId: string, isUnfinished: boolean) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!isUnfinished) return;
+    queryClient.setQueryData<string | null>(UNFINISHED, homeId);
+    return () => void queryClient.setQueryData<string | null>(UNFINISHED, null);
+  }, [queryClient, homeId, isUnfinished]);
+}
+
 /** The area someone at an address has to be in; undefined until it is known. */
 function areaFor(
   person: Person | null | undefined,
   homes: object | undefined,
+  unfinished: string | null | undefined,
   pathname: string,
 ): Area | undefined {
   if (person === undefined) return undefined;
   if (person === null) return 'sign-in';
+  if (homes && unfinished && Object.hasOwn(homes, unfinished)) return 'first-home';
   if (homes) return Object.keys(homes).length > 0 ? 'app' : 'first-home';
   // No home yet is only ever the server's answer. In the app the screens say what did not arrive.
   return areaOf(pathname) === 'app' ? 'app' : undefined;
@@ -86,7 +107,8 @@ export function placeFor(
 ): string | null {
   const here = areaOf(pathname);
   const person = queryClient.getQueryData<Person | null>(SESSION);
-  const area = areaFor(person, homesNow(queryClient), pathname);
+  const unfinished = queryClient.getQueryData<string | null>(UNFINISHED);
+  const area = areaFor(person, homesNow(queryClient), unfinished, pathname);
   if (area === undefined || area === here) return null;
   if (area === 'app') return kept().left ?? '/supplies';
   // A new home has nothing yet at the address that brought them, so it opens on Supplies.
@@ -132,7 +154,9 @@ export function useArea(pathname: string): {
 } {
   const session = useQuery(sessionQuery(useQueryClient()));
   const homes = useHomes(!!session.data);
-  const area = areaFor(session.data, homes.data?.records, pathname);
+  // Set by the screen and never asked for.
+  const unfinished = useQuery<string | null>({ queryKey: UNFINISHED, queryFn: skipToken });
+  const area = areaFor(session.data, homes.data?.records, unfinished.data, pathname);
 
   const asked = session.data === undefined ? session : homes;
   const key =

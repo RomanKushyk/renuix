@@ -134,6 +134,10 @@ const idIn = (homes?: Read<Home>) => Object.keys(homes?.records ?? {})[0] ?? '';
 export const myHomeNow = (queryClient: QueryClient): HomeState =>
   viewsNow(queryClient, idIn(queryClient.getQueryData(HOMES))).shown;
 
+/** The same for one home by its id, as this page made it: it may not be in the list yet. */
+export const homeNow = (queryClient: QueryClient, homeId: string): Home | undefined =>
+  viewsNow(queryClient, homeId).shown.home?.value;
+
 /** A home stored just now is in the list before the list is read again, so it can be opened. With no
  *  list yet it makes one, or a first read begun before would arrive later and say there is no home. */
 function listMade(queryClient: QueryClient, homeId: string) {

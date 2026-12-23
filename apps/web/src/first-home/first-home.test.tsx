@@ -5,6 +5,7 @@ import { createMemoryHistory } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App, createApp } from '../app';
+import { forgetHomes } from '../home/use-home';
 import { CODE, OLENA, TARAS, fakeServer, furnished } from '../home/fake-server';
 
 let server: ReturnType<typeof fakeServer>;
@@ -22,8 +23,11 @@ beforeEach(() => {
   document.elementFromPoint = () => null;
   Element.prototype.scrollIntoView = () => {};
 });
+const pages: ReturnType<typeof createApp>[] = [];
 afterEach(() => {
   cleanup();
+  // A closed page takes its unsent changes with it, or the next test's server would get them.
+  pages.splice(0).forEach(({ queryClient }) => forgetHomes(queryClient));
   onlineManager.setOnline(true);
   sessionStorage.clear();
   localStorage.clear();
@@ -35,6 +39,7 @@ afterEach(() => {
 
 function load(address: string) {
   const app = createApp(createMemoryHistory({ initialEntries: [address] }));
+  pages.push(app);
   render(
     <StrictMode>
       <App {...app} />
@@ -558,6 +563,233 @@ describe('a home that was not created', () => {
     create();
     await title('Supplies');
     await screen.findByText('Add a room first, then the items in it.');
+  });
+
+  describe('and is stored by itself after a field was changed', () => {
+    const CREATED = 'The home was created. Your changes here are not saved yet.';
+    const change = {
+      name: () => rename('Lypova'),
+      currency: () => {
+        fireEvent.click(currency());
+        fireEvent.click(screen.getByRole('option', { name: /Euro/ }));
+      },
+    };
+    /** With no connection: the error, then what is done to the fields, then the first try arrives. */
+    async function stored(edit: () => void) {
+      const app = load('/first-home');
+      await title('Your home');
+      act(() => onlineManager.setOnline(false));
+      create();
+      expect(await said()).toBe(NOT_CREATED);
+      edit();
+      act(() => onlineManager.setOnline(true));
+      await waitFor(() => expect(server.state.home?.value.name).toBe('Home'));
+      return app;
+    }
+    const stays = async (app: ReturnType<typeof load>) => {
+      await waitFor(() => expect(screen.getByRole('status').textContent).toBe(CREATED));
+      await pass(SILENCE);
+      expect(app.at()).toBe('/first-home');
+      await title('Your home');
+      expect(screen.queryByRole('alert')).toBeNull();
+    };
+
+    it('keeps the screen, the text and the focus, and says what is not saved', async () => {
+      const app = await stored(() => {
+        // The region is there before its words, or a screen reader may miss them.
+        expect(screen.getByRole('status').textContent).toBe('');
+        name().focus();
+        change.name();
+      });
+      await stays(app);
+      expect(name().value).toBe('Lypova');
+      expect(name().readOnly).toBe(false);
+      expect(document.activeElement).toBe(name());
+      expect(sent()).toEqual([['home.create', 'Home', 'USD']]);
+    });
+
+    it('does the same when a server that was down answers again', async () => {
+      mutations('down');
+      const app = load('/first-home');
+      await title('Your home');
+      create();
+      await pass(SILENCE);
+      expect(await said()).toBe(NOT_CREATED);
+      change.name();
+      back();
+      await pass(60_000);
+      await stays(app);
+      expect(name().value).toBe('Lypova');
+    });
+
+    it('takes what is typed while the try is on its way', async () => {
+      const answers: (() => void)[] = [];
+      const app = await stored(() => {
+        change.name();
+        // On its return the connection brings the list as well, which has the home by then.
+        server.late = () => new Promise((resolve) => answers.push(resolve));
+      });
+      expect(name().readOnly).toBe(false);
+      expect(isBusy()).toBe(false);
+      rename('Lypova 5');
+      server.late = async () => {};
+      await act(async () => answers.forEach((arrive) => arrive()));
+      await stays(app);
+      expect(name().value).toBe('Lypova 5');
+    });
+
+    it.each([
+      ['name', { name: 'Lypova' }],
+      ['currency', { currency: 'EUR' }],
+    ] as const)('sends the %s alone on Save, and the app opens', async (field, fields) => {
+      const app = await stored(change[field]);
+      await stays(app);
+      fireEvent.click(button('Save'));
+      await title('Supplies');
+      expect(app.at()).toBe('/supplies');
+      await waitFor(() => expect(server.state.home?.value).toMatchObject(fields));
+      expect(sent()).toEqual([
+        ['home.create', 'Home', 'USD'],
+        ['home.update', fields],
+      ]);
+      expect(homesMade()).toBe(1);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('opens the app on a press alone, though the field was put back; nothing is sent', async () => {
+      const app = await stored(change.name);
+      await stays(app);
+      rename('Home');
+      await stays(app);
+      fireEvent.click(button('Save'));
+      await title('Supplies');
+      await pass(SILENCE);
+      expect(sent()).toEqual([['home.create', 'Home', 'USD']]);
+    });
+
+    it('still asks for a name', async () => {
+      const app = await stored(() => rename(''));
+      await stays(app);
+      fireEvent.click(button('Save'));
+      expect(screen.getByText('Enter a name.')).toBeTruthy();
+      await stays(app);
+    });
+
+    it.each([
+      ['with no connection', () => act(() => onlineManager.setOnline(false))],
+      ['with a session that has ended', () => void (server.who = null)],
+    ])('never says that a stored home was not created: saved %s', async (_, lose) => {
+      changeScreensIn(300);
+      const app = await stored(change.name);
+      await stays(app);
+      lose();
+      fireEvent.click(button('Save'));
+      await pass(200);
+      await title('Your home');
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(button('Save').getAttribute('aria-busy')).toBe('true');
+      await title('Supplies');
+    });
+
+    it('says why a name cannot be saved', async () => {
+      const app = await stored(change.name);
+      await stays(app);
+      rename('Lypova\0');
+      fireEvent.click(button('Save'));
+      expect(await said()).toBe(
+        "Not saved. The text has a character that can't be saved. Type it again.",
+      );
+      expect(app.at()).toBe('/first-home');
+      change.name();
+      fireEvent.click(button('Save'));
+      await title('Supplies');
+      await waitFor(() => expect(server.state.home?.value.name).toBe('Lypova'));
+    });
+
+    it('leaves a field alone that was changed elsewhere and not here', async () => {
+      const app = await stored(change.currency);
+      await stays(app);
+      // The other device writes after the home was made, so its change is the later one.
+      server.now = Date.now();
+      server.writes((base) => ({ ...base, op: 'home.update', fields: { name: 'Lypova' } }));
+      act(() => window.dispatchEvent(new Event('visibilitychange')));
+      await pass(1000);
+      fireEvent.click(button('Save'));
+      await title('Supplies');
+      await waitFor(() =>
+        expect(server.state.home?.value).toMatchObject({ name: 'Lypova', currency: 'EUR' }),
+      );
+    });
+
+    /** "Second" is pressed after the error and refused once it arrives, with the currency too. */
+    async function refused(edit: () => void) {
+      server.before = ({ path }) => {
+        const batch = server.batches.at(-1);
+        return path === '/mutations' && batch?.some(({ op }) => op === 'home.update')
+          ? new Response(
+              JSON.stringify({
+                results: batch.map(({ op, id }) =>
+                  op === 'home.update' ? { id, error: 'op.invalidEntity' } : { id },
+                ),
+              }),
+            )
+          : undefined;
+      };
+      load('/first-home');
+      await title('Your home');
+      server.late = ({ path }) =>
+        path === '/mutations'
+          ? new Promise((resolve) => setTimeout(resolve, 50))
+          : Promise.resolve();
+      create();
+      act(() => onlineManager.setOnline(false));
+      await said();
+      rename('Second');
+      change.currency();
+      create();
+      edit();
+      act(() => onlineManager.setOnline(true));
+      await waitFor(() => expect(screen.getByRole('status').textContent).toBe(CREATED));
+      await pass(SILENCE);
+      server.before = () => undefined;
+    }
+
+    it('sends again what was refused before', async () => {
+      await refused(() => rename('Third'));
+      fireEvent.click(button('Save'));
+      await title('Supplies');
+      await waitFor(() =>
+        expect(server.state.home?.value).toMatchObject({ name: 'Third', currency: 'EUR' }),
+      );
+    });
+
+    it('says nothing on Supplies of a refused name that was given up', async () => {
+      await refused(() => rename('Third'));
+      rename('Home');
+      fireEvent.click(currency());
+      fireEvent.click(screen.getByRole('option', { name: /US Dollar/ }));
+      fireEvent.click(button('Save'));
+      await title('Supplies');
+      await pass(1000);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('opens by itself when the field was put back before', async () => {
+      await stored(() => {
+        change.name();
+        rename('Home');
+      });
+      await title('Supplies');
+    });
+
+    it('does not take another language for another name', async () => {
+      await stored(() => {
+        fireEvent.click(button('Українська'));
+        expect(screen.getByLabelText<HTMLInputElement>('Назва').value).toBe('Home');
+      });
+      await title('Запаси');
+      expect(sent()).toEqual([['home.create', 'Home', 'USD']]);
+    });
   });
 });
 

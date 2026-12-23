@@ -150,6 +150,9 @@ export const en = {
     noName: 'Enter a name.',
     create: 'Create the home',
     notCreated: 'The home was not created.',
+    created: 'The home was created.',
+    notSaved: 'Your changes here are not saved yet.',
+    save: 'Save',
   },
   currency: {
     label: 'Currency for prices',
@@ -417,6 +420,9 @@ export const uk: Dict = {
     noName: 'Вкажіть назву.',
     create: 'Створити дім',
     notCreated: 'Дім не створено.',
+    created: 'Дім створено.',
+    notSaved: 'Зміни в полях ще не збережено.',
+    save: 'Зберегти',
   },
   currency: {
     label: 'Валюта цін',

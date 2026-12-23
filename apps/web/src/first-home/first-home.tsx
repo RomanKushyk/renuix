@@ -1,15 +1,17 @@
 import { HomeSchema } from '@renuix/core';
 import { useQueryClient } from '@tanstack/react-query';
+import { Info } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { guessCurrency } from '../currencies';
-import { homeInTheMaking, useHome } from '../home/use-home';
+import { homeInTheMaking, homeNow, useHome, useHomes } from '../home/use-home';
 import { useT } from '../i18n/use-t';
 import { Button } from '../parts/button';
 import { CurrencyField } from '../parts/currency-field';
 import { Field } from '../parts/field';
+import { Icon } from '../parts/icon';
 import { refusalOf } from '../parts/refusals';
 import { ErrorLine } from '../parts/states';
-import { useSignInAgain } from '../session';
+import { useSignInAgain, useUnfinished } from '../session';
 import { Screen } from '../shell/screen';
 
 /** A name and a currency, both guessed [Sign-in and settings]. */
@@ -21,23 +23,36 @@ export function FirstHome() {
   // the screen anew, over a home that is still on its way.
   const [before] = useState(() => homeInTheMaking(queryClient));
   const [id] = useState(() => before?.id ?? crypto.randomUUID());
-  const { state, said, change, retry } = useHome(id);
+  const { state, said, change, retry, dismiss } = useHome(id);
 
-  // Until it is typed the name follows the language.
+  // Until it is typed or sent the name follows the language.
   const [typed, setTyped] = useState(before?.name);
   const name = typed ?? t.home;
   const [currency, setCurrency] = useState(
     () => before?.currency ?? guessCurrency(navigator.language),
   );
+  /** What the fields held when they were last sent. */
+  const [sent, setSent] = useState<{ name: string; currency: string } | undefined>(before);
+  const isChanged = !!sent && (name !== sent.name || currency !== sent.currency);
+  const isStored = Object.hasOwn(useHomes().data?.records ?? {}, id);
+  /** Stored by itself while a field was changed: from then on the app opens on a press alone. */
+  const [isLeft, setLeft] = useState(false);
+  if (isStored && isChanged && !isLeft) setLeft(true);
+  /** That press was made, and the app is about to open. */
+  const [isDone, setDone] = useState(false);
+  useUnfinished(id, isChanged || (isLeft && !isDone));
+
   const [isNameless, setNameless] = useState(false);
   /** The rule a press broke, so nothing was sent. */
   const [broken, setBroken] = useState<string | null>(null);
   const field = useRef<HTMLInputElement>(null);
 
   const unsaved = said(id);
-  const error = broken ?? (unsaved && ('error' in unsaved ? unsaved.error : 'api.unavailable'));
-  // Once it is stored the app opens by itself (src/session.ts).
-  const isBusy = state.home !== null && !error;
+  // Of a home that is stored, what did not arrive is said on Supplies.
+  const unsent = isStored ? null : unsaved;
+  const error = broken ?? (unsent && ('error' in unsent ? unsent.error : 'api.unavailable'));
+  // Once it is stored the app opens by itself (src/session.ts), unless a field was changed.
+  const isBusy = isDone || (state.home !== null && !error && !isChanged && !isLeft);
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -49,22 +64,29 @@ export function FirstHome() {
       return;
     }
     const home = { id, name: parsed.data, currency };
-    const sent = homeInTheMaking(queryClient);
-    if (!sent) {
-      const answer = change((base) => ({ ...base, op: 'home.create', home }));
+    const settle = (answer: ReturnType<typeof change>) => {
       setBroken(answer.ok ? null : answer.error);
-      return;
-    }
+      if (!answer.ok) return;
+      setTyped(name);
+      setSent({ name, currency });
+      setDone(isLeft);
+    };
     // The first may be stored though its answer was lost, so what is new goes after it. Changes held
     // for a fast clock let nothing in until they are tried again.
-    retry();
+    if (sent) retry();
+    const now = homeNow(queryClient, id);
+    if (!now) return settle(change((base) => ({ ...base, op: 'home.create', home })));
+    // A field left as it was sent may have been changed elsewhere since, unless it was refused.
+    const isRefused = !!unsaved && 'error' in unsaved;
     const fields = {
-      ...(sent.name !== home.name && { name: home.name }),
-      ...(sent.currency !== currency && { currency }),
+      ...((isRefused || name !== sent?.name) && now.name !== home.name && { name: home.name }),
+      ...((isRefused || currency !== sent?.currency) && now.currency !== currency && { currency }),
     };
-    if (Object.keys(fields).length === 0) return setBroken(null);
-    const answer = change((base) => ({ ...base, op: 'home.update', fields }));
-    setBroken(answer.ok ? null : answer.error);
+    if (Object.keys(fields).length === 0) {
+      dismiss(id);
+      return settle({ ok: true });
+    }
+    settle(change((base) => ({ ...base, op: 'home.update', fields })));
   }
 
   const { why, step } = refusalOf(error ?? '');
@@ -74,13 +96,26 @@ export function FirstHome() {
       {error && (
         <div className="fade-part mb-24">
           <ErrorLine
-            lead={t.notCreated}
+            lead={isStored ? refusal.unsaved : t.notCreated}
             rest={isSilent ? `${refusal.why[why]} ${signIn.tryAgain}` : refusal.why[why]}
             step={step === 'signIn' ? refusal.step.signIn : undefined}
             onStep={signInAgain}
           />
         </div>
       )}
+      {/* The region is there before its words, or a screen reader may miss them. */}
+      <div role="status">
+        {isLeft && !isDone && !error && (
+          <p className="fade-part mb-24 flex items-start gap-8 text-small">
+            <span className="flex h-(--text-small--line-height) items-center">
+              <Icon of={Info} size={16} />
+            </span>
+            <span>
+              <span className="font-strong">{t.created}</span> {t.notSaved}
+            </span>
+          </p>
+        )}
+      </div>
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-24">
         <div className="flex flex-col gap-16">
           <Field
@@ -95,7 +130,7 @@ export function FirstHome() {
           />
           <CurrencyField on="outside" value={currency} onChange={setCurrency} readOnly={isBusy} />
         </div>
-        <Button type="submit" label={t.create} busy={isBusy} />
+        <Button type="submit" label={isLeft ? t.save : t.create} busy={isBusy} />
       </form>
     </Screen>
   );
