@@ -639,6 +639,12 @@ describe('a home that was not created', () => {
         fireEvent.click(screen.getByRole('option', { name: /Euro/ }));
       },
     };
+    const choose = (option: RegExp) => {
+      fireEvent.click(currency());
+      fireEvent.click(screen.getByRole('option', { name: option }));
+    };
+    /** Each field as it was sent. */
+    const putBack = { name: () => rename('Home'), currency: () => choose(/US Dollar/) };
     /** With no connection: the error, then what is done to the fields, then the first try arrives. */
     async function stored(edit: () => void) {
       const app = load('/first-home');
@@ -658,6 +664,19 @@ describe('a home that was not created', () => {
       await title('Your home');
       expect(screen.queryByRole('alert')).toBeNull();
     };
+    /** The first try is stored and its answer is held on its way until `arrive`. */
+    async function onItsWay(edit: () => void) {
+      const answers: (() => void)[] = [];
+      const app = await stored(() => {
+        edit();
+        server.late = () => new Promise((resolve) => answers.push(resolve));
+      });
+      const arrive = async () => {
+        server.late = async () => {};
+        await act(async () => answers.forEach((release) => release()));
+      };
+      return { app, arrive };
+    }
 
     it('keeps the screen, the text and the focus, and says what is not saved', async () => {
       const app = await stored(() => {
@@ -702,6 +721,48 @@ describe('a home that was not created', () => {
       await stays(app);
       expect(name().value).toBe('Lypova 5');
     });
+
+    it('takes more text when the name is typed back to the one that was sent', async () => {
+      const { app, arrive } = await onItsWay(change.name);
+      putBack.name();
+      expect(name().readOnly).toBe(false);
+      expect(isBusy()).toBe(false);
+      rename('Home 2');
+      expect(name().value).toBe('Home 2');
+      putBack.name();
+      await arrive();
+      await stays(app);
+      expect(name().value).toBe('Home');
+      expect(name().readOnly).toBe(false);
+    });
+
+    it('takes another currency when the one that was sent is chosen back', async () => {
+      const { app, arrive } = await onItsWay(change.currency);
+      putBack.currency();
+      expect(isBusy()).toBe(false);
+      choose(/Euro/);
+      expect(currency().textContent).toBe('Euro, €');
+      putBack.currency();
+      await arrive();
+      await stays(app);
+      expect(currency().textContent).toBe('US Dollar, $');
+      expect(button('Save').getAttribute('aria-busy')).not.toBe('true');
+    });
+
+    it.each(['name', 'currency'] as const)(
+      'opens the app on a press, sending nothing, when the %s was put back on its way',
+      async (field) => {
+        const { app, arrive } = await onItsWay(change[field]);
+        putBack[field]();
+        await arrive();
+        await stays(app);
+        fireEvent.click(button('Save'));
+        await title('Supplies');
+        expect(app.at()).toBe('/supplies');
+        await pass(SILENCE);
+        expect(sent()).toEqual([['home.create', 'Home', 'USD']]);
+      },
+    );
 
     it.each([
       ['name', { name: 'Lypova' }],
@@ -839,12 +900,51 @@ describe('a home that was not created', () => {
       expect(screen.queryByRole('alert')).toBeNull();
     });
 
-    it('opens by itself when the field was put back before', async () => {
-      await stored(() => {
+    it('stays when the field was put back before it was stored', async () => {
+      const app = await stored(() => {
         change.name();
-        rename('Home');
+        putBack.name();
+      });
+      await stays(app);
+      expect(name().readOnly).toBe(false);
+    });
+
+    it.each([
+      ['choosing the same one', () => choose(/US Dollar/)],
+      [
+        'Escape',
+        () => {
+          fireEvent.click(currency());
+          fireEvent.keyDown(screen.getByRole('combobox', { name: 'Find a currency' }), {
+            key: 'Escape',
+          });
+        },
+      ],
+    ])('opens by itself when the currencies were closed with %s', async (_, close) => {
+      await stored(() => {
+        close();
+        expect(screen.queryByRole('combobox')).toBeNull();
       });
       await title('Supplies');
+      await pass(SILENCE);
+      expect(sent()).toEqual([['home.create', 'Home', 'USD']]);
+    });
+
+    it('opens by itself when nothing was changed after the second press', async () => {
+      load('/first-home');
+      await title('Your home');
+      act(() => onlineManager.setOnline(false));
+      create();
+      expect(await said()).toBe(NOT_CREATED);
+      change.name();
+      create();
+      act(() => onlineManager.setOnline(true));
+      await title('Supplies');
+      await pass(SILENCE);
+      expect(sent()).toEqual([
+        ['home.create', 'Home', 'USD'],
+        ['home.update', { name: 'Lypova' }],
+      ]);
     });
 
     it('does not take another language for another name', async () => {

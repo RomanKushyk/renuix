@@ -41,7 +41,10 @@ export function FirstHome() {
   );
   /** What the fields held when they were last sent. */
   const [sent, setSent] = useState<{ name: string; currency: string } | undefined>(before);
-  const isChanged = !!sent && (name !== sent.name || currency !== sent.currency);
+  /** A field was changed since the last press, though it may hold what was sent again, as an input's
+   *  dirty flag stays. Fields are held over a sign-in only once one was changed. */
+  const [isEdited, setEdited] = useState(!!held);
+  const isChanged = !!sent && isEdited;
   const isStored = Object.hasOwn(useHomes().data?.records ?? {}, id);
   /** Stored by itself while a field was changed: from then on the app opens on a press alone. */
   const [isLeft, setLeft] = useState(false);
@@ -77,6 +80,7 @@ export function FirstHome() {
       if (!answer.ok) return;
       setTyped(name);
       setSent({ name, currency });
+      setEdited(false);
       setDone(isLeft);
     };
     // The first may be stored though its answer was lost, so what is new goes after it. Changes held
@@ -132,11 +136,23 @@ export function FirstHome() {
             label={t.name}
             autoComplete="off"
             value={name}
-            onChange={({ target }) => setTyped(target.value)}
+            onChange={({ target }) => {
+              setTyped(target.value);
+              setEdited(true);
+            }}
             readOnly={isBusy}
             error={isNameless ? t.noName : undefined}
           />
-          <CurrencyField on="outside" value={currency} onChange={setCurrency} readOnly={isBusy} />
+          <CurrencyField
+            on="outside"
+            value={currency}
+            onChange={(code) => {
+              // Closing the list gives back the code it opened with.
+              if (code !== currency) setEdited(true);
+              setCurrency(code);
+            }}
+            readOnly={isBusy}
+          />
         </div>
         <Button type="submit" label={isLeft ? t.save : t.create} busy={isBusy} />
       </form>
