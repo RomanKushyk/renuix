@@ -13,13 +13,16 @@ Parameters:
     Type: String
   WebCertificateArn:
     Type: String
-  # What opens the page on dev: the SHA-256 of the whole `Authorization` header a browser sends.
-  # A dev stack created without it lets nobody in. Production never asks [Backend shape].
-  WebPasswordHash:
+  # Who may sign in on dev, separated by commas; production has no list [Backend shape].
+  # A dev stack created without it lets nobody in.
+  AllowedEmails:
     Type: String
     Default: ''
     NoEcho: true
-    AllowedPattern: '^([0-9a-f]{64})?$'
+    AllowedPattern: '^([^\s,@]+@[^\s,@]+(,[^\s,@]+@[^\s,@]+)*)?$'
+
+Conditions:
+  IsDev: !Equals [!Ref Environment, dev]
 
 Mappings:
   Hosts:
@@ -243,6 +246,9 @@ Resources:
       MemorySize: 512
       LoggingConfig:
         LogGroup: !Ref PreSignUpLogs
+      Environment:
+        Variables:
+          ALLOWED_EMAILS: !If [IsDev, !Ref AllowedEmails, !Ref AWS::NoValue]
       Events:
         PreSignUp:
           Type: Cognito
@@ -287,6 +293,7 @@ Resources:
           USER_POOL_CLIENT_ID: !Ref UserPoolClient
           AUTH_DOMAIN: !Ref UserPoolDomain
           AUTH_CALLBACKS: !Join [',', !FindInMap [Hosts, !Ref Environment, Callbacks]]
+          ALLOWED_EMAILS: !If [IsDev, !Ref AllowedEmails, !Ref AWS::NoValue]
       Policies:
         - Statement:
             - Sid: ConnectAsRelay
@@ -421,24 +428,11 @@ Resources:
       Name: !Sub 'renuix-backend-${Environment}-web-page'
       AutoPublish: true
       FunctionConfig:
-        Comment: Dev asks for a password, and an address with no file extension is the page
+        Comment: An address with no file extension is the page
         Runtime: cloudfront-js-2.0
-      FunctionCode: !Sub |
-        var crypto = require('crypto');
-        function allowed(headers) {
-          if ('${Environment}' === 'prod') return true;
-          var sent = headers.authorization ? headers.authorization.value : '';
-          return crypto.createHash('sha256').update(sent).digest('hex') === '${WebPasswordHash}';
-        }
+      FunctionCode: |
         function handler(event) {
           var request = event.request;
-          if (!allowed(request.headers)) {
-            return {
-              statusCode: 401,
-              statusDescription: 'Unauthorized',
-              headers: { 'www-authenticate': { value: 'Basic realm="Renuix dev"' } }
-            };
-          }
           if (!/\.[^/]+$/.test(request.uri)) request.uri = '/index.html';
           return request;
         }
@@ -451,6 +445,11 @@ Resources:
     Properties:
       ResponseHeadersPolicyConfig:
         Name: !Sub 'renuix-backend-${Environment}-web'
+        # Dev is open to read, and no search engine should list it.
+        CustomHeadersConfig: !If
+          - IsDev
+          - Items: [{ Header: X-Robots-Tag, Value: noindex, Override: true }]
+          - !Ref AWS::NoValue
         SecurityHeadersConfig:
           # Styles alone may be inline: Radix's dialog writes one that holds the page still, and its
           # text changes with the scrollbar's width, so no hash can name it [Backend shape].

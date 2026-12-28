@@ -1,13 +1,14 @@
 // The live check of the relay (docs/reference/DEPLOYMENT.md, §5): a client with a software passkey.
 //   node infra/scripts/auth-check.ts <address> <email>
 // The code is typed in, or written to the file named by CODE_FILE. With LATE=1 it only checks that
-// a code is refused past its ten minutes.
+// a code is refused past its ten minutes. UNLISTED names an address off dev's list, to check that it
+// is refused: without a list it would be sent a code.
 import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import { call, email, expect, readCode, report, session } from './client.ts';
 import { createPasskey } from './passkey.ts';
 
-const { CODE_FILE, LATE, RP_ID = 'dev.renuix.com' } = process.env;
+const { CODE_FILE, LATE, UNLISTED, RP_ID = 'dev.renuix.com' } = process.env;
 
 const start = await call('POST', '/auth/code/start', { email });
 expect('a code is sent', start, 200);
@@ -97,6 +98,18 @@ for (let tries = 0; !madeUp && tries < 30; tries++) {
 }
 if (!madeUp) throw new Error('no address with no account got a challenge');
 expect('a made-up challenge', await answer(madeUp, unknown), 401, 'auth.passkeyRefused');
+if (UNLISTED) {
+  const like = await call('POST', '/auth/code/start', { email: UNLISTED });
+  expect('an address off the list asks for a code', like, 200);
+  const long = like.body.challenge.length;
+  report('with a challenge as long as a real one', long === challenge.length, long);
+  // Cognito's all begin alike, so one that does was Cognito's, and a code went with it.
+  const made = !like.body.challenge.startsWith(challenge.slice(0, 5));
+  report('that the relay made up', made);
+  const guess = { email: UNLISTED, challenge: like.body.challenge, code: '12345678' };
+  const off = await call('POST', '/auth/code/verify', guess);
+  expect('and is refused any code', off, 401, 'auth.codeWrong');
+}
 if (CODE_FILE) {
   console.log('waiting for the session to be expired in the database');
   await readCode();

@@ -1,5 +1,6 @@
 import { inspect } from 'node:util';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { allowListOf } from './allow-list';
 import type { IdentityClient } from './auth';
 import { createTrigger, type PreSignUpEvent } from './pre-signup';
 
@@ -17,7 +18,9 @@ const idp = {
     return answers[name](command.input);
   },
 } as unknown as IdentityClient;
-const trigger = createTrigger(idp);
+const triggerOf = (list: string | undefined) => createTrigger(idp, allowListOf(list));
+// No list is production's, and what every test but those about the list takes for granted.
+const trigger = triggerOf(undefined);
 
 const google = (
   attributes: Record<string, string> = { email: EMAIL, email_verified: 'true' },
@@ -124,9 +127,48 @@ describe('a first Google sign-in', () => {
   });
 });
 
+// R-AUTH-1: dev lets in only the addresses on its list, and a stranger gets no account here either.
+describe('a first Google sign-in on a list', () => {
+  it.each([
+    ['a list without the address', 'someone@example.com'],
+    ['an empty list', ''],
+  ])('is refused with a key by %s, and makes no account', async (_, list) => {
+    await expect(triggerOf(list)(google())).rejects.toThrow(/^auth\.googleRefused$/);
+    expect(asked).toEqual([]);
+  });
+
+  it('goes on for a listed address in any letter case, and is linked as before', async () => {
+    const event = google({ email: 'OLENA@Example.com', email_verified: 'true' });
+    expect(await triggerOf(' Someone@example.com , Olena@EXAMPLE.com ')(event)).toBe(event);
+    expect(asked).toEqual([expect.anything(), linkedTo('new-user')]);
+    expect(asked[0][1]).toMatchObject({ Username: EMAIL });
+  });
+
+  // The address is not Google's to vouch for yet, so the list is not asked.
+  it.each([
+    ['an address Google reports as unverified', { email: EMAIL, email_verified: 'false' }],
+    ['an address Google says nothing about', { email: EMAIL }],
+    ['no address', { email_verified: 'true' }],
+  ])('is refused as unverified for %s, off the list or not', async (_, attributes) => {
+    await expect(
+      triggerOf('someone@example.com')(google(attributes as Record<string, string>)),
+    ).rejects.toThrow(/^auth\.emailUnverified$/);
+    expect(asked).toEqual([]);
+  });
+});
+
 // The relay creates users, and so does this trigger: both come back through it.
 it('lets a user the relay creates through, untouched', async () => {
   const event = { ...google({ email: EMAIL }), triggerSource: 'PreSignUp_AdminCreateUser' };
   expect(await trigger(event)).toBe(event);
+  expect(asked).toEqual([]);
+});
+
+// The list is for a sign-up from outside: a user the relay made was checked by the relay.
+it('lets a user the relay creates through whatever the list says', async () => {
+  const event = { ...google({ email: EMAIL }), triggerSource: 'PreSignUp_AdminCreateUser' };
+  for (const list of ['someone@example.com', '']) {
+    expect(await triggerOf(list)(event)).toBe(event);
+  }
   expect(asked).toEqual([]);
 });

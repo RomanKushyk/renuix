@@ -1,6 +1,4 @@
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { parseDocument } from 'yaml';
@@ -14,6 +12,7 @@ type Resource = {
 };
 type Template = {
   Parameters?: Record<string, unknown>;
+  Conditions?: Record<string, unknown>;
   Mappings: { Hosts: Record<string, { Web: string; Auth: string; Callbacks: string[] }> };
   Resources: Record<string, Resource>;
   Outputs?: Record<string, unknown>;
@@ -68,19 +67,30 @@ const behaviorOf = (path: string) =>
     new RegExp(`^${PathPattern!.replaceAll('*', '.*')}$`).test(path),
   ) ?? web().DefaultCacheBehavior;
 
-/** What the page's function answers in an environment: the request it passes on, or a refusal. */
-const ask = (uri: string, environment: string, hash = '', authorization?: string) => {
-  const code = String(only('AWS::CloudFront::Function').properties.FunctionCode)
-    .replaceAll('${Environment}', environment)
-    .replaceAll('${WebPasswordHash}', hash);
+const pageCode = () => String(only('AWS::CloudFront::Function').properties.FunctionCode);
+
+/** What the page's function answers: the request it passes on, or an answer of its own. */
+const ask = (uri: string, authorization?: string) => {
   const headers = authorization === undefined ? {} : { authorization: { value: authorization } };
   return JSON.parse(
-    runInNewContext(`${code}; JSON.stringify(handler({ request: { uri, headers } }))`, {
+    runInNewContext(`${pageCode()}; JSON.stringify(handler({ request: { uri, headers } }))`, {
       uri,
       headers,
-      require: createRequire(import.meta.url),
     }),
   );
+};
+
+/** What an `!If` on IsDev at a path of the template comes to in an environment; `undefined` where the key is left out. */
+const onEnvironment = (path: string[], environment: 'dev' | 'prod') => {
+  expect(doc.getIn(path, true), path.join('.')).toHaveProperty('tag', '!If');
+  const value = path.reduce<unknown>(
+    (at, key) => (at as Record<string, unknown> | undefined)?.[key],
+    template,
+  );
+  const [condition, onDev, otherwise] = value as [string, unknown, unknown];
+  expect(condition).toBe('IsDev');
+  const picked = environment === 'dev' ? onDev : otherwise;
+  return picked === 'AWS::NoValue' ? undefined : picked;
 };
 
 describe('the dev stack template', () => {
@@ -199,7 +209,7 @@ describe('the dev stack template', () => {
       'Environment',
       'AuthCertificateArn',
       'WebCertificateArn',
-      'WebPasswordHash',
+      'AllowedEmails',
     ]);
 
     expect(only('AWS::Cognito::UserPoolClient').properties).toMatchObject({
@@ -270,34 +280,81 @@ describe('the dev stack template', () => {
       { EventType: 'viewer-request', FunctionARN: `${page.id}.FunctionARN` },
     ]);
     for (const path of ['/', '/rooms/abc', '/rooms/abc/', ...returns]) {
-      expect(ask(path, 'prod').uri, path).toBe('/index.html');
+      expect(ask(path).uri, path).toBe('/index.html');
     }
     for (const file of ['/favicon.svg', '/assets/index-Te8aS4QS.js'])
-      expect(ask(file, 'prod').uri).toBe(file);
+      expect(ask(file).uri).toBe(file);
   });
 
-  it('asks for the password at every address of the page on dev, and never on production', () => {
-    const right = `Basic ${btoa('someone:a password')}`;
-    const hash = createHash('sha256').update(right).digest('hex');
+  // Chrome drops a saved password once the API, on the same host, answers 401 without asking for one.
+  it('opens the page to anyone, on dev as on production, and asks for no password', () => {
+    expect(Object.keys(template.Parameters ?? {})).not.toContain('WebPasswordHash');
+    expect(source).not.toContain('WebPasswordHash');
+    // Its comments may say what it no longer does.
+    const code = pageCode().replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
+    const gone = [
+      'password',
+      'authorization',
+      'hash',
+      'crypto',
+      'environment',
+      '401',
+      'unauthorized',
+    ];
+    for (const word of gone) expect(code.toLowerCase(), word).not.toContain(word);
+    // Nothing in it is filled in by the stack, so it is one function on both.
+    expect(code).not.toContain('${');
+
+    // Sent or not, a header changes nothing: the address is rewritten, and no answer is its own.
     for (const path of ['/', '/rooms/abc', '/index.html', '/assets/index-Te8aS4QS.js']) {
-      for (const sent of [undefined, '', 'Basic', hash, `Basic ${btoa('someone:another')}`]) {
-        expect(ask(path, 'dev', hash, sent), `${path} ${sent}`).toEqual({
-          statusCode: 401,
-          statusDescription: 'Unauthorized',
-          headers: { 'www-authenticate': { value: 'Basic realm="Renuix dev"' } },
-        });
+      const plain = ask(path);
+      expect(plain, path).toHaveProperty('uri');
+      for (const sent of [undefined, '', 'Basic', `Basic ${btoa('someone:a password')}`]) {
+        const answer = ask(path, sent);
+        expect(answer, `${path} ${sent}`).not.toHaveProperty('statusCode');
+        expect(answer.uri, `${path} ${sent}`).toBe(plain.uri);
       }
-      expect(ask(path, 'dev', hash, right), path).toHaveProperty('uri');
-      expect(ask(path, 'prod', hash), path).toHaveProperty('uri');
     }
-    // `ask` fills the values in itself, so it cannot see whether CloudFormation would.
-    const { id } = only('AWS::CloudFront::Function');
-    const code = doc.getIn(['Resources', id, 'Properties', 'FunctionCode'], true);
-    expect(code).toHaveProperty('tag', '!Sub');
-    expect(template.Parameters?.WebPasswordHash).toHaveProperty('NoEcho', true);
-    // A stack created without the hash shuts everyone out.
-    for (const sent of [undefined, '', right]) {
-      expect(ask('/', 'dev', '', sent)).toHaveProperty('statusCode', 401);
+  });
+
+  it('knows dev by its environment', () => {
+    expect(template.Conditions?.IsDev).toEqual(['Environment', 'dev']);
+    expect(doc.getIn(['Conditions', 'IsDev'], true)).toHaveProperty('tag', '!Equals');
+  });
+
+  // The addresses are personal data, so the console masks them.
+  it('keeps the list of who may sign in on dev in a masked parameter, empty until it is set', () => {
+    expect(template.Parameters?.AllowedEmails).toMatchObject({ NoEcho: true, Default: '' });
+  });
+
+  it.each(['auth.handler', 'pre-signup.handler'])(
+    'gives the function of %s the list on dev, and none on production',
+    (handler) => {
+      const found = resources.find(([, r]) => r.Properties?.Handler === handler);
+      expect(found, handler).toBeDefined();
+      const path = ['Resources', found![0], 'Properties', 'Environment', 'Variables'];
+      expect(onEnvironment([...path, 'ALLOWED_EMAILS'], 'dev')).toBe('AllowedEmails');
+      expect(onEnvironment([...path, 'ALLOWED_EMAILS'], 'prod')).toBeUndefined();
+    },
+  );
+
+  // So a search engine that finds the dev host does not list it.
+  it('tells search engines to skip the page of dev, and says nothing of it on production', () => {
+    const headers = only('AWS::CloudFront::ResponseHeadersPolicy');
+    const path = [
+      'Resources',
+      headers.id,
+      'Properties',
+      'ResponseHeadersPolicyConfig',
+      'CustomHeadersConfig',
+    ];
+    expect(onEnvironment(path, 'dev')).toEqual({
+      Items: [{ Header: 'X-Robots-Tag', Value: 'noindex', Override: true }],
+    });
+    expect(onEnvironment(path, 'prod')).toBeUndefined();
+    // The page and its files alike.
+    for (const address of ['/', '/rooms/abc', '/index.html', '/assets/index-Te8aS4QS.js']) {
+      expect(behaviorOf(address).ResponseHeadersPolicyId, address).toBe(headers.id);
     }
   });
 

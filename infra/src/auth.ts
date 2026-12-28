@@ -15,6 +15,7 @@ import {
   type CompleteWebAuthnRegistrationCommandInput,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { z } from 'zod';
+import { allowListOf } from './allow-list';
 import {
   CLEARED,
   SESSION,
@@ -128,6 +129,9 @@ const GoogleClaims = z.object({ email, email_verified: z.boolean() });
 const FLOW = '__Host-Http-google';
 const FLOW_SECONDS = 15 * 60;
 
+/** Stands in for the challenge Cognito gives with an emailed code, and is as long. */
+const madeUpChallenge = () => randomBytes(1181).toString('base64url');
+
 const bodyOf = <T>(schema: z.ZodType<T>, event: ApiEvent): T => {
   try {
     return schema.parse(jsonIn(event));
@@ -162,9 +166,11 @@ export const createRelay = (deps: {
   domain: string;
   /** Where Cognito may send the browser back to: a page of each client, which calls the relay. */
   callbacks: string[];
+  /** Whether an address may sign in here at all. */
+  allowed: (email: string) => boolean;
   fetch: typeof fetch;
 }) => {
-  const { idp, db, pool, client, secret, now, domain, callbacks, fetch } = deps;
+  const { idp, db, pool, client, secret, now, domain, callbacks, allowed, fetch } = deps;
 
   const identified = async (username: string) => {
     const hash = createHmac('sha256', await secret()).update(username + client);
@@ -222,6 +228,9 @@ export const createRelay = (deps: {
     body: { email: string; challenge: string },
     proof: Record<string, string>,
   ) => {
+    if (!allowed(body.email)) {
+      throw new Refusal(name === 'EMAIL_OTP' ? 'auth.codeWrong' : 'auth.passkeyRefused');
+    }
     const command = new RespondToAuthChallengeCommand({
       ClientId: client,
       ChallengeName: name,
@@ -277,6 +286,8 @@ export const createRelay = (deps: {
   const routes: Record<string, (event: ApiEvent) => Promise<ApiResult>> = {
     'POST /auth/code/start': async (event) => {
       const body = bodyOf(StartBody, event);
+      // Answered here: for an address it does not know, Cognito picks a challenge at random.
+      if (!allowed(body.email)) return answer(200, { challenge: madeUpChallenge() });
       // New or known, an address takes one path, so the answer does not tell which it was.
       const create = new AdminCreateUserCommand({
         UserPoolId: pool,
@@ -393,6 +404,8 @@ export const createRelay = (deps: {
       const tokens = await redeem(body.code, verifier, callbackOf(event));
       const google = claimsOf(GoogleClaims, tokens.id_token);
       if (!google.email_verified) throw new Refusal('auth.emailUnverified');
+      // The trigger asks only at an account's first Google sign-in.
+      if (!allowed(google.email)) throw new Refusal('auth.googleRefused');
       const res = await signedIn(event, google.email, { AccessToken: tokens.access_token });
       return { ...res, cookies: [...(res.cookies ?? []), cookieOf(FLOW, '', 0)] };
     },
@@ -425,12 +438,24 @@ const pool = process.env.USER_POOL_ID!;
 const client = process.env.USER_POOL_CLIENT_ID!;
 const secret = secretOf(idp, pool, client);
 const domain = process.env.AUTH_DOMAIN!;
+const allowed = allowListOf(process.env.ALLOWED_EMAILS);
 
 export const handler = async (event: ApiEvent) => {
   const db = drizzle({ connection: { host: process.env.DSQL_ENDPOINT!, user: 'relay' } });
   try {
     const callbacks = process.env.AUTH_CALLBACKS!.split(',');
-    const deps = { idp, db, pool, client, secret, now: Date.now, domain, callbacks, fetch };
+    const deps = {
+      idp,
+      db,
+      pool,
+      client,
+      secret,
+      now: Date.now,
+      domain,
+      callbacks,
+      allowed,
+      fetch,
+    };
     return await createRelay(deps)(event);
   } finally {
     await db.$client.end();

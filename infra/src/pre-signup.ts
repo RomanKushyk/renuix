@@ -6,6 +6,7 @@ import {
   AdminLinkProviderForUserCommand,
   CognitoIdentityProviderClient,
 } from '@aws-sdk/client-cognito-identity-provider';
+import { allowListOf } from './allow-list';
 import type { IdentityClient } from './auth';
 
 export type PreSignUpEvent = {
@@ -19,10 +20,11 @@ export type PreSignUpEvent = {
 // Cognito puts the message in the URL the browser is sent to, where the relay reads the key.
 const UNVERIFIED = 'auth.emailUnverified';
 const UNAVAILABLE = 'auth.unavailable';
+const REFUSED = 'auth.googleRefused';
 // Cognito may call a slow trigger again, and has only this message for a link that call finds made.
 const LINKED = 'SourceUser is already linked to DestinationUser';
 
-export const createTrigger = (idp: IdentityClient) => {
+export const createTrigger = (idp: IdentityClient, allowed: (email: string) => boolean) => {
   /** The username of the account an address has, opened if it has none. */
   const accountOf = async (pool: string, email: string) => {
     const create = new AdminCreateUserCommand({
@@ -65,6 +67,8 @@ export const createTrigger = (idp: IdentityClient) => {
     if (event.triggerSource !== 'PreSignUp_ExternalProvider') return event;
     const { email, email_verified: verified } = event.request.userAttributes;
     if (!email || verified !== 'true') throw new Error(UNVERIFIED);
+    // Before the account is made, so a refused address is kept nowhere.
+    if (!allowed(email)) throw new Error(REFUSED);
     try {
       await link(event, email.toLowerCase());
     } catch (err) {
@@ -76,4 +80,7 @@ export const createTrigger = (idp: IdentityClient) => {
   };
 };
 
-export const handler = createTrigger(new CognitoIdentityProviderClient({}));
+export const handler = createTrigger(
+  new CognitoIdentityProviderClient({}),
+  allowListOf(process.env.ALLOWED_EMAILS),
+);

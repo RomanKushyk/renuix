@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { inspect } from 'node:util';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { allowListOf } from './allow-list';
 import { createRelay, secretOf, type IdentityClient } from './auth';
 import type { ApiEvent } from './http';
 import { applyMigrations, type MigrationDb } from './migrate';
@@ -89,20 +90,24 @@ const idp = {
   },
 } as unknown as IdentityClient;
 
-const relay = createRelay({
-  idp,
-  db: inner as unknown as SessionDb & PasskeyDb,
-  pool: 'eu-north-1_pool',
-  client: 'client',
-  secret: async () => 'secret',
-  now: () => clock,
-  domain: 'auth.dev.renuix.com',
-  callbacks: [`${DEPLOYED}/sign-in/google`, `${LOCAL}/sign-in/google`],
-  fetch: async (url, init) => {
-    redeemed.push([String(url), init!]);
-    return tokenEndpoint();
-  },
-});
+const relayOf = (list: string | undefined) =>
+  createRelay({
+    idp,
+    db: inner as unknown as SessionDb & PasskeyDb,
+    pool: 'eu-north-1_pool',
+    client: 'client',
+    secret: async () => 'secret',
+    now: () => clock,
+    domain: 'auth.dev.renuix.com',
+    callbacks: [`${DEPLOYED}/sign-in/google`, `${LOCAL}/sign-in/google`],
+    allowed: allowListOf(list),
+    fetch: async (url, init) => {
+      redeemed.push([String(url), init!]);
+      return tokenEndpoint();
+    },
+  });
+// No list, as in production. A test about a list swaps its own in; beforeEach puts this one back.
+let relay = relayOf(undefined);
 
 const callFrom = (
   origin: string | undefined,
@@ -132,11 +137,43 @@ const leaveForGoogle = async (origin = DEPLOYED) => {
 };
 const keyOf = (res: { body?: string }) => JSON.parse(res.body ?? '{}').error;
 
+/** A whole sign-in by one way, for an address as typed: the answer to its last request. */
+const signInBy = {
+  'a code': async (address: string) => {
+    const started = await call('POST /auth/code/start', { email: address });
+    const { challenge } = JSON.parse(started.body!);
+    return call('POST /auth/code/verify', { email: address, challenge, code: '12345678' });
+  },
+  'a passkey': async (address: string) => {
+    const started = await call('POST /auth/passkey/start', { email: address });
+    const { challenge } = JSON.parse(started.body!);
+    const credential = { id: 'key' };
+    return call('POST /auth/passkey/verify', { email: address, challenge, credential });
+  },
+  Google: async (address: string) => {
+    tokenEndpoint = () =>
+      Response.json({
+        access_token: TOKENS.AccessToken,
+        id_token: jwt({ sub: SUB, email: address, email_verified: true }),
+      });
+    const { flow, state } = await leaveForGoogle();
+    return call('POST /auth/google/verify', { state, code: 'the-code' }, [flow]);
+  },
+};
+const WAYS = Object.keys(signInBy) as (keyof typeof signInBy)[];
+/** What each way ends in for an address that may not sign in: a refusal that says nothing of why. */
+const REFUSED = [
+  ['a code', 'auth.codeWrong'],
+  ['a passkey', 'auth.passkeyRefused'],
+  ['Google', 'auth.googleRefused'],
+] as const;
+
 const CODE = { email: EMAIL, challenge: 'cognito-challenge', code: '12345678' };
 const ASSERTION = { email: EMAIL, challenge: 'cognito-challenge', credential: { id: 'key' } };
 
 beforeAll(() => applyMigrations(inner as unknown as MigrationDb, FOLDER));
 beforeEach(async () => {
+  relay = relayOf(undefined);
   answers = answering();
   asked = [];
   held = {};
@@ -636,6 +673,8 @@ describe('a Google sign-in', () => {
       'emailUnverified',
     ],
     ['invalid_request', 'PreSignUp failed with error auth.unavailable.', 500, 'unavailable'],
+    // The trigger's refusal of an address off dev's list.
+    ['invalid_request', 'PreSignUp failed with error auth.googleRefused.', 401, 'googleRefused'],
     ['access_denied', undefined, 401, 'googleRefused'],
   ])('that came back as %s (%s) answers %i auth.%s', async (error, description, status, key) => {
     // AWS's examples of this redirect carry no state.
@@ -695,6 +734,146 @@ describe('a Google sign-in', () => {
       expect([res.statusCode, keyOf(res)]).toEqual([status, key]);
       expect(res.cookies).toBeUndefined();
     }
+  });
+});
+
+// R-AUTH-1: dev lets in only the addresses on its list, whichever way they come.
+describe('an address off the list', () => {
+  const STRANGER = 'stranger@example.com';
+
+  beforeEach(() => {
+    relay = relayOf(`someone@example.com, ${EMAIL}`);
+  });
+
+  it('is answered a code request as a listed address is, and no code is sent', async () => {
+    const listed = await call('POST /auth/code/start', { email: EMAIL });
+    asked = [];
+    const first = await call('POST /auth/code/start', { email: STRANGER });
+    const second = await call('POST /auth/code/start', { email: STRANGER });
+    expect(asked).toEqual([]);
+    for (const res of [first, second]) {
+      expect(res.statusCode).toBe(listed.statusCode);
+      expect(res.headers).toEqual(listed.headers);
+      expect(res.cookies).toEqual(listed.cookies);
+      expect(Object.keys(JSON.parse(res.body!))).toEqual(Object.keys(JSON.parse(listed.body!)));
+    }
+    // As long as the one Cognito gives with an emailed code, so the length does not tell; a new one every time.
+    const [one, two] = [first, second].map((res) => JSON.parse(res.body!).challenge as string);
+    expect(one).toHaveLength(1575);
+    expect(two).toHaveLength(1575);
+    expect(one).not.toBe(two);
+  });
+
+  it('is refused any code, and Cognito is not asked', async () => {
+    const started = await call('POST /auth/code/start', { email: STRANGER });
+    const { challenge } = JSON.parse(started.body!);
+    // Cognito would accept all of these: it is not asked.
+    for (const body of [
+      { email: STRANGER, challenge, code: '12345678' },
+      { email: STRANGER, challenge, code: '00000000' },
+      { ...CODE, email: STRANGER },
+    ]) {
+      const res = await call('POST /auth/code/verify', body);
+      expect([res.statusCode, keyOf(res)]).toEqual([401, 'auth.codeWrong']);
+      expect(res.cookies).toBeUndefined();
+    }
+    expect(asked).toEqual([]);
+    expect(await inner.select().from(sessions)).toEqual([]);
+  });
+
+  // Cognito answers for an address it does not know, so there is nothing for the relay to hide.
+  it('is asked for a passkey as any address is, by Cognito', async () => {
+    const res = await call('POST /auth/passkey/start', { email: STRANGER });
+    expect(JSON.parse(res.body!)).toEqual({
+      challenge: 'cognito-challenge',
+      options: { challenge: 'abc' },
+    });
+    expect(asked).toEqual([
+      [
+        'InitiateAuthCommand',
+        expect.objectContaining({
+          AuthParameters: expect.objectContaining({
+            USERNAME: STRANGER,
+            PREFERRED_CHALLENGE: 'WEB_AUTHN',
+          }),
+        }),
+      ],
+    ]);
+  });
+
+  it.each(REFUSED)('is refused by %s with %s, and given no session', async (way, key) => {
+    const res = await signInBy[way](STRANGER);
+    expect([res.statusCode, keyOf(res)]).toEqual([401, key]);
+    expect(res.cookies).toBeUndefined();
+    expect(await inner.select().from(sessions)).toEqual([]);
+  });
+
+  it('is refused by a passkey Cognito would accept', async () => {
+    const res = await call('POST /auth/passkey/verify', { ...ASSERTION, email: STRANGER });
+    expect([res.statusCode, keyOf(res)]).toEqual([401, 'auth.passkeyRefused']);
+    expect(res.cookies).toBeUndefined();
+    expect(await inner.select().from(sessions)).toEqual([]);
+  });
+
+  // Each address is listed as it is typed: a tag or a longer name does not borrow a listed one.
+  it.each(['olena+test01@example.com', 'xolena@example.com', 'olena@example.com.test'])(
+    'is not let in as %s, which only looks like a listed address',
+    async (address) => {
+      const res = await signInBy['a code'](address);
+      expect([res.statusCode, keyOf(res)]).toEqual([401, 'auth.codeWrong']);
+    },
+  );
+});
+
+// A dev stack created without a list has an empty one, and shuts everyone out.
+describe('an empty list', () => {
+  beforeEach(() => {
+    relay = relayOf('');
+  });
+
+  it.each(REFUSED)('lets nobody in by %s: %s', async (way, key) => {
+    const res = await signInBy[way](EMAIL);
+    expect([res.statusCode, keyOf(res)]).toEqual([401, key]);
+    expect(await inner.select().from(sessions)).toEqual([]);
+  });
+
+  it('sends no code', async () => {
+    await call('POST /auth/code/start', { email: EMAIL });
+    expect(asked).toEqual([]);
+  });
+});
+
+describe('an address on the list', () => {
+  beforeEach(() => {
+    relay = relayOf(' Someone@example.com , Olena@EXAMPLE.com ');
+  });
+
+  it.each(WAYS.flatMap((way) => [EMAIL, 'OLENA@Example.com'].map((who) => [way, who] as const)))(
+    'signs in by %s as %s',
+    async (way, address) => {
+      const res = await signInBy[way](address);
+      expect(res.statusCode).toBe(200);
+      expect(JSON.parse(res.body!)).toMatchObject({ userId: SUB, email: EMAIL });
+      expect(res.cookies![0]).toMatch(/^__Host-Http-session=[\w-]{43}; /);
+      expect(await inner.select().from(sessions)).toHaveLength(1);
+    },
+  );
+
+  it('is sent a code by Cognito, whose challenge is the one answered', async () => {
+    const res = await call('POST /auth/code/start', { email: 'OLENA@Example.com' });
+    expect(JSON.parse(res.body!)).toEqual({ challenge: 'cognito-challenge' });
+    expect(asked.find(([name]) => name === 'AdminCreateUserCommand')?.[1]).toMatchObject({
+      Username: EMAIL,
+    });
+  });
+});
+
+describe('no list, as in production', () => {
+  it.each(WAYS)('lets any address in by %s', async (way) => {
+    const res = await signInBy[way]('stranger@example.com');
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body!)).toMatchObject({ email: 'stranger@example.com' });
+    expect(await inner.select().from(sessions)).toHaveLength(1);
   });
 });
 

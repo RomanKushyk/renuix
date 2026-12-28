@@ -121,7 +121,7 @@ jobs:
         env:
           AUTH_CERTIFICATE_ARN: ${{ secrets.AUTH_CERTIFICATE_ARN }}
           WEB_CERTIFICATE_ARN: ${{ secrets.WEB_CERTIFICATE_ARN }}
-          WEB_PASSWORD_HASH: ${{ secrets.WEB_PASSWORD_HASH }}
+          ALLOWED_EMAILS: ${{ secrets.ALLOWED_EMAILS }}
         run: |
           account=$(aws sts get-caller-identity --query Account --output text)
           sam deploy \
@@ -129,7 +129,7 @@ jobs:
             --stack-name renuix-backend-dev \
             --parameter-overrides Environment=dev "AuthCertificateArn=${AUTH_CERTIFICATE_ARN}" \
               "WebCertificateArn=${WEB_CERTIFICATE_ARN}" \
-              "WebPasswordHash=${WEB_PASSWORD_HASH}" \
+              "AllowedEmails=${ALLOWED_EMAILS}" \
             --role-arn "arn:aws:iam::${account}:role/renuix-backend-cfn-exec-dev" \
             --s3-bucket "renuix-sam-artifacts-${account}" \
             --s3-prefix dev \

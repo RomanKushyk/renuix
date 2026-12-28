@@ -83,7 +83,7 @@ Settings → Environments → **`dev`**, its deployment branches limited to `dev
 | Secret | `AWS_WEB_ROLE_ARN` | `arn:aws:iam::<account-id>:role/renuix-web-deploy-dev` |
 | Secret | `AUTH_CERTIFICATE_ARN` | the auth domain's certificate, its ARN (§8) |
 | Secret | `WEB_CERTIFICATE_ARN` | the web app's certificate, its ARN (§9) |
-| Secret | `WEB_PASSWORD_HASH` | the hash of the password in front of dev's page (§9) |
+| Secret | `ALLOWED_EMAILS` | who may sign in on dev (§9) |
 | Variable | `AWS_REGION` | `eu-north-1` |
 
 The workflows derive the execution role and the buckets from the account they sign in to, so the account ID appears nowhere in the repo.
@@ -108,7 +108,7 @@ certificate() { aws acm list-certificates --region us-east-1 --output text \
   --query "CertificateSummaryList[?DomainName=='$1'].CertificateArn"; }
 sam deploy --template-file template.yaml --stack-name renuix-backend-dev \
   --parameter-overrides Environment=dev "AuthCertificateArn=$(certificate auth.dev.renuix.com)" \
-    "WebCertificateArn=$(certificate dev.renuix.com)" "WebPasswordHash=$WEB_PASSWORD_HASH" \
+    "WebCertificateArn=$(certificate dev.renuix.com)" "AllowedEmails=$ALLOWED_EMAILS" \
   --role-arn "arn:aws:iam::${ACCOUNT_ID}:role/renuix-backend-cfn-exec-dev" \
   --s3-bucket "renuix-sam-artifacts-${ACCOUNT_ID}" --s3-prefix dev \
   --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset
@@ -118,16 +118,17 @@ curl -fsS "$(aws cloudformation describe-stacks --stack-name renuix-backend-dev 
   --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)/health"
 ```
 
-`WEB_PASSWORD_HASH` is the hash of §9; SAM refuses the deploy while it is empty. It runs as the administrator, but CloudFormation still acts as the execution role, so a missing grant fails here just as it would in the workflow.
+`ALLOWED_EMAILS` is the list of §9, set in the shell first: GitHub does not give a secret back. SAM refuses the deploy while it is empty. It runs as the administrator, but CloudFormation still acts as the execution role, so a missing grant fails here just as it would in the workflow.
 
-**The sign-in check** runs a client with a software passkey against the live stack: a code, a wrong code, the session, a passkey registered, listed, used and deleted, a sign-out, a passkey asked for with addresses that have no account. It runs against the web app's address, so it also shows that CloudFront passes the session's cookie both ways. It asks for the code it has sent, and the address must be verified while SES is in the sandbox (§7). It deletes the passkey it registers; the Google check below leaves its own, and Cognito caps the passkeys of one user, so delete that test user now and then.
+**The sign-in check** runs a client with a software passkey against the live stack: a code, a wrong code, the session, a passkey registered, listed, used and deleted, a sign-out, a passkey asked for with addresses that have no account. It runs against the web app's address, so it also shows that CloudFront passes the session's cookie both ways. It asks for the code it has sent. The address must be on dev's list (§9), and verified while SES is in the sandbox (§7). With `UNLISTED` it also checks that an address off the list is refused; name one that could get mail, such as `support@renuix.com`, and see that none came. It deletes the passkey it registers; the Google check below leaves its own, and Cognito caps the passkeys of one user, so delete that test user now and then.
 
 ```sh
 node infra/scripts/auth-check.ts https://dev.renuix.com <address>          # from the root of the clone
+UNLISTED=support@renuix.com node infra/scripts/auth-check.ts https://dev.renuix.com <address>
 LATE=1 node infra/scripts/auth-check.ts https://dev.renuix.com <address>   # a right code past its ten minutes
 ```
 
-**The Google check** signs in with Google, registers a passkey on that session, then signs in to the same address with a code and compares the two accounts. The browser's part is by hand: open the URL it prints, pick the account, and paste the address the browser ends on. Run it for an address with an account and for one without, and once with `ORIGIN`, which brings the browser back to the web app's dev server, where nothing has to answer:
+**The Google check** signs in with Google, registers a passkey on that session, then signs in to the same address with a code and compares the two accounts. The browser's part is by hand: open the URL it prints, pick the account, and paste the address the browser ends on. Run it for an address with an account and for one without, both on dev's list (§9), and once with `ORIGIN`, which brings the browser back to the web app's dev server, where nothing has to answer:
 
 ```sh
 node infra/scripts/google-check.ts https://dev.renuix.com <address>        # from the root of the clone
@@ -265,20 +266,17 @@ rm google.json && unset ID SECRET
 `dev.renuix.com` answers with the page and the API (*Backend shape*). Once per environment, for dev:
 
 1. **The certificate**, in `us-east-1`: `aws acm request-certificate --region us-east-1 --domain-name dev.renuix.com --validation-method DNS`, then its validation CNAME in Cloudflare, **DNS only**. Its ARN goes into the GitHub environment (§4).
-2. **The execution role's file** (§3) and **the password** (below), then **deploy** (§5).
+2. **The execution role's file** (§3) and **the list** (below), then **deploy** (§5).
 3. **DNS.** Replace the placeholder record of §8 with a CNAME `dev` → the stack's `WebTarget` output, **DNS only**.
 
-**The password** in front of dev's page is one user and password for everybody, kept in the owner's password manager. The stack takes only the hash of the header a browser sends, so a lost password is replaced, not read back. Make it random, of eight ASCII characters or more: the hash has no salt. To set or change it, in Git Bash, then deploy:
+**Who may sign in** on dev is a list of addresses (*Auth*), kept in the owner's password manager, because GitHub does not give a secret back. Each is written in full, separated by commas, with no spaces: `+tag` addresses are addresses of their own, and there are no patterns. To set or change it, in Git Bash, give the whole list, then deploy: `workflow_dispatch` on `dev` will do.
 
 ```sh
-read -rp 'User: ' user && read -rsp 'Password: ' password && echo
-[ -n "$user" ] && [ -n "$password" ] &&
-  WEB_PASSWORD_HASH=$(printf 'Basic %s' "$(printf '%s:%s' "$user" "$password" | base64 -w0)" | sha256sum | cut -d' ' -f1) &&
-  printf %s "$WEB_PASSWORD_HASH" | GH_CONFIG_DIR="$HOME/.quirenote/gh-config" gh secret set WEB_PASSWORD_HASH --env dev
-unset user password
+read -rp 'Addresses: ' ALLOWED_EMAILS && [ -n "$ALLOWED_EMAILS" ] &&
+  printf %s "$ALLOWED_EMAILS" | GH_CONFIG_DIR="$HOME/.quirenote/gh-config" gh secret set ALLOWED_EMAILS --env dev
 ```
 
-The function answers before the bucket does, so a file that must be public, such as one in `.well-known/` for the mobile app's passkeys, needs an exception in it.
+The list is asked at a sign-in alone, so a session already open goes on, whether its address was taken off the list or never on it.
 
 **The page** is whatever lies in the bucket the stack names as `WebBucketName`, `index.html` first. The files in `assets/` carry a hash in their names, so they may be kept for a year; the rest is asked for anew. The workflow uploads `assets/` first and deletes nothing, because a page already open still asks for the files of its own build. Never set the bucket to expire files by age: a file of the live page is as old as its last deploy. By hand, a repair, from the root of the clone:
 
@@ -291,12 +289,11 @@ aws s3 cp apps/web/dist/assets "s3://$BUCKET/assets" --recursive \
 aws s3 cp apps/web/dist "s3://$BUCKET" --recursive --exclude 'assets/*' --cache-control no-cache
 ```
 
-**The check:** 401 without the password, then the page, the same page at an address inside the app (curl asks for the password), and the API's own `auth.sessionExpired`:
+**The check:** the page, the same page at an address inside the app, both with `x-robots-tag: noindex` on dev, and the API's own `auth.sessionExpired`:
 
 ```sh
-curl -sI https://dev.renuix.com/ | grep -iE '^(HTTP|www-authenticate)'
-curl -sI -u <user> https://dev.renuix.com/ | grep -iE '^(HTTP|content-type|content-security-policy)'
-curl -sI -u <user> https://dev.renuix.com/rooms/any | grep -iE '^(HTTP|content-type)'
+curl -sI https://dev.renuix.com/ | grep -iE '^(HTTP|content-type|content-security-policy|x-robots-tag)'
+curl -sI https://dev.renuix.com/rooms/any | grep -iE '^(HTTP|content-type|x-robots-tag)'
 curl -s https://dev.renuix.com/homes/none/nodes
 ```
 
@@ -314,11 +311,12 @@ curl -s https://dev.renuix.com/homes/none/nodes
 | `POST /auth/…` answers `auth.unavailable` | The cause is in the log group `/aws/lambda/renuix-backend-dev-auth`; the client is never told it. `the linking trigger failed` there means it is in `/aws/lambda/renuix-backend-dev-pre-signup` |
 | `Custom domain is not a valid subdomain` during a deploy | `dev.renuix.com` does not resolve (§8, §9). AWS asks for an A record and does not say whether a CNAME that leads to one will do: if the name resolves and the error stays, put the A record of §8 back for that deploy |
 | A page's address answers `AccessDenied` in XML | The bucket has no such file: `index.html` was not uploaded (§9), or the address ends in something that looks like a file extension |
-| `WebPasswordHash= is not a valid format` | The secret `WEB_PASSWORD_HASH` is missing: set it (§9) and deploy |
+| `AllowedEmails= is not a valid format` | The secret `ALLOWED_EMAILS` is missing: set it (§9) and deploy |
+| `Parameter AllowedEmails failed to satisfy constraint` | The list has a space, an empty entry or something that is no address: set it again (§9) and deploy |
 | CI is green, but dev's page is an old one | Deploy web failed a gate, and the fix touched none of its paths; or an old run was run again. Start it on `dev`: `GH_CONFIG_DIR="$HOME/.quirenote/gh-config" gh workflow run deploy-web.yml --ref dev` |
-| Dev's page refuses the right password | The deployed hash is of another pair: set it again (§9) and deploy |
+| On dev the right code is `auth.codeWrong`, or no code comes | The address is not on dev's list, to the letter: set the list again (§9) and deploy |
 | Google answers `redirect_uri_mismatch` | The Google client lacks the URI of §8, to the letter |
-| Every Google sign-in answers `auth.googleRefused` | The relay logs the error Cognito came back with. After a change of the secret, check that the provider was deployed with it (§8) |
+| Every Google sign-in answers `auth.googleRefused` | The relay logs the error Cognito came back with. `auth.googleRefused` in it is the list of §9, and so may be no line at all: an account already linked is refused by the relay itself. After a change of the secret, check that the provider was deployed with it (§8) |
 | `POST /mutations` or a read answers `api.unavailable` | The cause is in the log group `/aws/lambda/renuix-backend-dev-ops`; the client is never told it |
 | A new pool's first sign-in code never arrives | Ask for another: the one sent right after the email service-linked role was created can be lost. Otherwise the address is not verified while SES is in the sandbox (§7) |
 | `MailFromDomainStatus` is `FAILED` | SES stops looking for the `mail` MX record after 72 hours: fix the record, then set the MAIL FROM domain again with `aws sesv2 put-email-identity-mail-from-attributes --email-identity renuix.com --mail-from-domain mail.renuix.com` |
