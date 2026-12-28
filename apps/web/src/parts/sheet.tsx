@@ -1,18 +1,11 @@
 import { layout } from '@renuix/theme';
 import { X } from 'lucide-react';
 import { Dialog } from 'radix-ui';
-import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useT } from '../i18n/use-t';
 import { IconButton } from './button';
 import { addModal, useOpenModals } from './open-modals';
-
-const DOCKED = `(width >= ${layout.dockedFrom / 16}rem)`;
-const subscribe = (changed: () => void) => {
-  const query = window.matchMedia(DOCKED);
-  query.addEventListener('change', changed);
-  return () => query.removeEventListener('change', changed);
-};
-const useDocked = () => useSyncExternalStore(subscribe, () => window.matchMedia(DOCKED).matches);
+import { useWindowFrom } from './window';
 
 // Safari does not focus a link or a button that is pressed, so the last press is kept until focus moves.
 // Heard here and not in an effect: a sheet with a new `key` mounts during the press that opens it.
@@ -70,7 +63,7 @@ export function Sheet({ holds, open, title, above, onClose, children }: SheetPro
 
   // A change of shape draws all inside anew, and a dialog drawn later lies over the form on it. So an
   // item keeps its shape until that form is closed.
-  const wide = useDocked();
+  const wide = useWindowFrom(layout.dockedFrom);
   const [wasWide, setWasWide] = useState(wide);
   if (wide !== wasWide && !modals.some((modal) => modal.holds === 'form')) setWasWide(wide);
   const docks = wasWide && holds === 'item';
@@ -162,7 +155,9 @@ export function Sheet({ holds, open, title, above, onClose, children }: SheetPro
             remember();
             const field =
               holds === 'form' &&
-              content.current?.querySelector<HTMLElement>('input, select, textarea');
+              content.current?.querySelector<HTMLElement>(
+                'input, select, textarea, [role="combobox"]',
+              );
             (field || heading.current)?.focus({ preventScroll: true });
           }}
           onCloseAutoFocus={(event) => {

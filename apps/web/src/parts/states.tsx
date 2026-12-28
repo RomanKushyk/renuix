@@ -1,9 +1,9 @@
 import { CircleAlert, CloudOff, CloudUpload } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ComponentProps, type ReactNode, useEffect, useState } from 'react';
 import type { Dict } from '../i18n/messages';
 import { useT } from '../i18n/use-t';
 import { Icon } from './icon';
-import { LinkButton } from './link';
+import { Link, LinkButton } from './link';
 import { refusalOf } from './refusals';
 import { Rows } from './rows';
 
@@ -65,11 +65,14 @@ export const ErrorLine = ({
   rest,
   step,
   onStep,
+  to,
 }: {
   lead: string;
   rest?: string | false;
   step?: string;
   onStep?: () => void;
+  /** Where the step leads, when it is another screen. */
+  to?: Pick<ComponentProps<'a'>, 'href' | 'onClick'>;
 }) => (
   <div role="alert" className="flex items-start gap-8 text-small">
     <span className="flex h-(--text-small--line-height) items-center text-error">
@@ -82,7 +85,7 @@ export const ErrorLine = ({
       </p>
       {step && (
         <p className="mt-12">
-          <LinkButton onClick={onStep}>{step}</LinkButton>
+          {to ? <Link {...to}>{step}</Link> : <LinkButton onClick={onStep}>{step}</LinkButton>}
         </p>
       )}
     </div>
@@ -96,6 +99,19 @@ export const MessageCard = ({ name, children }: { name?: string; children: React
     {children}
   </div>
 );
+
+/** In place of a place or an item another person deleted, or that never was. */
+export function Gone({
+  what,
+  ...to
+}: { what: 'place' | 'item' } & Pick<ComponentProps<'a'>, 'href' | 'onClick'>) {
+  const { gone } = useT();
+  return (
+    <MessageCard>
+      <ErrorLine {...gone[what]} to={to} />
+    </MessageCard>
+  );
+}
 
 /** In place of what did not load, or above what an earlier read brought [Navigation and Home]. */
 export function NotLoaded({

@@ -44,7 +44,7 @@ export const CARTRIDGE: Pick<Replacement, 'date' | 'product' | 'price'> = {
   price: { amountMinor: 18900, currency: 'UAH' },
 };
 
-const HELD = [
+export const HELD = [
   ['rest', undefined],
   ['hover', 'hover'],
   ['pressed', 'active'],
@@ -58,7 +58,7 @@ export const Section = ({ title, children }: { title: string; children: ReactNod
   </section>
 );
 
-const Grid = ({ children }: { children: ReactNode }) => (
+export const Grid = ({ children }: { children: ReactNode }) => (
   <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,9rem),1fr))] items-start gap-16">
     {children}
   </div>
@@ -68,11 +68,11 @@ export const Wide = ({ children }: { children: ReactNode }) => (
   <div className="grid items-start gap-16 wide:grid-cols-2">{children}</div>
 );
 
-const Card = ({ children }: { children: ReactNode }) => (
+export const Card = ({ children }: { children: ReactNode }) => (
   <div className="rounded-card border border-hairline bg-card p-20">{children}</div>
 );
 
-const Shown = ({ as, children }: { as: string; children: ReactNode }) => (
+export const Shown = ({ as, children }: { as: string; children: ReactNode }) => (
   <div className="flex min-w-0 flex-col gap-8">
     <p className="text-small text-muted">{as}</p>
     {children}

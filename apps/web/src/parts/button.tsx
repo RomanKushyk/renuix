@@ -1,5 +1,5 @@
 import { LoaderCircle, type LucideIcon } from 'lucide-react';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { Icon } from './icon';
 
 export type Native = Omit<ComponentProps<'button'>, 'children' | 'className' | 'disabled'>;
@@ -49,6 +49,26 @@ export function Button({
       {/* With no icon the spinner takes the label's place, which still holds the width and the name. */}
       <span className={busy && !icon ? 'opacity-0' : ''}>{label}</span>
       {busy && !icon && <Icon of={LoaderCircle} size={18} className="absolute spinner" />}
+    </button>
+  );
+}
+
+/** One of those over a list, 44 tall with a line at its edge: the filters and the grouping
+ *  [Item card, The History tab]. */
+export function ListButton({
+  icon,
+  label,
+  after,
+  ...rest
+}: Native & { icon: ReactNode; label: string; after?: ReactNode }) {
+  return (
+    <button
+      {...native(rest)}
+      className={`${CONTROL} min-h-[44px] max-w-full gap-8 rounded-[11px] border border-edge bg-card px-12 py-8 text-left text-body text-ink hover:bg-[color-mix(in_srgb,var(--color-ink)_4%,var(--color-card))]`}
+    >
+      {icon}
+      <span className="min-w-0 wrap-anywhere">{label}</span>
+      {after}
     </button>
   );
 }

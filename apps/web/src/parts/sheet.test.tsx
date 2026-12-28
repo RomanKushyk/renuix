@@ -140,6 +140,22 @@ describe('a form over an item', () => {
     expect(scrims().map((scrim) => scrim.hasAttribute('data-covered'))).toEqual([false]);
   });
 
+  it('starts on a select when that is its first field, though a plain input comes after', async () => {
+    // The button Radix's Select draws: it is no input, but it is the field.
+    const form = (open: boolean) => (
+      <Sheet holds="form" open={open} title="Filters" onClose={() => {}}>
+        <button type="button" role="combobox" aria-expanded="false" aria-label="Room">
+          All rooms
+        </button>
+        <input aria-label="Name" />
+      </Sheet>
+    );
+    const { rerender } = render(form(false));
+    rerender(form(true));
+    await tick();
+    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Room' }));
+  });
+
   it('takes no second press while it leaves, and the item does not take it either', async () => {
     animate();
     render(<Page />);
