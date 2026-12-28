@@ -106,7 +106,7 @@ Once in a browser, after a sign-in with a code, to someone who already has a hom
 
 "Входьте без коду" / "Sign in without a code". "Ключ доступу зберігається на цьому пристрої або у вашому менеджері паролів. Щоб увійти, вистачить відбитка, обличчя чи PIN." / "A passkey is kept on this device or in your password manager. A fingerprint, a face or a PIN is enough to sign in." Then "Додати ключ доступу" / "Add a passkey", filled, with `user-key`; "Не зараз" / "Not now", a text button; and small and muted, "Додати його можна й потім, у налаштуваннях." / "You can also add one later, in settings."
 
-- **Either answer is for good:** the app opens, and this browser is not asked again.
+- **Either answer is for good:** the app opens, and this browser is not asked again. Nor is it when the tab is closed with no answer; until there is one, a reload of the same tab shows the offer again.
 - **The browser's own window closed, or a passkey refused,** is the same line over the buttons, with no blame and no guess at why: "Ключ доступу не додано. Спробуйте ще раз." / "The passkey was not added. Try again."
 - **The server not answering** is "Ключ доступу не додано. Сервер не відповідає.", and too many attempts have their words, in the same place.
 - **Left open for more than an hour,** the offer answers a press with the sheet of `auth.signInAgain`, and the sign-in leads back to it.

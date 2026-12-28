@@ -27,6 +27,21 @@ export const OLENA = { userId: id(101), email: 'olena@example.com' };
 export const TARAS = { userId: id(102), email: 'taras@example.com' };
 /** The one that signs in, to whichever address it was sent. */
 export const CODE = '40718295';
+/** What the relay hands the browser to sign in with, as Cognito gives it (infra/src/auth.ts). */
+export const SIGN_IN_OPTIONS = {
+  challenge: 'c2lnbi1pbg',
+  rpId: 'dev.renuix.com',
+  allowCredentials: [{ type: 'public-key', id: 'a2V5LW9uZQ' }],
+  userVerification: 'preferred',
+};
+/** And to add a key with: the one it already has is excluded, so that it is not added twice. */
+export const ADD_OPTIONS = {
+  challenge: 'YWRkLWtleQ',
+  rp: { id: 'dev.renuix.com', name: 'Renuix' },
+  user: { id: 'b2xlbmE', name: OLENA.email, displayName: OLENA.email },
+  pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+  excludeCredentials: [{ type: 'public-key', id: 'a2V5LW9uZQ' }],
+};
 
 const json = (status: number, body: object) => new Response(JSON.stringify(body), { status });
 type Request = { method: string; path: string };
@@ -40,7 +55,7 @@ export function fakeServer() {
   let clock = startClock('00000000000000FF');
   const applied = new Set<string>();
   const batches: Op[][] = [];
-  const asked: { path: string; body: Record<string, string> }[] = [];
+  const asked: { path: string; body: Record<string, string | object> }[] = [];
   const spent = new Set<string>();
   let signIns = 0;
 
@@ -67,6 +82,16 @@ export function fakeServer() {
     who: OLENA as typeof OLENA | null,
     /** The session's cookie the browser holds, which only a sign-in writes (Auth). */
     cookie: 'session 0',
+    /** The sign-in is more than an hour old, so Cognito wants another before it adds or deletes a
+     *  passkey. Every sign-in clears it. */
+    overAnHour: false,
+    /** Whose the home is: whoever made the first one, or the one this is set to. */
+    get owner() {
+      return owner;
+    },
+    set owner(userId: string) {
+      owner = userId;
+    },
     /** Every step of a sign-in that arrived. */
     asked,
     /** Where the browser is sent for Google. */
@@ -124,6 +149,7 @@ export function fakeServer() {
     const as = (who: typeof OLENA) => {
       server.who = who;
       server.cookie = `session ${++signIns}`;
+      server.overAnHour = false;
       return said(who);
     };
     switch (path) {
@@ -134,6 +160,20 @@ export function fakeServer() {
       case '/auth/code/verify':
         if (body.code !== CODE) return json(401, { error: 'auth.codeWrong' });
         return as(person ?? { userId: id(103), email: body.email! });
+      case '/auth/passkey/start':
+        // As for a code, an address with no account is answered like any other.
+        return json(200, { challenge: `challenge ${asked.length}`, options: SIGN_IN_OPTIONS });
+      case '/auth/passkey/verify':
+        if (!('credential' in body)) return json(400, { error: 'auth.requestInvalid' });
+        return as(person ?? { userId: id(103), email: body.email! });
+      case '/auth/passkey/register/start':
+      case '/auth/passkey/register/verify':
+        if (!server.who) return json(401, { error: 'auth.sessionExpired' });
+        if (server.overAnHour) return json(403, { error: 'auth.signInAgain' });
+        if (path.endsWith('/start')) return json(200, { options: ADD_OPTIONS });
+        if (!('credential' in body)) return json(400, { error: 'auth.requestInvalid' });
+        // The key is added, and there is nothing to say about it.
+        return new Response(null, { status: 204 });
       case '/auth/google/start':
         return json(200, { url: server.googleUrl });
       case '/auth/google/verify':

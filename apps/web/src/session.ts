@@ -7,7 +7,7 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ApiError, SILENT_RETRIES, readSession, startGoogle, type Person } from './home/api';
 import { SESSION, personOf, setPerson } from './home/person';
 import {
@@ -31,6 +31,10 @@ interface Kept {
   readonly unsent?: UnsentChanges;
   /** What the first home's fields held then. */
   readonly unfinished?: Unfinished;
+  /** A passkey is offered to them, and they have not answered. */
+  readonly offer?: true;
+  /** The app asked them to sign in while their session is alive, as adding a passkey may [Auth]. */
+  readonly again?: true;
 }
 const KEY = 'renuix.session';
 /** What the browser would not keep: it lasts as long as the page. */
@@ -52,11 +56,19 @@ function keep(next: Kept) {
   } catch {
     unkept = next;
   }
+  listeners.forEach((changed) => changed());
 }
+const listeners = new Set<() => void>();
+const subscribe = (changed: () => void) => {
+  listeners.add(changed);
+  return () => listeners.delete(changed);
+};
+const useKept = <Name extends keyof Kept>(name: Name) =>
+  useSyncExternalStore(subscribe, () => kept()[name]);
 
 /** The person as they become known: the one before goes on, and of anyone else nothing is left. */
-function enter(queryClient: QueryClient, { userId }: Person) {
-  const { userId: before, left, unsent, unfinished } = kept();
+function enter(queryClient: QueryClient, { userId }: Person, signIn?: { offers?: boolean }) {
+  const { userId: before, left, unsent, unfinished, offer, again } = kept();
   // Back may bring a page of the one before whole, after another has signed in at this tab.
   const isAnother = (personOf(queryClient) ?? before) !== userId;
   // First, because what is forgotten is read again at once, and in this person's name.
@@ -74,11 +86,19 @@ function enter(queryClient: QueryClient, { userId }: Person) {
     userId,
     left: before === undefined || isSame ? left : undefined,
     unfinished: isSame && !isAnother ? unfinished : undefined,
+    // One the app itself asked for brings no offer, and leads back to one that waits.
+    offer: (isSame && offer) || (signIn?.offers && !again) || undefined,
+    again: isSame && !signIn ? again : undefined,
   });
 }
 
-export function signedIn(queryClient: QueryClient, person: Person) {
-  enter(queryClient, person);
+export function signedIn(
+  queryClient: QueryClient,
+  person: Person,
+  /** Whether a passkey may be offered to them, if they have a home. */
+  { offers = false } = {},
+) {
+  enter(queryClient, person, { offers });
   queryClient.setQueryData<Person | null>(SESSION, person);
 }
 
@@ -119,14 +139,17 @@ function areaFor(
   person: Person | null | undefined,
   homes: object | undefined,
   unfinished: Unfinished | null | undefined,
+  { offer, again }: Pick<Kept, 'offer' | 'again'>,
   pathname: string,
 ): Area | undefined {
   if (person === undefined) return undefined;
-  if (person === null) return 'sign-in';
+  // Asked to sign in again they may, and going anywhere else gives it up.
+  if (person === null || (again && areaOf(pathname) === 'sign-in')) return 'sign-in';
   if (homes && unfinished && Object.hasOwn(homes, unfinished.homeId)) return 'first-home';
-  if (homes) return Object.keys(homes).length > 0 ? 'app' : 'first-home';
+  if (homes && Object.keys(homes).length === 0) return 'first-home';
+  if (homes) return offer ? 'passkey' : 'app';
   // No home yet is only ever the server's answer. In the app the screens say what did not arrive.
-  return areaOf(pathname) === 'app' ? 'app' : undefined;
+  return areaOf(pathname) === 'app' && !offer ? 'app' : undefined;
 }
 
 /** Where someone at an address has to be instead, once it is known. */
@@ -137,17 +160,26 @@ export function placeFor(
   const here = areaOf(pathname);
   const person = queryClient.getQueryData<Person | null>(SESSION);
   const unfinished = unfinishedNow(queryClient);
-  const area = areaFor(person, homesNow(queryClient), unfinished, pathname);
+  const area = areaFor(person, homesNow(queryClient), unfinished, kept(), pathname);
   if (area === undefined || area === here) return null;
   if (area === 'app') return kept().left ?? '/supplies';
-  // A new home has nothing yet at the address that brought them, so it opens on Supplies.
-  keep({ ...kept(), left: area === 'sign-in' && here === 'app' ? href : undefined });
+  // A new home has nothing yet at the address that brought them, so it opens on Supplies, and no
+  // passkey is offered to someone who had none.
+  if (area === 'first-home') keep({ ...kept(), left: undefined, offer: undefined });
+  else if (here === 'app') keep({ ...kept(), left: href });
   return `/${area}`;
 }
 /** They are there. */
 export const arrived = () => {
   if (kept().left !== undefined) keep({ ...kept(), left: undefined });
 };
+
+/** They are not at the way in, so nobody is signing in again. */
+export const leftWayIn = () => {
+  if (kept().again) keep({ ...kept(), again: undefined });
+};
+/** The offer of a passkey is answered, either way. */
+export const answerOffer = () => keep({ ...kept(), offer: undefined });
 
 const isExpired = (error: unknown) =>
   error instanceof ApiError && error.key === 'auth.sessionExpired';
@@ -183,10 +215,12 @@ export function useArea(pathname: string): {
 } {
   const queryClient = useQueryClient();
   const session = useQuery(sessionQuery(queryClient));
-  const homes = useHomes(!!session.data);
+  const asks = { offer: useKept('offer'), again: useKept('again') };
+  // The check of a sign-in would give the read up, and it would wait to be tried again.
+  const homes = useHomes(!!session.data && !asks.again);
   // Set by the screen and never asked for.
   const unfinished = useQuery<Unfinished | null>({ queryKey: UNFINISHED, queryFn: skipToken });
-  const area = areaFor(session.data, homes.data?.records, unfinished.data, pathname);
+  const area = areaFor(session.data, homes.data?.records, unfinished.data, asks, pathname);
   // In the app no first home is left to finish, whether it was saved or another home came first.
   // A first home on its way out may still say it is unfinished.
   const isLeftOver = area === 'app' && (!!unfinished.data || !!kept().unfinished);
@@ -234,9 +268,22 @@ export function useSignInAnew() {
   };
 }
 
+/** To the way in with a session still alive, because Cognito wants a sign-in of the last hour. It
+ *  leads back to where they are [Auth]. */
+export async function toFreshSignIn(
+  queryClient: QueryClient,
+  router: ReturnType<typeof useRouter>,
+) {
+  const { pathname, href } = router.state.location;
+  const { email } = queryClient.getQueryData<Person | null>(SESSION) ?? {};
+  keep({ ...kept(), again: true, left: areaOf(pathname) === 'app' ? href : kept().left });
+  await router.navigate({ to: '/sign-in', state: { email } });
+}
+
 /** Off to Google. The page goes, and what it had not sent is kept for the way back. */
-export async function goToGoogle(queryClient: QueryClient) {
+export async function goToGoogle(queryClient: QueryClient, signal: AbortSignal) {
   const url = await startGoogle();
+  signal.throwIfAborted();
   // Back from a trip that was given up, the page has none of its own and the earlier ones wait.
   keep({
     ...kept(),
@@ -246,5 +293,6 @@ export async function goToGoogle(queryClient: QueryClient) {
   window.location.assign(url);
 }
 
-/** Whether the browser has a session after all, as when the page was read twice. */
-export const sessionAfterAll = () => readSession().catch(() => null);
+/** Whether the browser has a session after all, as when the page was read twice. One that was alive
+ *  before the sign-in says nothing of it. */
+export const sessionAfterAll = async () => (kept().again ? null : readSession().catch(() => null));

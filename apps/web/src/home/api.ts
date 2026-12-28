@@ -66,6 +66,8 @@ async function request(
     hear();
     const response = await fetch(path, { ...init, signal: connection.signal });
     status = response.status;
+    // Done, with nothing to say.
+    if (status === 204) return {};
     // Counted from the last piece: a large home on a slow line takes longer, a dead one says nothing.
     const pieces = new TransformStream<Uint8Array, Uint8Array>({
       transform(piece, out) {
@@ -105,7 +107,7 @@ function personIn({ userId, email }: Record<string, unknown>): Person {
 /** Who is signed in; the answer also moves the session's end [Auth]. */
 export const readSession = async () => personIn(await ask('/auth/session'));
 
-/** One step of signing in. The gateway's own throttle has no key: it answers before the relay does. */
+/** One step of signing in, or of adding a passkey. The gateway's own throttle has no key: it answers before the relay does. */
 async function signInStep(path: string, body: object) {
   try {
     return await request(`/auth/${path}`, posted(body));
@@ -119,10 +121,30 @@ const textIn = async (step: Promise<Record<string, unknown>>, name: string) => {
   if (typeof text !== 'string') throw new ApiError('api.unavailable');
   return text;
 };
+function optionsIn(options: unknown) {
+  if (typeof options !== 'object' || options === null) throw new ApiError('api.unavailable');
+  return options;
+}
 /** Sends a code, and answers with what it is checked against. */
 export const sendCode = (email: string) => textIn(signInStep('code/start', { email }), 'challenge');
 export const checkCode = async (step: { email: string; challenge: string; code: string }) =>
   personIn(await alone(() => signInStep('code/verify', step)));
+/** What the browser is to sign with a passkey of this address, and what the relay checks it against. */
+export async function startPasskey(email: string) {
+  const { challenge, options } = await signInStep('passkey/start', { email });
+  if (typeof challenge !== 'string') throw new ApiError('api.unavailable');
+  return { challenge, options: optionsIn(options) };
+}
+export const checkPasskey = async (step: {
+  email: string;
+  challenge: string;
+  credential: object;
+}) => personIn(await alone(() => signInStep('passkey/verify', step)));
+/** What the browser is to make a new passkey from. */
+export const startNewPasskey = async () =>
+  optionsIn((await signInStep('passkey/register/start', {})).options);
+export const addPasskey = async (credential: object) =>
+  void (await signInStep('passkey/register/verify', { credential }));
 /** Where Google is waiting. */
 export const startGoogle = () => textIn(signInStep('google/start', {}), 'url');
 /** What Google's return address carried: a code, or why there is none. */

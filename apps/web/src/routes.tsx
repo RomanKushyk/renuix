@@ -19,11 +19,20 @@ import { useT } from './i18n/use-t';
 import { Link } from './parts/link';
 import { Empty, NotLoaded } from './parts/states';
 import { theme, useChosen } from './preferences';
-import { arrived, placeFor, useArea, usePersonId, useSignInAgain, useSignInAnew } from './session';
+import {
+  arrived,
+  leftWayIn,
+  placeFor,
+  useArea,
+  usePersonId,
+  useSignInAgain,
+  useSignInAnew,
+} from './session';
 import { Screen } from './shell/screen';
 import { Shell } from './shell/shell';
 import { areaOf, levelsAt } from './shell/way';
 import { EnterCode } from './sign-in/enter-code';
+import { OfferPasskey } from './sign-in/offer-passkey';
 import { Surface } from './sign-in/surface';
 import { FromGoogle, WaysIn } from './sign-in/ways-in';
 
@@ -72,6 +81,9 @@ function Gate() {
   useEffect(() => {
     if (isIn) arrived();
   }, [isIn]);
+  useEffect(() => {
+    if (here !== 'sign-in') leftWayIn();
+  }, [here]);
 
   if (pathname === '/specimen') return <Outlet />;
   if (error) {
@@ -89,9 +101,9 @@ function Gate() {
       </Surface>
     );
   }
-  // The first home stands only on a list with no home, and another person's is not read yet.
+  // The first home and the offer stand on the list of homes, and another person's is not read yet.
   if (area === undefined)
-    return isDrawn && here !== 'first-home' ? <Outlet /> : <title>{t.name}</title>;
+    return isDrawn && (here === 'sign-in' || here === 'app') ? <Outlet /> : <title>{t.name}</title>;
   const isElsewhere = area !== here;
   if (!isElsewhere && !isDrawn) setDrawn(true);
   return (
@@ -166,6 +178,16 @@ const firstHome = createRoute({
       </Surface>
     );
   },
+});
+
+const offer = createRoute({
+  getParentRoute: () => root,
+  path: '/passkey',
+  component: () => (
+    <Surface>
+      <OfferPasskey />
+    </Surface>
+  ),
 });
 
 const shell = createRoute({
@@ -285,6 +307,7 @@ export const routeTree = root.addChildren([
   start,
   signIn.addChildren([waysIn, fromGoogle, enterCode, noWayIn]),
   firstHome,
+  offer,
   shell.addChildren([
     suppliesRoute,
     roomsRoute,

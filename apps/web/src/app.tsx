@@ -3,10 +3,12 @@ import { type RouterHistory, RouterProvider, createRouter } from '@tanstack/reac
 import { myHomeNow } from './home/use-home';
 import { routeTree } from './routes';
 import { wayOf } from './shell/way';
+import { PASSKEYS_HERE } from './sign-in/passkeys';
 
 /** One for the life of the page: the changes not sent yet are kept by the query client. */
 export function createApp(history?: RouterHistory) {
   const queryClient = new QueryClient();
+  void queryClient.prefetchQuery(PASSKEYS_HERE);
   let scrolled = 0;
   let roomsScrolled = 0;
   const rooms = () => document.querySelector('[data-rooms]');

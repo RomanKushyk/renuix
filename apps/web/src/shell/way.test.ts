@@ -41,6 +41,8 @@ it.each([
   [`/rooms/${BOX}`, `/rooms/${HALLWAY}`],
   ['/sign-in', '/sign-in/code'],
   ['/sign-in/google', '/sign-in/code'],
+  ['/sign-in/code', '/passkey'],
+  ['/sign-in', '/passkey'],
 ])('from %s forward to %s, and back', (earlier, later) => {
   expect(wayOf(home, earlier, later)).toBe('forward');
   expect(wayOf(home, later, earlier)).toBe('back');

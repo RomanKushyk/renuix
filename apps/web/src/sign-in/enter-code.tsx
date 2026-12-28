@@ -9,6 +9,7 @@ import { Icon } from '../parts/icon';
 import { LinkButton } from '../parts/link';
 import { signedIn } from '../session';
 import { Screen } from '../shell/screen';
+import { mayOfferPasskey } from './passkeys';
 import { Refused, wordsOf } from './refused';
 import { keyOf } from './ways-in';
 
@@ -76,7 +77,11 @@ export function EnterCode({ sent }: { sent: SentCode }) {
   }
   const check = (full: string) =>
     take('check', async () => {
-      signedIn(queryClient, await checkCode({ email, challenge, code: full }));
+      const [person, offers] = await Promise.all([
+        checkCode({ email, challenge, code: full }),
+        mayOfferPasskey(queryClient),
+      ]);
+      signedIn(queryClient, person, { offers });
     });
   const sendAgain = () =>
     take('send', async () => {

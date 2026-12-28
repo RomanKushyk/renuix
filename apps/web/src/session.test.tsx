@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App, createApp } from './app';
 import { CODE, HOME, KITCHEN, OLENA, TARAS, furnished } from './home/fake-server';
 import { useHome } from './home/use-home';
+import { toFreshSignIn } from './session';
 
 let server: ReturnType<typeof furnished>;
 beforeEach(() => {
@@ -350,6 +351,49 @@ describe('a session that ends while the page is open', () => {
     await signInWithCode(OLENA);
     await title('Pantry');
     await waitFor(() => expect(server.state.nodes[KITCHEN]?.value.name).toBe('Pantry'));
+  });
+});
+
+describe('a sign-in the app asks for while the session is alive', () => {
+  /** What the account does when Cognito wants a sign-in of the last hour [Auth]. */
+  async function askToSignIn(address: string, name: string) {
+    const app = load(address);
+    await title(name);
+    await act(() => toFreshSignIn(app.queryClient, app.router));
+    await title('Sign in to Renuix');
+    return app;
+  }
+
+  it('has the address filled in, and leads back to where the person was', async () => {
+    const app = await askToSignIn('/history?year=2026', 'History');
+    expect(screen.getByLabelText<HTMLInputElement>('Email').value).toBe(OLENA.email);
+    look();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(app.at()).toBe('/sign-in');
+
+    await signInWithCode(OLENA);
+    await title('History');
+    expect(app.at()).toBe('/history?year=2026');
+  });
+
+  it('brings no offer of a passkey after it', async () => {
+    vi.stubGlobal('PublicKeyCredential', {
+      getClientCapabilities: async () => ({ passkeyPlatformAuthenticator: true }),
+      parseCreationOptionsFromJSON: () => ({}),
+      parseRequestOptionsFromJSON: () => ({}),
+    });
+    const app = await askToSignIn('/history', 'History');
+    await signInWithCode(OLENA);
+    await screen.findByRole('heading', { level: 1, name: /History|Sign in without a code/ });
+    expect(app.at()).toBe('/history');
+  });
+
+  it('is given up by going anywhere else', async () => {
+    const app = await askToSignIn('/history', 'History');
+    act(() => app.router.history.back());
+    await title('History');
+    await act(() => app.router.navigate({ to: '/sign-in' }));
+    await title('Supplies');
   });
 });
 

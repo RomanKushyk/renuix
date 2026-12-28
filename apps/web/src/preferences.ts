@@ -35,6 +35,8 @@ function preference<Value extends string>(key: string, values: readonly Value[])
 
 export const language = preference('renuix.language', Object.keys(dictionaries) as Language[]);
 export const theme = preference('renuix.theme', ['light', 'dark']);
+/** A passkey was offered in this browser, which happens once [Sign-in and settings]. */
+export const passkeyOffered = preference('renuix.passkey-offered', ['yes']);
 
 /** `storage` comes from the other tabs alone. */
 function subscribe(changed: () => void) {

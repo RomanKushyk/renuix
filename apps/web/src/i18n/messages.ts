@@ -103,6 +103,7 @@ export const en = {
     or: 'or',
     email: 'Email',
     getCode: 'Get a code',
+    passkey: 'Sign in with a passkey',
     noEmail: 'Enter your email.',
     notEmail: 'Enter an address like name@example.com.',
     code: {
@@ -139,6 +140,13 @@ export const en = {
       passkeyNotAdded: 'The passkey was not added.',
       passkeyNotDeleted: 'The passkey was not deleted.',
       notSignedOut: "Couldn't sign out.",
+    },
+    offer: {
+      title: 'Sign in without a code',
+      lead: 'A passkey is kept on this device or in your password manager. A fingerprint, a face or a PIN is enough to sign in.',
+      add: 'Add a passkey',
+      notNow: 'Not now',
+      later: 'You can also add one later, in settings.',
     },
     again: {
       toAdd: 'Sign in again to add a passkey.',
@@ -380,6 +388,7 @@ export const uk: Dict = {
     or: 'або',
     email: 'Електронна пошта',
     getCode: 'Отримати код',
+    passkey: 'Увійти з ключем доступу',
     noEmail: 'Введіть електронну пошту.',
     notEmail: 'Введіть адресу на зразок name@example.com.',
     code: {
@@ -414,6 +423,13 @@ export const uk: Dict = {
       passkeyNotAdded: 'Ключ доступу не додано.',
       passkeyNotDeleted: 'Ключ не видалено.',
       notSignedOut: 'Не вдалося вийти.',
+    },
+    offer: {
+      title: 'Входьте без коду',
+      lead: 'Ключ доступу зберігається на цьому пристрої або у вашому менеджері паролів. Щоб увійти, вистачить відбитка, обличчя чи PIN.',
+      add: 'Додати ключ доступу',
+      notNow: 'Не зараз',
+      later: 'Додати його можна й потім, у налаштуваннях.',
     },
     again: {
       toAdd: 'Щоб додати ключ доступу, увійдіть ще раз.',

@@ -37,11 +37,13 @@ export function Refused({
   const words = wordsOf(error);
   const [what, next] = signIn.refused[words] as [string, string];
   const isSilent = words === 'unavailable';
+  // A key that was not added is refused as a sign-in with one is, and has other words.
+  const isNotAdded = words === 'passkey' && lead;
   return (
     <div className="fade-part mb-24">
       <ErrorLine
-        lead={isSilent && lead ? lead : what}
-        rest={isSilent && more ? `${next} ${more}` : next}
+        lead={(isSilent || isNotAdded) && lead ? lead : what}
+        rest={isNotAdded ? signIn.tryAgain : isSilent && more ? `${next} ${more}` : next}
         step={onAgain && refusal.step.tryAgain}
         onStep={onAgain}
       />
