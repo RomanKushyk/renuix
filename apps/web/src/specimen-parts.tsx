@@ -174,7 +174,7 @@ export function SpecimenParts() {
           </Shown>
           {HELD.map(([state, show]) => (
             <Shown key={state} as={s.states[state]}>
-              <Counter href="#soon" count={2} caption={s.in30Days} data-show={show} />
+              <Counter href="#soon" count={2} caption={t.supplies.show.in30days} data-show={show} />
             </Shown>
           ))}
         </Grid>

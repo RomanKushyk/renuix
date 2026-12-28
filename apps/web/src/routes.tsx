@@ -12,7 +12,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import * as z from 'zod';
 import { FirstHome } from './first-home/first-home';
-import { HomeUnchanged, NoRooms } from './first-home/no-rooms';
+import { NoRooms } from './first-home/no-rooms';
 import { useMyHome } from './home/use-home';
 import type { Dict } from './i18n/messages';
 import { useT } from './i18n/use-t';
@@ -35,6 +35,7 @@ import { EnterCode } from './sign-in/enter-code';
 import { OfferPasskey } from './sign-in/offer-passkey';
 import { Surface } from './sign-in/surface';
 import { FromGoogle, WaysIn } from './sign-in/ways-in';
+import { Supplies } from './supplies/supplies';
 
 // Every address of the app [Web stack]. The API's own are taken: /auth/, /homes and /mutations.
 
@@ -239,13 +240,9 @@ const suppliesRoute = createRoute({
     by: oneOf('room', 'none'),
     item: id,
   }),
-  component: titled(
-    (t) => t.nav.supplies,
-    <>
-      <HomeUnchanged />
-      <NoRooms of="supplies" />
-    </>,
-  ),
+  component: function SuppliesOfHome() {
+    return <Supplies search={suppliesRoute.useSearch()} />;
+  },
 });
 
 const roomsRoute = createRoute({

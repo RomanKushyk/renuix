@@ -225,12 +225,12 @@ export const Empty = ({
   children,
 }: {
   title?: string;
-  text: ReactNode;
+  text?: ReactNode;
   children?: ReactNode;
 }) => (
   <div className="rounded-card border border-hairline bg-card p-20">
     {title && <h2 className="mb-4 text-head wrap-anywhere">{title}</h2>}
-    <p className="max-w-[80ch] text-body wrap-anywhere text-muted">{text}</p>
+    {text && <p className="max-w-[80ch] text-body wrap-anywhere text-muted">{text}</p>}
     {children && <div className="mt-16">{children}</div>}
   </div>
 );

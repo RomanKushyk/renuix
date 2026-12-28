@@ -172,6 +172,20 @@ export const en = {
     none: 'No such currency.',
   },
   noItems: 'No items',
+  supplies: {
+    /** The four things the list can show: the row of them, and the select they are on a phone. */
+    show: {
+      name: 'Show',
+      label: 'What to show',
+      all: 'All',
+      overdue: 'Overdue',
+      in30days: 'In 30 days',
+      noSpare: 'No spare',
+    },
+    room: { name: 'Room', all: 'All rooms' },
+    by: { status: 'By status', room: 'By room', none: 'No groups' },
+  },
+  chooseItem: 'Choose an item in the list to see its wear, spares and history here.',
   filters: {
     name: 'Filters',
     show: 'Show',
@@ -204,6 +218,11 @@ export const en = {
       title: 'Nothing is overdue',
       next: (name: string) => `Next replacement: ${name}, `,
       action: 'Show all',
+    },
+    noMatch: {
+      title: 'No such items',
+      text: 'Remove a filter to see more.',
+      action: 'Clear the filters',
     },
   },
   specimen: {
@@ -248,7 +267,6 @@ export const en = {
     setDate: 'Set the date',
     step: 'Path',
     counter: 'Counter',
-    in30Days: 'In 30 days',
     historyRow: 'History row',
     historyTab: 'In the History tab',
     note: 'The old one was almost black',
@@ -263,11 +281,8 @@ export const en = {
     groupHeading: 'Group heading',
     navRow: 'Row that leads to a screen',
     gone: 'No longer here',
-    show: { name: 'Show', label: 'What to show', all: 'All', spare: 'No spare' },
-    room: { name: 'Room', all: 'All rooms' },
     year: { name: 'Year', all: 'All years' },
     thing: { name: 'Item', all: 'All items' },
-    groupings: { status: 'By status', room: 'By room', none: 'No groups' },
     periods: { year: 'By year', month: 'By month' },
     people: { olia: 'Olia', taras: 'Taras' },
     items: {
@@ -482,6 +497,19 @@ export const uk: Dict = {
     none: 'Такої валюти немає.',
   },
   noItems: 'Речей немає',
+  supplies: {
+    show: {
+      name: 'Показати',
+      label: 'Що показати',
+      all: 'Усі',
+      overdue: 'Прострочено',
+      in30days: 'За 30 днів',
+      noSpare: 'Без запасу',
+    },
+    room: { name: 'Кімната', all: 'Усі кімнати' },
+    by: { status: 'За станом', room: 'За кімнатами', none: 'Без груп' },
+  },
+  chooseItem: 'Оберіть річ зі списку, і тут буде її знос, запас та історія.',
   filters: {
     name: 'Фільтри',
     show: 'Показати',
@@ -514,6 +542,11 @@ export const uk: Dict = {
       title: 'Прострочених немає',
       next: (name) => `Найближча заміна: ${name}, `,
       action: 'Показати всі',
+    },
+    noMatch: {
+      title: 'Таких речей немає',
+      text: 'Приберіть один із фільтрів, щоб побачити більше.',
+      action: 'Скинути фільтри',
     },
   },
   specimen: {
@@ -558,7 +591,6 @@ export const uk: Dict = {
     setDate: 'Вказати дату',
     step: 'Шлях',
     counter: 'Лічильник',
-    in30Days: 'За 30 днів',
     historyRow: 'Рядок історії',
     historyTab: 'У вкладці «Історія»',
     note: 'Старий був майже чорний',
@@ -573,11 +605,8 @@ export const uk: Dict = {
     groupHeading: 'Заголовок групи',
     navRow: 'Рядок, що веде на екран',
     gone: 'Уже немає',
-    show: { name: 'Показати', label: 'Що показати', all: 'Усі', spare: 'Без запасу' },
-    room: { name: 'Кімната', all: 'Усі кімнати' },
     year: { name: 'Рік', all: 'Усі роки' },
     thing: { name: 'Річ', all: 'Усі речі' },
-    groupings: { status: 'За станом', room: 'За кімнатами', none: 'Без груп' },
     periods: { year: 'За роками', month: 'За місяцями' },
     people: { olia: 'Оля', taras: 'Тарас' },
     items: {

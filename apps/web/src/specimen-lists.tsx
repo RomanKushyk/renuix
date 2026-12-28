@@ -15,9 +15,9 @@ import { Select } from './parts/select';
 import { Gone } from './parts/states';
 import { TitleAction } from './parts/title-action';
 import { Screen } from './shell/screen';
+import type { Show } from './supplies/arrange';
 import { Card, CARTRIDGE, Grid, HELD, Section, Shown, SUPPLIES, Wide } from './specimen-parts';
 
-type Show = 'all' | 'overdue' | 'soon' | 'spare';
 const ALL = 'all';
 const YEARS = ['2026', '2025', '2024'];
 
@@ -26,6 +26,7 @@ export function SpecimenLists() {
   const t = useT();
   const language = useLanguage();
   const s = t.specimen;
+  const words = t.supplies;
   const [choice, setChoice] = useState<Show>('overdue');
   const [show, setShow] = useState<Show>('overdue');
   const [room, setRoom] = useState('osmosis');
@@ -35,13 +36,13 @@ export function SpecimenLists() {
   const [period, setPeriod] = useState('year');
 
   const four: Choice<Show>[] = [
-    { value: ALL, label: s.show.all, count: 14 },
-    { value: 'overdue', label: t.wear.status.overdue, count: 3 },
-    { value: 'soon', label: s.in30Days, count: 0 },
-    { value: 'spare', label: s.show.spare, count: 120 },
+    { value: ALL, label: words.show.all, count: 14 },
+    { value: 'overdue', label: words.show.overdue, count: 3 },
+    { value: 'in30days', label: words.show.in30days, count: 0 },
+    { value: 'noSpare', label: words.show.noSpare, count: 120 },
   ];
   const rooms = [
-    { value: ALL, label: s.room.all },
+    { value: ALL, label: words.room.all },
     ...SUPPLIES.map(({ item }) => ({ value: item as string, label: s.places[item][0]! })),
   ];
   const items = [
@@ -49,7 +50,7 @@ export function SpecimenLists() {
     ...SUPPLIES.map(({ item }) => ({ value: item as string, label: s.items[item] })),
   ];
   const years = [{ value: ALL, label: s.year.all }, ...YEARS.map((y) => ({ value: y, label: y }))];
-  const groupings = Object.entries(s.groupings).map(([value, label]) => ({ value, label }));
+  const groupings = Object.entries(words.by).map(([value, label]) => ({ value, label }));
   const periods = Object.entries(s.periods).map(([value, label]) => ({ value, label }));
   /** The tag of a select, once it narrows the list. */
   const tag = (
@@ -106,7 +107,7 @@ export function SpecimenLists() {
         {HELD.map(([state, held]) => (
           <Shown key={state} as={s.states[state]}>
             <Choices
-              name={s.show.name}
+              name={words.show.name}
               value={choice}
               options={four}
               onChange={setChoice}
@@ -171,7 +172,14 @@ export function SpecimenLists() {
         </Grid>
         <Shown as={t.nav.supplies}>
           <Filters
-            choices={{ ...s.show, value: show, all: ALL, options: four, onChange: setShow }}
+            choices={{
+              name: words.show.name,
+              label: words.show.label,
+              value: show,
+              all: ALL,
+              options: four,
+              onChange: setShow,
+            }}
             tags={tag('room', rooms, room, setRoom)}
             onClear={() => {
               setShow(ALL);
@@ -179,7 +187,7 @@ export function SpecimenLists() {
             }}
             grouping={<Grouping value={status} options={groupings} onChange={setStatus} />}
           >
-            <Select label={s.room.name} value={room} options={rooms} onChange={setRoom} />
+            <Select label={words.room.name} value={room} options={rooms} onChange={setRoom} />
           </Filters>
         </Shown>
         <Shown as={s.filtersHistory}>
@@ -197,7 +205,7 @@ export function SpecimenLists() {
             grouping={<Grouping value={period} options={periods} onChange={setPeriod} />}
           >
             <Select label={s.year.name} value={year} options={years} onChange={setYear} />
-            <Select label={s.room.name} value={room} options={rooms} onChange={setRoom} />
+            <Select label={words.room.name} value={room} options={rooms} onChange={setRoom} />
             <Select label={s.thing.name} value={item} options={items} onChange={setItem} />
           </Filters>
         </Shown>

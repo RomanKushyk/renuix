@@ -51,6 +51,15 @@ export function supplies(state: HomeState, rootId: string, today: string): Suppl
   return found.sort(byUrgency);
 }
 
+/** The one whose due date is the first, the more worn of two on one day; undefined with no date. */
+export function nearestDue(list: readonly Supply[]): Supply | undefined {
+  return list
+    .filter(({ wear }) => wear.dueOn !== undefined)
+    .sort(
+      (a, b) => compare(a.wear.dueOn!, b.wear.dueOn!) || (b.wear.share ?? 0) - (a.wear.share ?? 0),
+    )[0];
+}
+
 /** How many live consumables are under the room, at any depth, how many overdue and due soon. */
 export function roomBadge(state: HomeState, roomId: string, today: string): RoomBadge {
   const all = supplies(state, roomId, today);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { send, startClock, type Clock } from './hlc';
 import { OpSchema, apply, emptyHome, type HomeState, type Op } from './ops';
-import { roomBadge, supplies } from './urgency';
+import { nearestDue, roomBadge, supplies } from './urgency';
 
 const id = (n: number) => `0193e1a2-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
 const HOME = id(0);
@@ -175,5 +175,48 @@ describe('a room lists its consumables flat (R-TREE-5)', () => {
   it('gives a consumable the whole path from the home when listing the home', () => {
     const cartridge = supplies(house, HOME, TODAY).find((s) => s.consumable.id === CARTRIDGE);
     expect(cartridge?.path).toEqual([KITCHEN, SINK, PURIFIER, STAGE]);
+  });
+});
+
+describe('the nearest replacement', () => {
+  // The ids run opposite to the expected pick, and the walk order, the status and the share all
+  // point at the other item, so only the date can pass. Each is asked of both orders of the list.
+  const LATE = id(0x70);
+  const NEAR = id(0x71);
+  const UNDATED = id(0x72);
+  const LESS_WORN = id(0x80);
+  const MORE_WORN = id(0x81);
+
+  const listed = (...ops: Op[]) =>
+    supplies(run(emptyHome(HOME), node(KITCHEN, 'room', HOME, 'Kitchen'), ...ops), HOME, TODAY);
+  const bothWays = <Item>(list: readonly Item[]) => [list, [...list].reverse()];
+
+  it('gives the item that is due first, whatever its status or how worn it is', () => {
+    const list = listed(
+      consumable(LATE, KITCHEN, 'Late', 400),
+      consumable(NEAR, KITCHEN, 'Near', 20),
+      consumable(UNDATED, KITCHEN, 'Undated'),
+      logReplaced(LATE, 330),
+      logReplaced(NEAR, 5),
+    );
+    // Late is due soon at 82% and Near is OK at 25%, yet Near is due in 15 days and Late in 70.
+    expect(list.map((s) => s.wear.status)).toEqual(['dueSoon', 'ok', 'noData']);
+    for (const order of bothWays(list)) expect(nearestDue(order)?.consumable.id).toBe(NEAR);
+  });
+
+  it('gives the more worn of two that are due on one day', () => {
+    const list = listed(
+      consumable(LESS_WORN, KITCHEN, 'Less worn', 100),
+      consumable(MORE_WORN, KITCHEN, 'More worn', 200),
+      logReplaced(LESS_WORN, 40),
+      logReplaced(MORE_WORN, 140),
+    );
+    expect(new Set(list.map((s) => s.wear.dueOn)).size).toBe(1);
+    for (const order of bothWays(list)) expect(nearestDue(order)?.consumable.id).toBe(MORE_WORN);
+  });
+
+  it('gives none when no item has a date', () => {
+    expect(nearestDue(listed(consumable(UNDATED, KITCHEN, 'Undated')))).toBeUndefined();
+    expect(nearestDue([])).toBeUndefined();
   });
 });

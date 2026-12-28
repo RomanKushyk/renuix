@@ -1,7 +1,7 @@
 import { layout } from '@renuix/theme';
 import { X } from 'lucide-react';
 import { Dialog } from 'radix-ui';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { useT } from '../i18n/use-t';
 import { IconButton } from './button';
 import { addModal, useOpenModals } from './open-modals';
@@ -37,6 +37,8 @@ interface SheetProps {
   /** What stands on the first line over the title, such as an item's path. */
   above?: ReactNode;
   onClose: () => void;
+  /** What takes focus once it is closed, when that is not what opened it. */
+  returnTo?: () => HTMLElement | null;
   children: ReactNode;
 }
 
@@ -46,7 +48,7 @@ interface SheetProps {
  * closed one is still rendered, with what it held, or it has no way to leave; another item is
  * another `key`.
  */
-export function Sheet({ holds, open, title, above, onClose, children }: SheetProps) {
+export function Sheet({ holds, open, title, above, onClose, returnTo, children }: SheetProps) {
   const t = useT();
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -76,8 +78,9 @@ export function Sheet({ holds, open, title, above, onClose, children }: SheetPro
   };
   const giveBack = () => {
     // What has taken focus meanwhile keeps it.
-    if (document.activeElement === document.body && opener.current instanceof HTMLElement)
-      opener.current.focus({ preventScroll: true });
+    const target = opener.current && (returnTo ? returnTo() : opener.current);
+    if (document.activeElement === document.body && target instanceof HTMLElement)
+      target.focus({ preventScroll: true });
     opener.current = null;
   };
 
@@ -86,8 +89,9 @@ export function Sheet({ holds, open, title, above, onClose, children }: SheetPro
     remember();
     heading.current?.focus({ preventScroll: true });
   }, [docked]);
+  const onUndocked = useEffectEvent(giveBack);
   useEffect(() => {
-    if (docks && !open) giveBack();
+    if (docks && !open) onUndocked();
   }, [docks, open]);
 
   const close = (

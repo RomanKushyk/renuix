@@ -5,12 +5,23 @@ import { routeTree } from './routes';
 import { wayOf } from './shell/way';
 import { PASSKEYS_HERE } from './sign-in/passkeys';
 
+/** Whether two addresses differ in the open item alone. */
+function isSameList(...hrefs: [string, string]) {
+  const [one, other] = hrefs.map((href) => {
+    const { searchParams } = new URL(href, window.location.origin);
+    searchParams.delete('item');
+    return searchParams.toString();
+  });
+  return one === other;
+}
+
 /** One for the life of the page: the changes not sent yet are kept by the query client. */
 export function createApp(history?: RouterHistory) {
   const queryClient = new QueryClient();
   void queryClient.prefetchQuery(PASSKEYS_HERE);
   let scrolled = 0;
   let roomsScrolled = 0;
+  let listScrolled = 0;
   const rooms = () => document.querySelector('[data-rooms]');
 
   const router = createRouter({
@@ -52,12 +63,19 @@ export function createApp(history?: RouterHistory) {
     forTitle.disconnect();
     isFirst = !document.querySelector('main');
     roomsScrolled = rooms()?.scrollTop ?? 0;
+    listScrolled = window.scrollY;
   });
   router.subscribe('onRendered', ({ fromLocation, toLocation, pathChanged }) => {
-    if (!fromLocation || !pathChanged) return;
+    if (!fromLocation) return;
     // Back scrolls whatever had been scrolled, and the sidebar is to stay still.
     const list = rooms();
     if (list) list.scrollTop = roomsScrolled;
+    if (!pathChanged) {
+      // So is the list an item stands beside or over: Back would take it to where it was when the
+      // item was opened.
+      if (isSameList(fromLocation.href, toLocation.href)) window.scrollTo({ top: listScrolled });
+      return;
+    }
 
     // The router has scrolled by now, and the old screen has to fade where it stood.
     const { style } = document.documentElement;

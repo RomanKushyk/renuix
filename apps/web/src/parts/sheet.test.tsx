@@ -193,6 +193,35 @@ describe('a form over an item', () => {
   });
 });
 
+it('takes no focus when the window is made wide after it was closed', async () => {
+  function Listed() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button onClick={() => setOpen(true)}>row</button>
+        <button data-next>next</button>
+        <Sheet
+          holds="item"
+          open={open}
+          title="Cartridge"
+          onClose={() => setOpen(false)}
+          returnTo={() => document.querySelector('[data-next]')}
+        >
+          {null}
+        </Sheet>
+      </>
+    );
+  }
+  render(<Listed />);
+  await press('row');
+  await press('Close');
+  const next = screen.getByRole('button', { name: 'next' });
+  expect(document.activeElement).toBe(next);
+  next.blur();
+  await resize(true);
+  expect(document.activeElement).toBe(document.body);
+});
+
 describe('a docked item', () => {
   beforeEach(() => {
     wide.matches = true;

@@ -71,7 +71,7 @@ A button at the right, with `rows-3` of 16 from 768 and `chevron-down` at every 
 
 - **The row stays where it is while its card is open,** with its new bar, even when it no longer belongs under its heading or among what is filtered. The counts change at once.
 - **When the card is closed,** or another item is opened in its place, the row leaves, or stands in its new place. It closes up by its height in 220 and fades in 120, on *Foundations*' curves. With reduced motion it only fades.
-- Focus goes back to the row's link, as after any card. When the row has left, it goes to the row that took its place, and with no rows left to the title.
+- Focus goes back to the row's link, as after any card. When the row has left, or stands in another place, it goes to the row that took its place: the next one, or the one before when there is none, and with no rows left to the title.
 - The same holds for every change made from the card, such as a first date or a corrected one, and in a room and on a level.
 
 ### Rooms

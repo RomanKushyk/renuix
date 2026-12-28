@@ -1,10 +1,9 @@
 import { children } from '@renuix/core';
 import { useNavigate } from '@tanstack/react-router';
+import { useNextStep } from '../home/next-step';
 import { useMyHome } from '../home/use-home';
 import { useT } from '../i18n/use-t';
-import { refusalOf } from '../parts/refusals';
 import { ChangeError, Empty, MessageCard } from '../parts/states';
-import { useSignInAgain } from '../session';
 
 /** What to do first. Its button comes with the form of a room (#89). */
 export function NoRooms({ of }: { of: 'supplies' | 'rooms' }) {
@@ -21,27 +20,23 @@ export function NoRooms({ of }: { of: 'supplies' | 'rooms' }) {
 
 /** A change of the home itself that failed: it has no item to stand on [Shared parts]. */
 export function HomeUnchanged() {
-  const { state, said, change, retry, dismiss } = useMyHome();
-  const signInAgain = useSignInAgain();
+  const home = useMyHome();
+  const { state, said } = home;
+  const takeStep = useNextStep(home);
   const navigate = useNavigate();
   const unsaved = said(state.homeId);
   if (!unsaved || !('error' in unsaved) || unsaved.op.op !== 'home.update') return null;
 
-  const { error } = unsaved;
   const { fields } = unsaved.op;
-  const { step, unsaved: isUnsent } = refusalOf(error);
-  function onStep() {
-    if (step === 'signIn') return signInAgain();
-    if (isUnsent || error === 'op.stampAhead') return retry();
-    dismiss(state.homeId);
-    if (step === 'edit') return void navigate({ to: '/home/settings/home' });
-    if (step === 'tryAgain') change((base) => ({ ...base, op: 'home.update', fields }));
-    else retry();
-  }
+  const toForm = () => void navigate({ to: '/home/settings/home' });
   return (
     <div className="mb-12">
       <MessageCard name={typeof fields.name === 'string' ? fields.name : state.home?.value.name}>
-        <ChangeError change="edited" error={error} onStep={onStep} />
+        <ChangeError
+          change="edited"
+          error={unsaved.error}
+          onStep={() => takeStep(unsaved, toForm)}
+        />
       </MessageCard>
     </div>
   );

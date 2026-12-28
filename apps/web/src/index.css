@@ -237,6 +237,18 @@ body {
   }
 }
 
+/* A row that leaves: what is under it moves up as it closes. */
+@utility close-up {
+  display: grid;
+  animation:
+    close-up var(--transition-duration-part-in) var(--ease-leave) forwards,
+    fade-out var(--transition-duration-part-out) var(--ease-fade) forwards;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: fade-out var(--transition-duration-part-out) var(--ease-fade) forwards;
+  }
+}
+
 /* The scrim fades with the sheet on it. */
 @utility scrim-part {
   animation: fade-in var(--transition-duration-sheet-in) var(--ease-fade);
@@ -286,6 +298,14 @@ body {
 @keyframes travel-out {
   to {
     translate: var(--away);
+  }
+}
+@keyframes close-up {
+  from {
+    grid-template-rows: 1fr;
+  }
+  to {
+    grid-template-rows: 0fr;
   }
 }
 @keyframes stay {

@@ -187,12 +187,12 @@ describe('a new screen', () => {
     await waitFor(() => expect(scrollTo).toHaveBeenLastCalledWith(objectWithTop(400)));
   });
 
-  it('is not what an opened item makes: focus stays', async () => {
+  it('is not what a filter makes: focus stays', async () => {
     const router = await open('/supplies');
     const link = navs().sidebar.getByRole('link', { name: 'History' });
     link.focus();
-    await act(() => router.navigate({ to: '/supplies', search: { item: FILTER } }));
-    expect(router.state.location.search).toEqual({ item: FILTER });
+    await act(() => router.navigate({ to: '/supplies', search: { show: 'overdue' } }));
+    expect(router.state.location.search).toEqual({ show: 'overdue' });
     expect(document.activeElement).toBe(link);
   });
 });
@@ -237,6 +237,21 @@ it('Back leaves the rooms where they were scrolled to', async () => {
   await title('Supplies');
   await waitFor(() => expect(document.activeElement?.textContent).toBe('Supplies'));
   expect(list.scrollTop).toBe(40);
+});
+
+it('Back from a filter or an opened item leaves the rooms where they were scrolled to', async () => {
+  const router = await open('/supplies');
+  const list = await navs().sidebar.findByRole('list', { name: 'Rooms' });
+  for (const search of [{ show: 'overdue' }, { item: FILTER }] as const) {
+    list.scrollTop = 200;
+    fireEvent.scroll(list);
+    await act(() => router.navigate({ to: '/supplies', search }));
+    list.scrollTop = 40;
+    act(() => router.history.back());
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+    await act(() => new Promise((next) => setTimeout(next, 20)));
+    expect(list.scrollTop).toBe(40);
+  }
 });
 
 it('a browser that cannot tell one change from another shows them at once', async () => {
