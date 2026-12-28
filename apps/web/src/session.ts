@@ -9,6 +9,7 @@ import {
 import { useRouter } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { ApiError, SILENT_RETRIES, readSession, startGoogle, type Person } from './home/api';
+import { SESSION, personOf, setPerson } from './home/person';
 import {
   forgetHomes,
   homesErrorNow,
@@ -51,21 +52,18 @@ function keep(next: Kept) {
   }
 }
 
-/** Whose home the page itself has in memory. */
-const shownTo = new WeakMap<QueryClient, string>();
-
 /** The person as they become known: the one before goes on, and of anyone else nothing is left. */
 function enter(queryClient: QueryClient, { userId }: Person) {
   const { userId: before, left, unsent } = kept();
   // Back may bring a page of the one before whole, after another has signed in at this tab.
-  if ((shownTo.get(queryClient) ?? before) !== userId) forgetHomes(queryClient);
-  shownTo.set(queryClient, userId);
+  const isAnother = (personOf(queryClient) ?? before) !== userId;
+  // First, because what is forgotten is read again at once, and in this person's name.
+  setPerson(queryClient, userId);
+  if (isAnother) forgetHomes(queryClient);
   resumeHomes(queryClient, before === userId ? unsent : undefined);
   // An address opened by someone not signed in yet is theirs, whoever they turn out to be.
   keep({ userId, left: before === undefined || before === userId ? left : undefined });
 }
-
-const SESSION = ['session'];
 
 export function signedIn(queryClient: QueryClient, person: Person) {
   enter(queryClient, person);
@@ -175,7 +173,7 @@ export function usePersonId() {
   const queryClient = useQueryClient();
   // Heard and not asked for: the root of the page does that.
   useQuery({ ...sessionQuery(queryClient), enabled: false });
-  return shownTo.get(queryClient);
+  return personOf(queryClient);
 }
 
 /** The step "Sign in" on a screen whose session has ended. */

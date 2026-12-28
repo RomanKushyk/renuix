@@ -14,7 +14,7 @@ import {
   type Stamp,
 } from '@renuix/core';
 import { onlineManager } from '@tanstack/react-query';
-import { ApiError, SILENT_RETRIES, mutate } from './api';
+import { ApiError, SILENT_RETRIES } from './api';
 
 /** The API's four reads, and `labels`, which it has none for yet. */
 export type Part = 'homes' | 'nodes' | 'replacements' | 'coefficients' | 'labels';
@@ -126,9 +126,10 @@ function aboutOf(op: Op, state: HomeState): string {
 
 const isUnsent = ({ storedAt }: Change) => storedAt === undefined;
 
-/** `onAnswer` hears the parts that were written, or null when an op was refused: the page is out of date. */
+/** `sendAll` answers with the error of each op. `onAnswer` hears the parts that were written, or null when
+ *  an op was refused: the page is out of date. */
 export function createOutbox(
-  homeId: string,
+  sendAll: (ops: readonly Op[]) => Promise<(string | null)[]>,
   onAnswer: (written: ReadonlySet<Part> | null) => void,
 ) {
   let box: Box = { changes: [], refused: [], trouble: null };
@@ -205,10 +206,7 @@ export function createOutbox(
     isSending = true;
     const begun = performance.now();
     try {
-      const errors = await mutate(
-        homeId,
-        batch.map(({ op }) => op),
-      );
+      const errors = await sendAll(batch.map(({ op }) => op));
       if (performance.now() - begun < QUICK) carries = Math.max(carries, batch.length * 2);
       settle(batch, errors);
     } catch (error) {

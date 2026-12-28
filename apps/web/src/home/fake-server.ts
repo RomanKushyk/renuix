@@ -33,9 +33,10 @@ type Request = { method: string; path: string };
 type Answer = Response | 'lost' | 'down' | 'silent' | undefined;
 
 /** The API as `infra/src/ops.ts` answers it: core's `apply`, one result per op, a replay skipped; and
- *  signing in as `infra/src/auth.ts` does. The home is Olena's. */
+ *  signing in as `infra/src/auth.ts` does. The home is Olena's, or of whoever makes the first one. */
 export function fakeServer() {
   let state: HomeState = emptyHome(HOME);
+  let owner = OLENA.userId;
   let clock = startClock('00000000000000FF');
   const applied = new Set<string>();
   const batches: Op[][] = [];
@@ -106,7 +107,7 @@ export function fakeServer() {
             ? json(400, { error: 'auth.requestInvalid' })
             : path.startsWith('/auth/')
               ? signIn(path, body)
-              : respond(path, body);
+              : respond(path, body, new Headers(init.headers).get('renuix-person'));
       await server.late(request);
       if (instead === 'lost') throw new TypeError('Failed to fetch');
       return answer;
@@ -139,9 +140,16 @@ export function fakeServer() {
     }
   };
 
-  const respond = (path: string, body?: { homeId: string; ops: Op[] }) => {
+  const respond = (
+    path: string,
+    body: { homeId: string; ops: Op[] } | undefined,
+    named: string | null,
+  ) => {
     if (!server.who) return json(401, { error: 'auth.sessionExpired' });
-    if (server.who.userId !== OLENA.userId)
+    if (!named) return json(400, { error: 'api.requestInvalid' });
+    if (named !== server.who.userId) return json(403, { error: 'auth.otherPerson' });
+    if (!state.home) owner = server.who.userId;
+    if (server.who.userId !== owner)
       return path === '/homes' ? json(200, { homes: {} }) : json(403, { error: 'api.notAMember' });
     if (body) {
       if (body.ops.length > server.fits) return json(413, { error: 'api.batchTooLarge' });

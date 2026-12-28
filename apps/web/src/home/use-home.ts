@@ -17,7 +17,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import { useMemo, useSyncExternalStore } from 'react';
-import { SILENT_RETRIES, read, type ApiError } from './api';
+import { SILENT_RETRIES, mutate, read, type ApiError } from './api';
 import {
   createOutbox,
   partOf,
@@ -30,6 +30,7 @@ import {
   type Unsent,
   type Views,
 } from './outbox';
+import { asPerson } from './person';
 
 /** One read's records, and when it began. */
 interface Read<T> {
@@ -48,9 +49,10 @@ const HOMES = ['homes'];
 /** A read of the API. Only a server that does not answer is asked again: a refusal would repeat. */
 const reading = <T>(path: string, name: Part, queryKey: string[]) => ({
   queryKey,
-  queryFn: async (): Promise<Read<T>> => {
+  queryFn: async ({ client }: { client: QueryClient }): Promise<Read<T>> => {
     const begun = tick();
-    return { begun, records: await read<Entry<T>>(path, name) };
+    const records = await asPerson(client, (userId) => read<Entry<T>>(userId, path, name));
+    return { begun, records };
   },
   retry: (failures: number, error: ApiError) =>
     error.key === 'api.unavailable' && failures < SILENT_RETRIES,
@@ -61,9 +63,11 @@ const outboxes = new WeakMap<QueryClient, Map<string, Outbox>>();
 function outboxOf(queryClient: QueryClient, homeId: string): Outbox {
   const own = outboxes.get(queryClient) ?? new Map<string, Outbox>();
   outboxes.set(queryClient, own);
+  const sendAll = (ops: readonly Op[]) =>
+    asPerson(queryClient, (userId) => mutate(userId, homeId, ops));
   const outbox =
     own.get(homeId) ??
-    createOutbox(homeId, (written) => {
+    createOutbox(sendAll, (written) => {
       listMade(queryClient, homeId);
       if (written === null) return void queryClient.invalidateQueries({ queryKey: HOMES });
       for (const part of written)

@@ -533,6 +533,71 @@ describe('a home that was not created', () => {
     expect(server.batches).toEqual([]);
   });
 
+  describe('while someone signs in at another tab', () => {
+    /** Olena's page with a name typed in it, and every alert it shows from now on. */
+    async function open() {
+      load('/first-home');
+      await title('Your home');
+      rename('Lypova');
+      const alerts: (string | null)[] = [];
+      new MutationObserver(() => {
+        const alert = document.querySelector('[role="alert"]');
+        if (alert) alerts.push(alert.textContent);
+      }).observe(document.body, { childList: true, subtree: true });
+      return alerts;
+    }
+    const isTurned = () => waitFor(() => expect(name().value).toBe('Home'));
+
+    it('is not stored under them by its own retry, and the page turns to them', async () => {
+      const alerts = await open();
+      mutations('down');
+      create();
+      await pass(100);
+      expect(server.batches).toHaveLength(1);
+      server.who = TARAS;
+      back();
+      await isTurned();
+      await pass(SILENCE);
+      expect(server.state.home).toBeNull();
+      expect(alerts).toEqual([]);
+      expect(isBusy()).toBe(false);
+    });
+
+    it('nor by a press', async () => {
+      const alerts = await open();
+      server.who = TARAS;
+      create();
+      await isTurned();
+      await pass(SILENCE);
+      expect(server.state.home).toBeNull();
+      expect(alerts).toEqual([]);
+
+      rename('Sadova');
+      create();
+      await title('Supplies');
+      expect(server.state.home?.value.name).toBe('Sadova');
+    });
+
+    it('goes on when it is the same person', async () => {
+      const alerts = await open();
+      mutations('down');
+      create();
+      await pass(100);
+      server.who = TARAS;
+      // She is back at the other tab by the time this page asks who is there.
+      server.before = ({ path }) => {
+        if (path === '/auth/session') server.who = OLENA;
+        return undefined;
+      };
+      await pass(SILENCE);
+      await title('Supplies');
+      expect(server.state.home?.value.name).toBe('Lypova');
+      expect(homesMade()).toBe(1);
+      expect(server.who).toEqual(OLENA);
+      expect(alerts).toEqual([]);
+    });
+  });
+
   it('leaves nothing of itself to another person', async () => {
     mutations('down');
     load('/first-home');

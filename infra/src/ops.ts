@@ -33,6 +33,7 @@ type OpResult = { id?: string; error?: string };
 const REFUSALS = {
   'api.requestInvalid': 400,
   'auth.sessionExpired': 401,
+  'auth.otherPerson': 403,
   'api.notAMember': 403,
   'api.batchTooLarge': 413,
   'api.unavailable': 500,
@@ -112,10 +113,14 @@ async function mutate(tx: Tx, userId: string, batch: z.infer<typeof Batch>, now:
 }
 
 export const createOps = ({ db, now }: { db: OpsDb; now: () => number }) => {
+  /** The session's person, once the request names the same one: the cookie is every tab's (Auth). */
   const userIn = async (event: ApiEvent) => {
     const id = sessionIdIn(event);
     const userId = id && (await userOf(db, id, now()));
     if (!userId) throw new Refusal('auth.sessionExpired');
+    const named = event.headers['renuix-person'];
+    if (!named) throw new Refusal('api.requestInvalid');
+    if (named !== userId) throw new Refusal('auth.otherPerson');
     return userId;
   };
   const ownHomeIn = async (event: ApiEvent) => {

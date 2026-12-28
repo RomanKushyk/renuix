@@ -23,7 +23,11 @@ const api = createOps({ db, now: () => NOW });
 const cookies: Record<string, string[]> = {};
 
 const request = (event: Partial<ApiEvent> & { routeKey: string }, user?: string, on = api) =>
-  on({ headers: { 'x-csrf': '1' }, cookies: user ? cookies[user] : [], ...event });
+  on({
+    headers: { 'x-csrf': '1', 'renuix-person': user },
+    cookies: user ? cookies[user] : [],
+    ...event,
+  });
 const answerOf = (res: { statusCode: number; body?: string }) => [
   res.statusCode,
   JSON.parse(res.body ?? 'null'),
@@ -529,6 +533,36 @@ describe('a home', () => {
       expect(answerOf(res), routeKey).toEqual([401, { error: 'auth.sessionExpired' }]);
       expect(res.cookies?.[0]).toContain('Max-Age=0');
     }
+  });
+
+  describe('asked for in the name of someone', () => {
+    /** Every route, with the session of Taras and whatever name the request carries. */
+    const askAll = async (named?: string) => {
+      const headers = { 'x-csrf': '1', 'renuix-person': named };
+      const batches = [[op({ op: 'home.create', home: { ...home, id: id(50) } })], [create(hall)]];
+      const writes = batches.map((ops, i) => ({
+        routeKey: 'POST /mutations',
+        body: JSON.stringify({ homeId: i === 0 ? id(50) : HOME, ops }),
+      }));
+      const reads = ['/homes', ...READS].map((path) => ({ routeKey: `GET ${path}` }));
+      const answers = [];
+      for (const event of [...writes, ...reads])
+        answers.push(await request({ ...event, headers, pathParameters: { homeId: HOME } }, TARAS));
+      return answers;
+    };
+
+    it.each([
+      ["other than the session's person", OLENA, 403, 'auth.otherPerson'],
+      ['who is not said', undefined, 400, 'api.requestInvalid'],
+    ])('%s, is refused, and the session stays', async (_, named, status, error) => {
+      await post(setUp());
+      const before = await everything();
+      for (const res of await askAll(named)) {
+        expect(answerOf(res)).toEqual([status, { error }]);
+        expect(res.cookies).toBeUndefined();
+      }
+      expect(await everything()).toEqual(before);
+    });
   });
 
   it('refuses an id that is not one', async () => {

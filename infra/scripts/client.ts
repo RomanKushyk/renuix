@@ -10,12 +10,15 @@ export const [api, email] = process.argv.slice(2);
 const { ORIGIN = new URL(api).origin } = process.env;
 /** The session's cookie, and the one a Google sign-in holds until it is back. */
 export const session = { cookie: '', flow: '' };
+/** Who the last sign-in was of: a request to the home's API names them (Auth). */
+let person = '';
 
-export const call = async (method: string, path: string, body?: object) => {
+export const call = async (method: string, path: string, body?: object, as = person) => {
   const res = await fetch(`${api}${path}`, {
     method,
     headers: {
       'x-csrf': '1',
+      'renuix-person': as,
       origin: ORIGIN,
       'content-type': 'application/json',
       cookie: [session.cookie, session.flow].filter(Boolean).join('; '),
@@ -38,7 +41,9 @@ export const call = async (method: string, path: string, body?: object) => {
     if (!kept || /; domain=/i.test(c))
       throw new Error(`${path}: a cookie a browser would not hold`);
   }
-  return { status: res.status, body: text ? JSON.parse(text) : undefined };
+  const answer = text ? JSON.parse(text) : undefined;
+  if (answer?.userId) person = answer.userId;
+  return { status: res.status, body: answer };
 };
 
 export const report = (what: string, ok: boolean, detail: string | number = '') => {

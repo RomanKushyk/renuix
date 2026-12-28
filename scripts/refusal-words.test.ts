@@ -17,6 +17,7 @@ const NEEDS_NONE: Record<string, string> = {
   'reminder.digest': 'a reminder',
   'reminder.overdue': 'a reminder',
   'api.batchTooLarge': 'the client sends the batch again in smaller parts',
+  'auth.otherPerson': 'the page turns to the person who is signed in now',
   'auth.passkeyUnknown': 'the key is already gone, so settings read the list again',
 };
 
@@ -128,6 +129,7 @@ describe('a refusal key', () => {
     const keys = spoken.map(([key]) => key);
     expect(spoken).toHaveLength(Object.keys(wordsOf(en)).length);
     expect(returned.filter((key) => key.startsWith('auth.') && !keys.includes(key))).toEqual([
+      'auth.otherPerson',
       'auth.passkeyUnknown',
       'auth.sessionExpired',
     ]);

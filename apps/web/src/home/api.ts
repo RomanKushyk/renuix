@@ -86,9 +86,9 @@ async function request(
   throw new ApiError(status === 413 ? 'api.batchTooLarge' : 'api.unavailable', status);
 }
 
-const posted = (body: object): RequestInit => ({
+const posted = (body: object, headers?: Record<string, string>): RequestInit => ({
   method: 'POST',
-  headers: { 'content-type': 'application/json', 'x-csrf': '1' },
+  headers: { 'content-type': 'application/json', 'x-csrf': '1', ...headers },
   body: JSON.stringify(body),
 });
 
@@ -129,16 +129,23 @@ export const startGoogle = () => textIn(signInStep('google/start', {}), 'url');
 export const checkGoogle = async (carried: object) =>
   personIn(await alone(() => signInStep('google/verify', carried)));
 
+/** Whose changes or homes a request is about: the cookie is every tab's, so it does not say [Auth]. */
+const named = (userId: string) => ({ 'renuix-person': userId });
+
 /** The records of one read, by id. */
-export async function read<T>(path: string, name: string) {
-  const { [name]: records } = await ask(path);
+export async function read<T>(userId: string, path: string, name: string) {
+  const { [name]: records } = await ask(path, { headers: named(userId) });
   if (typeof records !== 'object' || records === null) throw new ApiError('api.unavailable');
   return records as Readonly<Record<string, T>>;
 }
 
 /** The error of each op, in their order; null for one that is stored. */
-export async function mutate(homeId: string, ops: readonly Op[]): Promise<(string | null)[]> {
-  const { results } = await ask('/mutations', posted({ homeId, ops }));
+export async function mutate(
+  userId: string,
+  homeId: string,
+  ops: readonly Op[],
+): Promise<(string | null)[]> {
+  const { results } = await ask('/mutations', posted({ homeId, ops }, named(userId)));
   if (!Array.isArray(results) || results.length !== ops.length)
     throw new ApiError('api.unavailable');
   return results.map((result: { error?: string }) => result.error ?? null);

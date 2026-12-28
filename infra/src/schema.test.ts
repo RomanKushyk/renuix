@@ -400,7 +400,7 @@ describe('the database roles', () => {
     ].map((body, i) => ({ id: id(90 + i), stamp: LATER, ...body }));
 
     const event = {
-      headers: { 'x-csrf': '1' },
+      headers: { 'x-csrf': '1', 'renuix-person': user.userId },
       cookies: [`__Host-Http-session=${session.id}`],
       pathParameters: { homeId },
     };

@@ -9,12 +9,14 @@ import {
   HOME,
   KITCHEN,
   LOG,
+  OLENA,
   PLACE,
   SHELF,
   T,
   fakeServer,
   furnished,
 } from './fake-server';
+import { setPerson } from './person';
 import { useHome } from './use-home';
 
 let server: ReturnType<typeof furnished>;
@@ -41,6 +43,7 @@ const look = () => act(() => window.dispatchEvent(new Event('visibilitychange'))
 /** One open page: a query cache and a clock of its own. `names` is every name of the kitchen drawn. */
 async function open() {
   const queryClient = new QueryClient();
+  setPerson(queryClient, OLENA.userId);
   const names: (string | undefined)[] = [];
   const { result } = renderHook(
     () => {

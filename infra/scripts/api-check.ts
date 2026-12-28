@@ -84,6 +84,16 @@ report('neither wrote anything', isDeepStrictEqual(await readBack(), stored));
 const within = await post([create(place(), Date.now() + 4 * MINUTE)]);
 report('one four minutes ahead is applied', errorsOf(within)[0] === undefined);
 expect('a home of nobody', await post([create(room)], randomUUID()), 403, 'api.notAMember');
+const another = randomUUID();
+const asAnother = await call('GET', '/homes', undefined, another);
+expect("a read in another person's name", asAnother, 403, 'auth.otherPerson');
+const theirs = {
+  homeId: another,
+  ops: [op({ op: 'home.create', home: { ...home, id: another } })],
+};
+const sentAsAnother = await call('POST', '/mutations', theirs, another);
+expect("a home in another person's name", sentAsAnother, 403, 'auth.otherPerson');
+report('it is not stored', !(another in (await call('GET', '/homes')).body.homes));
 const strangers = await call('GET', `/homes/${randomUUID()}/nodes`);
 expect('reading a home of nobody', strangers, 403, 'api.notAMember');
 
