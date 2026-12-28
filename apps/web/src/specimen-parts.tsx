@@ -318,6 +318,17 @@ export function SpecimenParts() {
                 person={s.people.taras}
                 onOpen={() => {}}
               />
+              {/* Browsers disagree on the forint's decimals, so this row shows ours win [Prices]. */}
+              <HistoryRow
+                item={s.items.humidifier}
+                replacement={{
+                  date: '2026-03-08',
+                  product: { partNumber: 'HU-4102' },
+                  price: { amountMinor: 150000, currency: 'HUF' },
+                }}
+                person={s.people.olia}
+                onOpen={() => {}}
+              />
             </Rows>
           </Shown>
         </Wide>

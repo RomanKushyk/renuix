@@ -11,6 +11,7 @@ export function formatItemPath(path: ItemPath): string {
 }
 
 export * from './entities';
+export * from './currency';
 export * from './nesting';
 export * from './hlc';
 export * from './ops';

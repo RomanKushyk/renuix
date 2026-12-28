@@ -1,3 +1,4 @@
+import { currencyDigits } from '@renuix/core';
 import { describe, expect, it } from 'vitest';
 import { currencies, guessCurrency } from './currencies';
 
@@ -38,6 +39,15 @@ describe('the currencies', () => {
   it('are those in use today', () => {
     expect(codes('en')).toEqual(expect.arrayContaining(['GBP', 'CHF', 'JPY', 'GEL']));
     for (const gone of ['HRK', 'BGN', 'CUC', 'ANG', 'XAU']) expect(codes('en')).not.toContain(gone);
+  });
+
+  it('have the decimals ISO 4217 names for them', () => {
+    const none = 'BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX VND VUV XAF XOF XPF'.split(' ');
+    const three = 'BHD IQD JOD KWD LYD OMR TND'.split(' ');
+    for (const code of codes('en')) {
+      const expected = none.includes(code) ? 0 : three.includes(code) ? 3 : 2;
+      expect([code, currencyDigits(code)]).toEqual([code, expected]);
+    }
   });
 
   it('have a name in the page’s language, and a sign where there is one', () => {

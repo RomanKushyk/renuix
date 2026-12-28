@@ -24,4 +24,15 @@ describe('price', () => {
     const paid = { amountMinor: 18900, currency: 'UAH' } as const;
     expect([plain(price('uk', paid)), price('en', paid)]).toEqual(['189,00 ₴', '₴189.00']);
   });
+
+  it('writes the decimals core names, not the engine’s own number [R-REPL-4]', () => {
+    // The test only means something where this engine disagrees with ISO 4217 (HUF has 2).
+    const own = new Intl.NumberFormat('en', { style: 'currency', currency: 'HUF' });
+    expect(own.resolvedOptions().maximumFractionDigits).not.toBe(2);
+    const paid = { amountMinor: 150000, currency: 'HUF' } as const;
+    expect([plain(price('uk', paid)), plain(price('en', paid))]).toEqual([
+      '1 500,00 Ft',
+      'Ft 1,500.00',
+    ]);
+  });
 });

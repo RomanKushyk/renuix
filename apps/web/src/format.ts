@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { Replacement } from '@renuix/core';
+import { currencyDigits, type Replacement } from '@renuix/core';
 import type { Language } from './i18n/messages';
 
 /** A share as the language writes it, 3.4 as 340%. A part installed on a day to come reads 0%. */
@@ -22,15 +22,17 @@ export const useToday = () => useSyncExternalStore(watchDay, today);
 /** An ISO date as dd.MM.yyyy, in both languages [Language]. */
 export const date = (iso: string) => iso.split('-').reverse().join('.');
 
-/** A price kept in the currency's smallest unit: 18900 UAH as 189,00 ₴. */
+/** A price kept in its currency's smallest unit, 18900 UAH as 189,00 ₴, by core's count [Prices]. */
 export function price(
   language: Language,
   { amountMinor, currency }: NonNullable<Replacement['price']>,
 ) {
-  const format = new Intl.NumberFormat(language, {
+  const digits = currencyDigits(currency);
+  return new Intl.NumberFormat(language, {
     style: 'currency',
     currency,
     currencyDisplay: 'narrowSymbol',
-  });
-  return format.format(amountMinor / 10 ** format.resolvedOptions().maximumFractionDigits!);
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(amountMinor / 10 ** digits);
 }
