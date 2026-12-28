@@ -25,7 +25,7 @@ Every acceptance criterion ticked · a behaviour change has a test, a bug fix st
 - Every `gh` command runs with `GH_CONFIG_DIR="$HOME/.quirenote/gh-config"` — the same personal account as Quirenote. `gh auth switch` is forbidden: two accounts share the keyring and the other repo's session would lose its account.
 - Author identity is repo-local: `RomanKushyk <romankushyk0@gmail.com>`. No AI attribution in any git artifact. Personal project: no Jira, never ask for a ticket key.
 - Dependabot is security-only. Never add `.github/dependabot.yml`; merge its PRs locally (`docs/reference/DEPENDABOT.md`).
-- The project board is the GitHub Project titled `Renuix` on the owner's account; the skills find it by that title.
+- The project board is the GitHub Project titled `Renuix` on the owner's account; the skills read it from the `ISSUES_*` env in `.claude/settings.json`, which the `setup-issue-workflow` skill writes.
 
 ## Invariants — the why is in `docs/DECISIONS.md`, under the topic in brackets
 - `packages/core/` is pure: no React, React Native, Expo or network imports; it returns data and keys, never prose. [Core is pure]

@@ -43,4 +43,4 @@ The app's icons and launch images are drawn from the SVG files in `docs/specs/br
 
 ## How work is done
 
-Issues and the `Renuix` project board are the task list; `CLAUDE.md` holds the rules and `.claude/skills/` the procedures (`triage-issue`, `plan-epic`, `order-milestone`, `work-issue`, `work-issues`). What the product must do: `docs/PRD.md`. Why things are the way they are: `docs/DECISIONS.md`.
+Issues and the `Renuix` project board are the task list; `CLAUDE.md` holds the rules; the issue skills (`triage-issue`, `plan-epic`, `order-milestone`, `work-issue`, `work-issues`) are personal ones, and read the board from the `ISSUES_*` env in `.claude/settings.json`. What the product must do: `docs/PRD.md`. Why things are the way they are: `docs/DECISIONS.md`.
