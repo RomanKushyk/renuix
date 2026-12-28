@@ -84,7 +84,7 @@ A resume, or a confirmed branch: read `git log origin/dev..<branch>` and its dif
    > Research: [choice → the source opened and what it says; or the search run and that it found no practice]
    > Answers: [what the round settled]
 
-   A UI criterion names its UI check at 360 and 768 (Expo web), and on a simulator when the change is native. The message that presents the plan names the first writes approval releases: the board move, the branch. A diff that fits one sentence gets a one-item plan with its check; it still goes through the dialog.
+   A UI criterion names the app and the widths of its UI check: the web app at 360, 768 and 1440, Expo web at 360 and 768, and a simulator when the change is native. The message that presents the plan names the first writes approval releases: the board move, the branch. A diff that fits one sentence gets a one-item plan with its check; it still goes through the dialog.
 5. **`ExitPlanMode`.** "Keep planning" means revise and resubmit. Approval ends plan mode and starts Step 5.
 
 ## Step 5: Claim the issue, get on the branch
@@ -103,7 +103,7 @@ A `[BRIEF]` issue has no code: this step is its design session (`run-design-sess
 
 ## Step 7: Gates and evidence
 
-`pnpm lint && pnpm typecheck && pnpm test && pnpm format:check`, each read by its own exit code, never through a pipe. UI: the running Expo dev server (check port 3481 before starting one), Expo web in the chrome-devtools MCP at 360 and 768, and a simulator when the change is native, each criterion looked at. Report results as they came out, failures included, with the output or the screenshot; a check that could not run is reported as not run.
+`pnpm lint && pnpm typecheck && pnpm test && pnpm format:check`, each read by its own exit code, never through a pipe. UI, in the chrome-devtools MCP, for each app the change reaches: the web app (port 3482) at 360, 768 and 1440, Expo web (port 3481) at 360 and 768, and a simulator when the change is native, each criterion looked at. Check the port and attach before starting a server. Report results as they came out, failures included, with the output or the screenshot; a check that could not run is reported as not run.
 
 ## Step 8: Review
 

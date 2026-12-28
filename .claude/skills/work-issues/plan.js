@@ -32,7 +32,10 @@ const PLAN = {
       items: { type: 'string' },
       description: 'repo-relative paths the plan will change',
     },
-    ui: { type: 'boolean', description: 'a criterion needs a UI check' },
+    ui: {
+      type: 'boolean',
+      description: 'a criterion needs a UI check; the plan names the app, web or Expo',
+    },
     needsAws: {
       type: 'boolean',
       description: 'a verification needs a live AWS session or the dev API',
