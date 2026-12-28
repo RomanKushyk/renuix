@@ -190,6 +190,22 @@ describe('a session that ends while the page is open', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
+  it('goes on after a sign-in, with the ended cookie still in the browser [Auth]', async () => {
+    const app = load('/history?year=2026');
+    await title('History');
+    const ended = server.cookie;
+    await endSession();
+    look();
+    await title('Sign in to Renuix');
+    expect(server.cookie).toBe(ended);
+
+    await signInWithCode(OLENA);
+    await title('History');
+    expect(app.at()).toBe('/history?year=2026');
+    expect(server.cookie).not.toBe(ended);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
   it('is no longer said once the person is back, though the home is still being read', async () => {
     load('/history');
     await title('History');
@@ -201,7 +217,7 @@ describe('a session that ends while the page is open', () => {
   });
 
   describe('while a code is checked', () => {
-    /** As a browser does with the cookie: an answer that says "expired" clears it, unless given up. */
+    /** Holds every answer that says "expired" until `arrive`, unless it is given up. */
     function holdExpired() {
       const answers: { path: string; arrive: () => void }[] = [];
       vi.stubGlobal('fetch', async (path: string, init: RequestInit = {}) => {
@@ -209,13 +225,19 @@ describe('a session that ends while the page is open', () => {
         if (path.startsWith('/auth/code') || answer.status !== 401) return answer;
         await new Promise<void>((arrive) => answers.push({ path, arrive }));
         if (init.signal?.aborted) throw new Error('aborted');
-        server.who = null;
         return answer;
       });
       return {
         of: (wanted: string) => answers.filter(({ path }) => path === wanted),
         arrive: () => act(async () => answers.forEach(({ arrive }) => arrive())),
       };
+    }
+
+    /** The late answers have been taken for nothing: the page says no session has ended. */
+    async function stillSignedIn() {
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(screen.queryByText(/Your session has ended/)).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'Sign in to Renuix' })).toBeNull();
     }
 
     it('a late answer to the session does not end the new one', async () => {
@@ -228,7 +250,7 @@ describe('a session that ends while the page is open', () => {
       await signInWithCode(OLENA);
       await title('History');
       await expired.arrive();
-      expect(server.who).toEqual(OLENA);
+      await stillSignedIn();
     });
 
     it('neither does one to a change, which is sent again', async () => {
@@ -241,7 +263,7 @@ describe('a session that ends while the page is open', () => {
       await signInWithCode(OLENA);
       await title('Pantry');
       await expired.arrive();
-      expect(server.who).toEqual(OLENA);
+      await stillSignedIn();
       await waitFor(() => expect(server.state.nodes[KITCHEN]?.value.name).toBe('Pantry'), {
         timeout: 3000,
       });
@@ -275,7 +297,7 @@ describe('a session that ends while the page is open', () => {
       await act(async () => checks[1]!());
       await title('History');
       await expired.arrive();
-      expect(server.who).toEqual(OLENA);
+      await stillSignedIn();
     });
   });
 

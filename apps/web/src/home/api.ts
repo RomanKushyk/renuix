@@ -19,8 +19,8 @@ export const SILENT_RETRIES = 3;
 // this a request on a dead connection holds up every one behind it.
 const LONGEST_SILENCE = 30_000;
 
-// An answer that the session has expired clears the cookie (infra/src/http.ts), and one that came after
-// a sign-in would clear the new one's. So while a sign-in is checked no other request is open.
+// A request sent before a sign-in is answered that the session has expired, and that answer, coming
+// after it, would be taken for the new session's [Auth]. So while a sign-in is checked none is open.
 let checks = 0;
 const open = new Set<AbortController>();
 async function alone<T>(check: () => Promise<T>): Promise<T> {

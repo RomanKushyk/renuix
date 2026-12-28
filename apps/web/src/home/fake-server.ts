@@ -42,6 +42,7 @@ export function fakeServer() {
   const batches: Op[][] = [];
   const asked: { path: string; body: Record<string, string> }[] = [];
   const spent = new Set<string>();
+  let signIns = 0;
 
   const mutate = (ops: Op[]) =>
     ops.map((input) => {
@@ -62,8 +63,10 @@ export function fakeServer() {
   const server = {
     /** Its own time, which a page's clock may run ahead of. */
     now: T,
-    /** Whose session the cookie holds. */
+    /** Whose live session the cookie names; null once it has ended. */
     who: OLENA as typeof OLENA | null,
+    /** The session's cookie the browser holds, which only a sign-in writes (Auth). */
+    cookie: 'session 0',
     /** Every step of a sign-in that arrived. */
     asked,
     /** Where the browser is sent for Google. */
@@ -116,13 +119,16 @@ export function fakeServer() {
 
   const signIn = (path: string, body: Record<string, string> = {}) => {
     const person = [OLENA, TARAS].find(({ email }) => email === body.email);
+    const said = (who: typeof OLENA) =>
+      json(200, { ...who, expiresAt: '2027-03-23T10:00:00.000Z' });
     const as = (who: typeof OLENA) => {
       server.who = who;
-      return json(200, { ...who, expiresAt: '2027-03-23T10:00:00.000Z' });
+      server.cookie = `session ${++signIns}`;
+      return said(who);
     };
     switch (path) {
       case '/auth/session':
-        return server.who ? as(server.who) : json(401, { error: 'auth.sessionExpired' });
+        return server.who ? said(server.who) : json(401, { error: 'auth.sessionExpired' });
       case '/auth/code/start':
         return json(200, { challenge: `challenge ${asked.length}` });
       case '/auth/code/verify':

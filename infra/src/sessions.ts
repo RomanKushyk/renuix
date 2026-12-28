@@ -9,7 +9,7 @@ export type SessionDb = Pick<AwsDsqlDatabase, 'select' | 'update' | 'delete' | '
 
 const DAY = 86_400_000;
 const UNUSED = 90 * DAY;
-const LONGEST = 365 * DAY;
+export const LONGEST = 365 * DAY;
 
 const hashOf = (id: string) => createHash('sha256').update(id).digest('base64url');
 

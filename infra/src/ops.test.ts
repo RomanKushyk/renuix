@@ -525,13 +525,18 @@ describe('a home', () => {
     const later = createOps({ db, now: () => NOW + 90 * 24 * 60 * MINUTE });
     const res = await request({ routeKey: 'GET /homes' }, OLENA, later);
     expect(answerOf(res)).toEqual([401, { error: 'auth.sessionExpired' }]);
+    expect(res.cookies).toBeUndefined();
   });
 
-  it('asks for a session, and clears a cookie that no longer names one', async () => {
+  // A late answer would clear a cookie another tab has just been given (Auth).
+  it('asks for a session, and writes no cookie when the one sent names none', async () => {
+    const unknown = [`__Host-Http-session=${'a'.repeat(43)}`];
     for (const routeKey of ['POST /mutations', 'GET /homes', ...READS.map((p) => `GET ${p}`)]) {
-      const res = await request({ routeKey, pathParameters: { homeId: HOME } });
-      expect(answerOf(res), routeKey).toEqual([401, { error: 'auth.sessionExpired' }]);
-      expect(res.cookies?.[0]).toContain('Max-Age=0');
+      for (const sent of [[], unknown]) {
+        const res = await request({ routeKey, pathParameters: { homeId: HOME }, cookies: sent });
+        expect(answerOf(res), routeKey).toEqual([401, { error: 'auth.sessionExpired' }]);
+        expect(res.cookies, routeKey).toBeUndefined();
+      }
     }
   });
 

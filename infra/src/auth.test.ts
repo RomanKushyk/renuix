@@ -179,7 +179,7 @@ describe('the email code', () => {
     });
     expect(res.cookies).toHaveLength(1);
     expect(res.cookies![0]).toMatch(/^__Host-Http-session=[\w-]{43}; /);
-    for (const part of ['Path=/', 'Secure', 'HttpOnly', 'SameSite=Strict', 'Max-Age=7776000']) {
+    for (const part of ['Path=/', 'Secure', 'HttpOnly', 'SameSite=Strict', 'Max-Age=31536000']) {
       expect(res.cookies![0].split('; ')).toContain(part);
     }
   });
@@ -438,7 +438,7 @@ describe('the list of passkeys', () => {
     expect(await idsIn(await signIn())).toEqual(['key']);
   });
 
-  // Reading the list sends no cookie, so it must not move the session's end.
+  // Only `GET /auth/session` moves the session's end, so an app calls it whenever it opens (Auth).
   it('does not extend the session it is read with', async () => {
     const cookie = await signIn();
     const [before] = await inner.select().from(sessions);
@@ -699,32 +699,66 @@ describe('a Google sign-in', () => {
 });
 
 describe('the session', () => {
-  it('says who is signed in, and its cookie follows the new expiry', async () => {
+  // R-AUTH-2: the cookie is the browser's for as long as a session can last; the table ends it.
+  it.each([
+    ['a code', () => call('POST /auth/code/verify', CODE)],
+    ['a passkey', () => call('POST /auth/passkey/verify', ASSERTION)],
+    [
+      'Google',
+      async () => {
+        const { flow, state } = await leaveForGoogle();
+        return call('POST /auth/google/verify', { state, code: 'the-code' }, [flow]);
+      },
+    ],
+  ])(
+    'begun with %s has a cookie for a year, and still ends after 90 days unused',
+    async (_, signInBy) => {
+      const res = await signInBy();
+      expect(JSON.parse(res.body!).expiresAt).toBe(new Date(clock + 90 * DAY).toISOString());
+      expect(res.cookies![0]).toMatch(/^__Host-Http-session=[\w-]{43}; .*Max-Age=31536000/);
+      const cookie = [res.cookies![0].split(';')[0]];
+      clock += 90 * DAY;
+      const later = await call('GET /auth/session', undefined, cookie);
+      expect([later.statusCode, keyOf(later)]).toEqual([401, 'auth.sessionExpired']);
+    },
+  );
+
+  it('says who is signed in and is extended in the table alone, with no cookie', async () => {
     const cookie = await signIn();
     clock += 10 * DAY;
     const res = await call('GET /auth/session', undefined, cookie);
+    const expiresAt = new Date(clock + 90 * DAY);
     expect(JSON.parse(res.body!)).toEqual({
       userId: SUB,
       email: EMAIL,
-      expiresAt: new Date(clock + 90 * DAY).toISOString(),
+      expiresAt: expiresAt.toISOString(),
     });
-    expect(res.cookies![0]).toContain(`${cookie[0]}; `);
-    expect(res.cookies![0]).toContain('Max-Age=7776000');
+    expect(res.cookies).toBeUndefined();
+    const [row] = await inner.select().from(sessions);
+    expect(row?.expiresAt).toEqual(expiresAt);
   });
 
-  it('answers 401 with its key and clears the cookie once expired', async () => {
-    const cookie = await signIn();
-    clock += 90 * DAY;
-    const res = await call('GET /auth/session', undefined, cookie);
-    expect([res.statusCode, keyOf(res)]).toEqual([401, 'auth.sessionExpired']);
-    expect(res.cookies![0]).toMatch(/^__Host-Http-session=; .*Max-Age=0/);
-  });
+  // A late answer would clear, or replace, a cookie another tab has just been given.
+  it.each([['GET /auth/session'], ['GET /auth/passkeys'], ['POST /auth/passkey/register/start']])(
+    '%s answers an unknown or expired one with its key, and writes no cookie',
+    async (route) => {
+      const unknown = await call(route, undefined, [`__Host-Http-session=${'a'.repeat(43)}`]);
+      const cookie = await signIn();
+      clock += 90 * DAY;
+      const expired = await call(route, undefined, cookie);
+      for (const res of [unknown, expired]) {
+        expect([res.statusCode, keyOf(res)]).toEqual([401, 'auth.sessionExpired']);
+        expect(res.cookies).toBeUndefined();
+      }
+    },
+  );
 
   it('ends at sign-out, for a copied cookie too', async () => {
     const cookie = await signIn();
     const out = await call('POST /auth/sign-out', undefined, cookie);
     expect(out.statusCode).toBe(204);
-    expect(out.cookies![0]).toContain('Max-Age=0');
+    expect(out.cookies).toHaveLength(1);
+    expect(out.cookies![0]).toMatch(/^__Host-Http-session=; .*Max-Age=0/);
     expect((await call('GET /auth/session', undefined, cookie)).statusCode).toBe(401);
   });
 

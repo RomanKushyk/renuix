@@ -13,15 +13,7 @@ import {
   replacementsOf,
   saveHome,
 } from './home-store';
-import {
-  CLEARED,
-  answer,
-  isForgeable,
-  jsonIn,
-  sessionIdIn,
-  type ApiEvent,
-  type ApiResult,
-} from './http';
+import { answer, isForgeable, jsonIn, sessionIdIn, type ApiEvent, type ApiResult } from './http';
 import { appliedOps, homes, members } from './schema';
 import { rootCause, userOf } from './sessions';
 
@@ -167,8 +159,7 @@ export const createOps = ({ db, now }: { db: OpsDb; now: () => number }) => {
     } catch (err) {
       const { key } = err instanceof Refusal ? err : new Refusal('api.unavailable');
       if (!(err instanceof Refusal)) console.error(event.routeKey, rootCause(err));
-      const cookies = key === 'auth.sessionExpired' ? CLEARED : undefined;
-      return answer(REFUSALS[key], { error: key }, cookies);
+      return answer(REFUSALS[key], { error: key });
     }
   };
 };

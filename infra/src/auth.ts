@@ -38,6 +38,7 @@ import {
   type PasskeyDb,
 } from './passkeys';
 import {
+  LONGEST,
   createSession,
   endSession,
   readSession,
@@ -207,19 +208,12 @@ export const createRelay = (deps: {
       userId: claimsOf(z.object({ sub: z.guid() }), tokens.AccessToken).sub,
       email: username,
     };
-    const at = now();
     const holder = { ...user, accessToken: tokens.AccessToken };
-    const session = await createSession(db, holder, at, sessionIdIn(event));
+    const session = await createSession(db, holder, now(), sessionIdIn(event));
     await checkPasskeys(user.userId, tokens.AccessToken);
-    return sessionAnswer(session.id, { ...user, expiresAt: session.expiresAt }, at);
-  };
-  const sessionAnswer = (
-    id: string,
-    { userId, email, expiresAt }: { userId: string; email: string; expiresAt: Date },
-    at: number,
-  ) => {
-    const seconds = Math.floor((expiresAt.getTime() - at) / 1000);
-    return answer(200, { userId, email, expiresAt }, [cookieOf(SESSION, id, seconds)]);
+    // Only a sign-in and a sign-out write the cookie every tab shares; the table ends it (Auth).
+    const cookie = cookieOf(SESSION, session.id, LONGEST / 1000);
+    return answer(200, { ...user, expiresAt: session.expiresAt }, [cookie]);
   };
 
   const respond = async (
@@ -403,8 +397,8 @@ export const createRelay = (deps: {
       return { ...res, cookies: [...(res.cookies ?? []), cookieOf(FLOW, '', 0)] };
     },
     'GET /auth/session': async (event) => {
-      const session = await sessionIn(event);
-      return sessionAnswer(session.id, session, now());
+      const { userId, email, expiresAt } = await sessionIn(event);
+      return answer(200, { userId, email, expiresAt });
     },
     'POST /auth/sign-out': async (event) => {
       const id = sessionIdIn(event);
@@ -420,8 +414,7 @@ export const createRelay = (deps: {
     } catch (err) {
       const { key } = err instanceof Refusal ? err : new Refusal('auth.unavailable');
       if (!(err instanceof Refusal)) console.error(event.routeKey, rootCause(err));
-      const cookies = key === 'auth.sessionExpired' ? CLEARED : undefined;
-      return answer(REFUSALS[key], { error: key }, cookies);
+      return answer(REFUSALS[key], { error: key });
     }
   };
 };
