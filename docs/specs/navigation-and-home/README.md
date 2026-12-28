@@ -133,7 +133,7 @@ The title, the home's name 4 under it in small and muted, 16 under that the four
 - **A figure that is not known is never shown as 0,** and has no card of its own. Without the history every item reads as "no data", so none of the four figures is known.
 - **The message** is the failed action of *Foundations* on a card, an `alert`: "**Не завантажено.** Сервер не відповідає." / "**Not loaded.** The server isn't responding." and "Спробувати ще раз" / "Try again". When older figures stay under it, it begins "**Не оновлено.**" / "**Not updated.**" When the session has ended (`auth.sessionExpired`), the same first sentence is followed by the words and the link *Shared parts* gives that key, because trying again would not help.
 - **The refusal** is `api.notAMember`, with the words and the link *Shared parts* gives it, the sentence in error. The API answers with it for a home that does not exist, too.
-- **The empty card** is the "nothing yet" of *Shared parts*. With no rooms its sentence is "Спершу додайте кімнату, а потім речі в ній." / "Add a room first, then the items in it." and its button "Додати кімнату" / "Add a room".
+- **The empty card** is the "nothing yet" of *Shared parts*. With no rooms its sentence is "Спершу додайте кімнату, а потім речі у неї." / "Add a room first, then the items in it." and its button "Додати кімнату" / "Add a room".
 - The home's name is not shown until it has arrived.
 
 ### Reduced motion and text at 200%
