@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App, createApp } from '../app';
 import { forgetHomes } from '../home/use-home';
-import { CODE, OLENA, TARAS, fakeServer, furnished } from '../home/fake-server';
+import { CODE, OLENA, PLACE, TARAS, fakeServer, furnished } from '../home/fake-server';
 
 let server: ReturnType<typeof fakeServer>;
 const serve = (next: ReturnType<typeof fakeServer>) => {
@@ -854,6 +854,193 @@ describe('a home that was not created', () => {
       });
       await title('Запаси');
       expect(sent()).toEqual([['home.create', 'Home', 'USD']]);
+    });
+
+    /** Another device made a home of the person's meanwhile; once this one arrives, both are theirs. */
+    function anotherHome(isThisDown: boolean) {
+      const other = fakeServer();
+      other.writes((base) => ({
+        ...base,
+        op: 'home.create',
+        home: { id: PLACE, name: 'Other', currency: 'UAH' },
+      }));
+      const answer = (body: object) => new Response(JSON.stringify(body));
+      server.before = ({ path }) =>
+        path === '/mutations' && isThisDown
+          ? 'down'
+          : path === '/homes'
+            ? answer({
+                homes: {
+                  [PLACE]: other.state.home,
+                  ...(server.state.home && { [server.state.homeId]: server.state.home }),
+                },
+              })
+            : path.startsWith(`/homes/${PLACE}/`)
+              ? answer({ [path.split('/').at(-1)!]: {} })
+              : undefined;
+    }
+    /** This home is stored at last, and the person is left where they are. */
+    async function arrives() {
+      anotherHome(false);
+      await pass(60_000);
+      await waitFor(() => expect(server.state.home?.value.name).toBe('Home'));
+      await pass(SILENCE);
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Supplies');
+      expect(JSON.stringify({ ...sessionStorage })).not.toContain('Lypova');
+    }
+
+    it('is given up when another home opens the app first, and does not call the person back', async () => {
+      load('/first-home');
+      await title('Your home');
+      mutations('down');
+      create();
+      await pass(SILENCE);
+      expect(await said()).toBe(NOT_CREATED);
+      change.name();
+      anotherHome(true);
+      act(() => window.dispatchEvent(new Event('visibilitychange')));
+      await title('Supplies');
+      await arrives();
+    });
+
+    describe('over signing in again', () => {
+      /** The session has ended at the first press, then what is done to the fields, then "Sign in". */
+      async function ended(edit: () => void) {
+        server.googleUrl = '#at-google';
+        const app = load('/first-home');
+        await title('Your home');
+        server.who = null;
+        create();
+        expect(await said()).toBe(
+          'The home was not created. Your session has ended. Sign in again.Sign in',
+        );
+        edit();
+        fireEvent.click(button('Sign in'));
+        await title('Sign in to Renuix');
+        return app;
+      }
+      const ways = {
+        code: async (app: ReturnType<typeof load>, person = OLENA) => {
+          await signIn(person);
+          return app;
+        },
+        // Google takes the page away: the one that comes back has only what the tab kept.
+        Google: async (_: ReturnType<typeof load>, person = OLENA) => {
+          fireEvent.click(button('Sign in with Google'));
+          await waitFor(() => expect(window.location.hash).toBe('#at-google'));
+          cleanup();
+          return load(`/sign-in/google?code=${person === TARAS ? 'taras' : 'olena'}-1&state=s`);
+        },
+      };
+      const WAYS = Object.keys(ways) as (keyof typeof ways)[];
+      const holds = {
+        name: () => expect(name().value).toBe('Lypova'),
+        currency: () => expect(currency().textContent).toBe('Euro, €'),
+      };
+
+      it.each(
+        WAYS.flatMap((way) =>
+          (['name', 'currency'] as const).map((field) => [way, field] as const),
+        ),
+      )(
+        'back by %s, the %s typed after the error is still there, over the home stored by itself',
+        async (way, field) => {
+          const app = await ways[way](await ended(change[field]));
+          await stays(app);
+          holds[field]();
+          expect(sent()).toEqual([['home.create', 'Home', 'USD']]);
+        },
+      );
+
+      it('is there while the home is still on its way, which then stores it', async () => {
+        const app = await ended(change.name);
+        mutations('down');
+        await signIn();
+        await title('Your home');
+        holds.name();
+        expect(name().readOnly).toBe(false);
+        back();
+        await pass(SILENCE);
+        await stays(app);
+        holds.name();
+        expect(sent()).toEqual([['home.create', 'Home', 'USD']]);
+      });
+
+      it('is there also when the home was stored before the screen was drawn', async () => {
+        const app = await ended(change.name);
+        server.late = ({ path }) =>
+          new Promise((resolve) => setTimeout(resolve, path === '/homes' ? 200 : 0));
+        const back = await ways.Google(app);
+        await stays(back);
+        holds.name();
+        expect(sent()).toEqual([['home.create', 'Home', 'USD']]);
+      });
+
+      it.each(WAYS)(
+        'back by %s, Save sends what differs to the one home, and nothing is kept after',
+        async (way) => {
+          const app = await ways[way](await ended(change.name));
+          await stays(app);
+          fireEvent.click(button('Save'));
+          await title('Supplies');
+          await waitFor(() => expect(server.state.home?.value.name).toBe('Lypova'));
+          expect(sent()).toEqual([
+            ['home.create', 'Home', 'USD'],
+            ['home.update', { name: 'Lypova' }],
+          ]);
+          expect(homesMade()).toBe(1);
+          expect(JSON.stringify({ ...sessionStorage })).not.toContain('Lypova');
+
+          // Signed in again once more, the app opens: nothing of the first home is left to finish.
+          server.who = null;
+          act(() => window.dispatchEvent(new Event('visibilitychange')));
+          fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
+          await signIn();
+          await title('Supplies');
+        },
+      );
+
+      it.each(WAYS)('back by %s as another person, nothing typed is theirs', async (way) => {
+        const app = await ways[way](await ended(change.name), TARAS);
+        await title('Your home');
+        await pass(SILENCE);
+        expect(name().value).toBe('Home');
+        expect(JSON.stringify({ ...sessionStorage })).not.toContain('Lypova');
+        expect(app.at()).toBe('/first-home');
+      });
+
+      it.each(WAYS)('back by %s with nothing typed, the app opens by itself', async (way) => {
+        const app = await ways[way](await ended(() => {}));
+        await title('Supplies');
+        expect(app.at()).toBe('/supplies');
+        expect(sent()).toEqual([['home.create', 'Home', 'USD']]);
+      });
+
+      it.each(WAYS)(
+        'back by %s to the app, as another home came first, nothing typed calls the person back',
+        async (way) => {
+          const app = await ended(change.name);
+          anotherHome(true);
+          await ways[way](app);
+          await title('Supplies');
+          await arrives();
+        },
+      );
+
+      it('back by Google at a page read twice, what was typed is still there', async () => {
+        await ended(change.name);
+        fireEvent.click(button('Sign in with Google'));
+        await waitFor(() => expect(window.location.hash).toBe('#at-google'));
+        cleanup();
+        // The first read signs in and is gone before it draws a screen.
+        server.before = ({ path }) => (path === '/homes' ? 'silent' : undefined);
+        load('/sign-in/google?code=olena-1&state=s');
+        await waitFor(() => expect(server.who).toEqual(OLENA));
+        cleanup();
+        server.before = () => undefined;
+        await stays(load('/sign-in/google?code=olena-1&state=s'));
+        holds.name();
+      });
     });
   });
 });

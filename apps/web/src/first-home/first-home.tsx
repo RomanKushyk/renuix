@@ -11,7 +11,7 @@ import { Field } from '../parts/field';
 import { Icon } from '../parts/icon';
 import { refusalOf } from '../parts/refusals';
 import { ErrorLine } from '../parts/states';
-import { useSignInAgain, useUnfinished } from '../session';
+import { takeUnfinished, useSignInAgain, useUnfinished } from '../session';
 import { Screen } from '../shell/screen';
 
 /** A name and a currency, both guessed [Sign-in and settings]. */
@@ -20,16 +20,24 @@ export function FirstHome() {
   const queryClient = useQueryClient();
   const signInAgain = useSignInAgain();
   // One id for all the tries, or a second one would make a second home. A sign-in in between draws
-  // the screen anew, over a home that is still on its way.
-  const [before] = useState(() => homeInTheMaking(queryClient));
-  const [id] = useState(() => before?.id ?? crypto.randomUUID());
+  // the screen anew, over a home that is still on its way or was stored by itself meanwhile, and
+  // gives back what the fields held.
+  const [held] = useState(() => {
+    const [unfinished, making] = [takeUnfinished(queryClient), homeInTheMaking(queryClient)];
+    // Of another home than the one on its way, it is not this screen's.
+    return making && making.id !== unfinished?.homeId ? undefined : unfinished;
+  });
+  const [before] = useState(
+    () => homeInTheMaking(queryClient) ?? (held && homeNow(queryClient, held.homeId)),
+  );
+  const [id] = useState(() => before?.id ?? held?.homeId ?? crypto.randomUUID());
   const { state, said, change, retry, dismiss } = useHome(id);
 
   // Until it is typed or sent the name follows the language.
-  const [typed, setTyped] = useState(before?.name);
+  const [typed, setTyped] = useState(held?.name ?? before?.name);
   const name = typed ?? t.home;
   const [currency, setCurrency] = useState(
-    () => before?.currency ?? guessCurrency(navigator.language),
+    () => held?.currency ?? before?.currency ?? guessCurrency(navigator.language),
   );
   /** What the fields held when they were last sent. */
   const [sent, setSent] = useState<{ name: string; currency: string } | undefined>(before);
@@ -40,7 +48,7 @@ export function FirstHome() {
   if (isStored && isChanged && !isLeft) setLeft(true);
   /** That press was made, and the app is about to open. */
   const [isDone, setDone] = useState(false);
-  useUnfinished(id, isChanged || (isLeft && !isDone));
+  useUnfinished(isChanged || (isLeft && !isDone) ? { homeId: id, name, currency } : null);
 
   const [isNameless, setNameless] = useState(false);
   /** The rule a press broke, so nothing was sent. */

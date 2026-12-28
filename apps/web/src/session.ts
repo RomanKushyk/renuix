@@ -29,6 +29,8 @@ interface Kept {
   readonly left?: string;
   /** What they had not sent when the page was left. */
   readonly unsent?: UnsentChanges;
+  /** What the first home's fields held then. */
+  readonly unfinished?: Unfinished;
 }
 const KEY = 'renuix.session';
 /** What the browser would not keep: it lasts as long as the page. */
@@ -54,15 +56,25 @@ function keep(next: Kept) {
 
 /** The person as they become known: the one before goes on, and of anyone else nothing is left. */
 function enter(queryClient: QueryClient, { userId }: Person) {
-  const { userId: before, left, unsent } = kept();
+  const { userId: before, left, unsent, unfinished } = kept();
   // Back may bring a page of the one before whole, after another has signed in at this tab.
   const isAnother = (personOf(queryClient) ?? before) !== userId;
   // First, because what is forgotten is read again at once, and in this person's name.
   setPerson(queryClient, userId);
   if (isAnother) forgetHomes(queryClient);
   resumeHomes(queryClient, before === userId ? unsent : undefined);
-  // An address opened by someone not signed in yet is theirs, whoever they turn out to be.
-  keep({ userId, left: before === undefined || before === userId ? left : undefined });
+  const isSame = before === userId;
+  if (isAnother) queryClient.setQueryData<Unfinished | null>(UNFINISHED, null);
+  // Back from Google the page has none of its own; one that stayed holds the later text.
+  else if (isSame && unfinished && !unfinishedNow(queryClient))
+    queryClient.setQueryData<Unfinished | null>(UNFINISHED, unfinished);
+  // An address opened by someone not signed in yet is theirs, whoever they turn out to be. What was
+  // typed waits for its screen, which a page read twice may never draw.
+  keep({
+    userId,
+    left: before === undefined || isSame ? left : undefined,
+    unfinished: isSame && !isAnother ? unfinished : undefined,
+  });
 }
 
 export function signedIn(queryClient: QueryClient, person: Person) {
@@ -70,29 +82,48 @@ export function signedIn(queryClient: QueryClient, person: Person) {
   queryClient.setQueryData<Person | null>(SESSION, person);
 }
 
-/** The id of a home whose first screen still holds what was not sent; null when none does. */
+/** A first home whose fields hold what was not sent, and what they hold. */
+export interface Unfinished {
+  readonly homeId: string;
+  readonly name: string;
+  readonly currency: string;
+}
+/** Null when no first home is unfinished. */
 const UNFINISHED = ['unfinished-home'];
 
-/** Keeps the person on the first home, though it is stored: the way on is their press. */
-export function useUnfinished(homeId: string, isUnfinished: boolean) {
+const unfinishedNow = (queryClient: QueryClient) =>
+  queryClient.getQueryData<Unfinished | null>(UNFINISHED) ?? undefined;
+
+/** What a first home held over a sign-in, for the screen that holds it again: the tab lets it go,
+ *  as GitHub's session-resume does once a field is restored. */
+export function takeUnfinished(queryClient: QueryClient) {
+  if (kept().unfinished) keep({ ...kept(), unfinished: undefined });
+  return unfinishedNow(queryClient);
+}
+
+/** Keeps the person on the first home, though it is stored: the way on is their press. It outlives
+ *  the screen, which a sign-in takes away, until the person is in the app. */
+export function useUnfinished(unfinished: Unfinished | null) {
   const queryClient = useQueryClient();
+  const { homeId, name, currency } = unfinished ?? {};
   useEffect(() => {
-    if (!isUnfinished) return;
-    queryClient.setQueryData<string | null>(UNFINISHED, homeId);
-    return () => void queryClient.setQueryData<string | null>(UNFINISHED, null);
-  }, [queryClient, homeId, isUnfinished]);
+    queryClient.setQueryData<Unfinished | null>(
+      UNFINISHED,
+      homeId && name !== undefined && currency ? { homeId, name, currency } : null,
+    );
+  }, [queryClient, homeId, name, currency]);
 }
 
 /** The area someone at an address has to be in; undefined until it is known. */
 function areaFor(
   person: Person | null | undefined,
   homes: object | undefined,
-  unfinished: string | null | undefined,
+  unfinished: Unfinished | null | undefined,
   pathname: string,
 ): Area | undefined {
   if (person === undefined) return undefined;
   if (person === null) return 'sign-in';
-  if (homes && unfinished && Object.hasOwn(homes, unfinished)) return 'first-home';
+  if (homes && unfinished && Object.hasOwn(homes, unfinished.homeId)) return 'first-home';
   if (homes) return Object.keys(homes).length > 0 ? 'app' : 'first-home';
   // No home yet is only ever the server's answer. In the app the screens say what did not arrive.
   return areaOf(pathname) === 'app' ? 'app' : undefined;
@@ -105,7 +136,7 @@ export function placeFor(
 ): string | null {
   const here = areaOf(pathname);
   const person = queryClient.getQueryData<Person | null>(SESSION);
-  const unfinished = queryClient.getQueryData<string | null>(UNFINISHED);
+  const unfinished = unfinishedNow(queryClient);
   const area = areaFor(person, homesNow(queryClient), unfinished, pathname);
   if (area === undefined || area === here) return null;
   if (area === 'app') return kept().left ?? '/supplies';
@@ -150,11 +181,20 @@ export function useArea(pathname: string): {
   error: string | null;
   again: () => void;
 } {
-  const session = useQuery(sessionQuery(useQueryClient()));
+  const queryClient = useQueryClient();
+  const session = useQuery(sessionQuery(queryClient));
   const homes = useHomes(!!session.data);
   // Set by the screen and never asked for.
-  const unfinished = useQuery<string | null>({ queryKey: UNFINISHED, queryFn: skipToken });
+  const unfinished = useQuery<Unfinished | null>({ queryKey: UNFINISHED, queryFn: skipToken });
   const area = areaFor(session.data, homes.data?.records, unfinished.data, pathname);
+  // In the app no first home is left to finish, whether it was saved or another home came first.
+  // A first home on its way out may still say it is unfinished.
+  const isLeftOver = area === 'app' && (!!unfinished.data || !!kept().unfinished);
+  useEffect(() => {
+    if (!isLeftOver) return;
+    queryClient.setQueryData<Unfinished | null>(UNFINISHED, null);
+    keep({ ...kept(), unfinished: undefined });
+  }, [queryClient, isLeftOver, unfinished.data]);
 
   const asked = session.data === undefined ? session : homes;
   const key =
@@ -198,7 +238,11 @@ export function useSignInAnew() {
 export async function goToGoogle(queryClient: QueryClient) {
   const url = await startGoogle();
   // Back from a trip that was given up, the page has none of its own and the earlier ones wait.
-  keep({ ...kept(), unsent: { ...kept().unsent, ...unsentIn(queryClient) } });
+  keep({
+    ...kept(),
+    unsent: { ...kept().unsent, ...unsentIn(queryClient) },
+    unfinished: unfinishedNow(queryClient) ?? kept().unfinished,
+  });
   window.location.assign(url);
 }
 
