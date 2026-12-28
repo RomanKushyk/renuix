@@ -1,9 +1,10 @@
 // Who is signed in (Auth). The client holds a random id, the table its hash, so neither a read of
 // the database nor a backup of it signs anybody in.
-import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { withRetry, type AwsDsqlDatabase } from '@aws/aurora-dsql-drizzle';
 import { and, eq, gt, inArray, lte } from 'drizzle-orm';
 import { sessions } from './schema';
+import { seal, unseal } from './seal';
 
 export type SessionDb = Pick<AwsDsqlDatabase, 'select' | 'update' | 'delete' | 'transaction'>;
 
@@ -14,22 +15,7 @@ export const LONGEST = 365 * DAY;
 const hashOf = (id: string) => createHash('sha256').update(id).digest('base64url');
 
 // The access token can register a passkey, so it is sealed under a key only the client's id gives.
-const NONCE = 12;
-const TAG = 16;
-const keyOf = (id: string) => Buffer.from(hkdfSync('sha256', id, '', 'renuix access token', 32));
-const seal = (id: string, token: string) => {
-  const nonce = randomBytes(NONCE);
-  const cipher = createCipheriv('aes-256-gcm', keyOf(id), nonce, { authTagLength: TAG });
-  const sealed = [nonce, cipher.update(token, 'utf8'), cipher.final(), cipher.getAuthTag()];
-  return Buffer.concat(sealed).toString('base64url');
-};
-const unseal = (id: string, value: string) => {
-  const bytes = Buffer.from(value, 'base64url');
-  const nonce = bytes.subarray(0, NONCE);
-  const decipher = createDecipheriv('aes-256-gcm', keyOf(id), nonce, { authTagLength: TAG });
-  decipher.setAuthTag(bytes.subarray(-TAG));
-  return decipher.update(bytes.subarray(NONCE, -TAG), undefined, 'utf8') + decipher.final('utf8');
-};
+const TOKEN = 'renuix access token';
 
 /** The error under its wrappers: Drizzle's carries the query's values, an address among them. */
 export const rootCause = (err: unknown): unknown =>
@@ -66,7 +52,7 @@ export async function createSession(
     email: user.email,
     createdAt: new Date(now),
     expiresAt,
-    accessToken: seal(id, user.accessToken),
+    accessToken: seal(id, TOKEN, user.accessToken),
   };
   await withRetry(() =>
     db.transaction(async (tx) => {
@@ -95,7 +81,7 @@ export async function readSession(db: SessionDb, id: string, now: number) {
     userId: row.userId,
     email: row.email,
     expiresAt,
-    accessToken: accessToken === null ? undefined : unseal(id, accessToken),
+    accessToken: accessToken === null ? undefined : unseal(id, TOKEN, accessToken),
   };
 }
 

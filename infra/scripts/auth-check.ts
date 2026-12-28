@@ -103,9 +103,6 @@ if (UNLISTED) {
   expect('an address off the list asks for a code', like, 200);
   const long = like.body.challenge.length;
   report('with a challenge as long as a real one', long === challenge.length, long);
-  // Cognito's all begin alike, so one that does was Cognito's, and a code went with it.
-  const made = !like.body.challenge.startsWith(challenge.slice(0, 5));
-  report('that the relay made up', made);
   const guess = { email: UNLISTED, challenge: like.body.challenge, code: '12345678' };
   const off = await call('POST', '/auth/code/verify', guess);
   expect('and is refused any code', off, 401, 'auth.codeWrong');

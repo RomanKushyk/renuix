@@ -161,6 +161,7 @@ describe('the schema', () => {
       ['aaguid', true] as const,
       ['device', true] as const,
     ],
+    code_limits: required('name', 'used', 'ends_at'),
   };
 
   it("matches core's entities field for field", async () => {
@@ -186,6 +187,7 @@ describe('the schema', () => {
     expect(rows.map((r) => r.def)).toEqual([
       'applied_ops FOREIGN KEY (home_id) REFERENCES homes(id)',
       'applied_ops PRIMARY KEY (home_id, id)',
+      'code_limits PRIMARY KEY (name)',
       'coefficients FOREIGN KEY (home_id) REFERENCES homes(id)',
       'coefficients PRIMARY KEY (home_id, id)',
       'consumables FOREIGN KEY (home_id, id) REFERENCES nodes(home_id, id)',
@@ -202,6 +204,19 @@ describe('the schema', () => {
       'replacements PRIMARY KEY (home_id, id)',
       'sessions PRIMARY KEY (token_hash)',
     ]);
+  });
+
+  // The counts are small, and the end of a period is an exact moment.
+  it('keeps the limits as a name, a count and a moment in time', async () => {
+    const { rows } = await pg.query<{ c: string; type: string }>(
+      `SELECT column_name AS c, data_type AS type FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'code_limits'`,
+    );
+    expect(Object.fromEntries(rows.map(({ c, type }) => [c, type]))).toEqual({
+      name: 'text',
+      used: 'integer',
+      ends_at: 'timestamp with time zone',
+    });
   });
 
   const home = { id: id(1), name: 'Дім', addressLabel: 'Київ', currency: 'UAH' };
@@ -347,11 +362,23 @@ describe('the database roles', () => {
     expect(granted).toEqual([`AWS IAM GRANT relay TO '${RELAY}'`, `AWS IAM GRANT ops TO '${OPS}'`]);
   });
 
-  it('let the relay reach the sessions and the passkeys, and no household table', async () => {
+  // What the relay does to the limits on codes, and what the ops function must not.
+  const LIMITS_REACH = [
+    "INSERT INTO code_limits (name, used, ends_at) VALUES ('probe', 1, now())",
+    'SELECT 1 FROM code_limits',
+    'UPDATE code_limits SET used = 2',
+    'DELETE FROM code_limits',
+  ];
+
+  it('let the relay reach the sessions, the passkeys and the limits, and no household table', async () => {
     for (const table of ['sessions', 'passkeys']) {
       expect(await reachOf('relay', `DELETE FROM ${table}`), table).toBe('accepted');
     }
-    for (const table of ['homes', 'members', 'nodes', 'applied_ops']) {
+    for (const statement of LIMITS_REACH) {
+      expect(await reachOf('relay', statement), statement).toBe('accepted');
+    }
+    const household = ['homes', 'members', 'nodes', 'applied_ops'];
+    for (const table of [...household, 'consumables', 'replacements', 'coefficients', 'labels']) {
       expect(await reachOf('relay', `SELECT 1 FROM ${table}`), table).toBe('42501');
     }
   });
@@ -369,6 +396,13 @@ describe('the database roles', () => {
     const household = ['homes', 'members', 'nodes', 'replacements', 'coefficients', 'applied_ops'];
     for (const table of ['sessions', ...household]) {
       expect(await reachOf('ops', `DELETE FROM ${table}`), table).toBe('42501');
+    }
+  });
+
+  // The limits are the relay's: the ops function neither reads nor writes them.
+  it('keep the ops function out of the limits', async () => {
+    for (const statement of LIMITS_REACH) {
+      expect(await reachOf('ops', statement), statement).toBe('42501');
     }
   });
 

@@ -7,6 +7,7 @@ import {
   date,
   doublePrecision,
   foreignKey,
+  integer,
   jsonb,
   pgTable,
   primaryKey,
@@ -192,3 +193,11 @@ export const passkeys = pgTable(
   },
   (t) => [primaryKey({ name: 'passkeys_pk', columns: [t.userId, t.idHash] })],
 );
+
+/** How many places of a limit on emailed codes are taken, and when they are free again (Auth). */
+export const codeLimits = pgTable('code_limits', {
+  /** `codes`, `accounts`, or an address under a key of the relay's (`code-limits.ts`). */
+  name: text().primaryKey(),
+  used: integer().notNull(),
+  endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+});

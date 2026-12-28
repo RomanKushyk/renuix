@@ -127,6 +127,10 @@ export const en = {
       google: ["Couldn't sign in with Google.", 'Try again or get a code.'],
       emailUnverified: ["Google hasn't verified this address.", 'Get a code sent to it.'],
       tooManyAttempts: ['Too many attempts.', 'Wait a little and try again.'],
+      codesUsedUp: [
+        'No more codes can be sent today.',
+        'Sign in with Google or a passkey, or try tomorrow.',
+      ],
       unavailable: ["Couldn't sign in.", "The server isn't responding."],
       app: ['Something went wrong in the app.', 'Update it and try again.'],
     },
@@ -398,6 +402,10 @@ export const uk: Dict = {
       google: ['Не вдалося увійти через Google.', 'Спробуйте ще раз або отримайте код.'],
       emailUnverified: ['Google не підтвердив цю адресу.', 'Отримайте на неї код.'],
       tooManyAttempts: ['Забагато спроб.', 'Зачекайте трохи і спробуйте ще раз.'],
+      codesUsedUp: [
+        'Сьогодні кодів більше не надсилаємо.',
+        'Увійдіть через Google чи з ключем доступу або спробуйте завтра.',
+      ],
       unavailable: ['Не вдалося увійти.', 'Сервер не відповідає.'],
       app: ['У застосунку сталася помилка.', 'Оновіть його і спробуйте ще раз.'],
     },

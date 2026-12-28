@@ -3,6 +3,7 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { drizzle } from '@aws/aurora-dsql-drizzle';
 import {
   AdminCreateUserCommand,
+  AdminGetUserCommand,
   CognitoIdentityProviderClient,
   CompleteWebAuthnRegistrationCommand,
   DeleteWebAuthnCredentialCommand,
@@ -16,6 +17,7 @@ import {
 } from '@aws-sdk/client-cognito-identity-provider';
 import { z } from 'zod';
 import { allowListOf } from './allow-list';
+import { takeAccount, takeCode, type LimitDb } from './code-limits';
 import {
   CLEARED,
   SESSION,
@@ -38,6 +40,7 @@ import {
   removePasskeys,
   type PasskeyDb,
 } from './passkeys';
+import { seal, unseal } from './seal';
 import {
   LONGEST,
   createSession,
@@ -62,6 +65,7 @@ const REFUSALS = {
   'auth.signInAgain': 403,
   'auth.passkeyUnknown': 404,
   'auth.tooManyAttempts': 429,
+  'auth.codesUsedUp': 429,
   'auth.unavailable': 500,
 } as const;
 class Refusal extends Error {
@@ -129,8 +133,11 @@ const GoogleClaims = z.object({ email, email_verified: z.boolean() });
 const FLOW = '__Host-Http-google';
 const FLOW_SECONDS = 15 * 60;
 
-/** Stands in for the challenge Cognito gives with an emailed code, and is as long. */
-const madeUpChallenge = () => randomBytes(1181).toString('base64url');
+// The client gets the challenge of an emailed code sealed, so it cannot tell Cognito's from one made
+// up. Each is filled up to one length, more than Cognito's has, and opens for its own address alone.
+const MADE_UP = '';
+const CHALLENGE_LENGTH = 2048;
+const purposeOf = (username: string) => `renuix code challenge ${username}`;
 
 const bodyOf = <T>(schema: z.ZodType<T>, event: ApiEvent): T => {
   try {
@@ -157,7 +164,7 @@ export const secretOf = (idp: IdentityClient, pool: string, client: string) => {
 
 export const createRelay = (deps: {
   idp: IdentityClient;
-  db: SessionDb & PasskeyDb;
+  db: SessionDb & PasskeyDb & LimitDb;
   pool: string;
   client: string;
   secret: () => Promise<string>;
@@ -187,6 +194,33 @@ export const createRelay = (deps: {
       throw refusedAs(err, preferred === 'WEB_AUTHN' ? PASSKEY_START_REFUSALS : {});
     });
     return asked.ChallengeName === preferred && asked.Session ? asked : undefined;
+  };
+
+  const hasAccount = async (username: string) => {
+    const command = new AdminGetUserCommand({ UserPoolId: pool, Username: username });
+    try {
+      await idp.send(command);
+      return true;
+    } catch (err) {
+      if ((err as Error).name === 'UserNotFoundException') return false;
+      throw refusedAs(err, {});
+    }
+  };
+
+  const codeChallenge = async (username: string, challenge: string) => {
+    const filled = challenge.padEnd(CHALLENGE_LENGTH);
+    return answer(200, { challenge: seal(await secret(), purposeOf(username), filled) });
+  };
+  const openChallenge = async (username: string, sealed: string) => {
+    const key = await secret();
+    let challenge: string;
+    try {
+      challenge = unseal(key, purposeOf(username), sealed).trimEnd();
+    } catch {
+      throw new Refusal('auth.codeExpired');
+    }
+    if (challenge === MADE_UP) throw new Refusal('auth.codeWrong');
+    return challenge;
   };
 
   /** The one moment the relay surely has a token to ask with. A failure costs no sign-in. */
@@ -234,7 +268,8 @@ export const createRelay = (deps: {
     const command = new RespondToAuthChallengeCommand({
       ClientId: client,
       ChallengeName: name,
-      Session: body.challenge,
+      Session:
+        name === 'EMAIL_OTP' ? await openChallenge(body.email, body.challenge) : body.challenge,
       ChallengeResponses: { ...(await identified(body.email)), ...proof },
     });
     const { AuthenticationResult } = await idp.send(command).catch((err: unknown) => {
@@ -287,20 +322,26 @@ export const createRelay = (deps: {
     'POST /auth/code/start': async (event) => {
       const body = bodyOf(StartBody, event);
       // Answered here: for an address it does not know, Cognito picks a challenge at random.
-      if (!allowed(body.email)) return answer(200, { challenge: madeUpChallenge() });
-      // New or known, an address takes one path, so the answer does not tell which it was.
-      const create = new AdminCreateUserCommand({
-        UserPoolId: pool,
-        Username: body.email,
-        UserAttributes: [{ Name: 'email', Value: body.email }],
-        MessageAction: 'SUPPRESS',
-      });
-      await idp.send(create).catch((err: unknown) => {
-        if ((err as Error).name !== 'UsernameExistsException') throw refusedAs(err, {});
-      });
+      if (!allowed(body.email)) return codeChallenge(body.email, MADE_UP);
+      const full = await takeCode(db, await secret(), body.email, now());
+      if (full) throw new Refusal(full === 'day' ? 'auth.codesUsedUp' : 'auth.tooManyAttempts');
+      // New or known, an address gets one answer, so it does not tell which it was.
+      if (!(await hasAccount(body.email))) {
+        if (!(await takeAccount(db, now()))) return codeChallenge(body.email, MADE_UP);
+        const create = new AdminCreateUserCommand({
+          UserPoolId: pool,
+          Username: body.email,
+          UserAttributes: [{ Name: 'email', Value: body.email }],
+          MessageAction: 'SUPPRESS',
+        });
+        await idp.send(create).catch((err: unknown) => {
+          // Another request for the address got there first.
+          if ((err as Error).name !== 'UsernameExistsException') throw refusedAs(err, {});
+        });
+      }
       const asked = await initiate(body.email, 'EMAIL_OTP');
       if (!asked) throw new Error('Cognito offered no email code');
-      return answer(200, { challenge: asked.Session });
+      return codeChallenge(body.email, asked.Session!);
     },
     'POST /auth/code/verify': async (event) => {
       const body = bodyOf(CodeBody, event);

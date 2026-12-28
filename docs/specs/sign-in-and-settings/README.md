@@ -176,11 +176,12 @@ Every key of `infra/src/auth.ts`. A refusal is the failed action of *Foundations
 | `auth.signInAgain` | the account and the offer, a sheet | Щоб додати ключ доступу, увійдіть ще раз. · Щоб видалити ключ доступу, увійдіть ще раз. | Sign in again to add a passkey. · Sign in again to delete a passkey. |
 | `auth.sessionExpired` | any screen | the words and the link of *Shared parts* | |
 | `auth.tooManyAttempts`, and the gateway's 429 with no key | the step in hand | Забагато спроб. Зачекайте трохи і спробуйте ще раз. | Too many attempts. Wait a little and try again. |
+| `auth.codesUsedUp` | the step in hand | Сьогодні кодів більше не надсилаємо. Увійдіть через Google чи з ключем доступу або спробуйте завтра. | No more codes can be sent today. Sign in with Google or a passkey, or try tomorrow. |
 | `auth.unavailable`, or no answer at all | signing in, the code | Не вдалося увійти. Сервер не відповідає. (on the first screen also: Спробуйте ще раз.) | Couldn't sign in. The server isn't responding. (Try again.) |
 | `auth.unavailable`, or no answer at all | the offer, the account | Ключ доступу не додано. · Ключ не видалено. · Не вдалося вийти. Then: Сервер не відповідає. | The passkey was not added. · The passkey was not deleted. · Couldn't sign out. Then: The server isn't responding. |
 | `auth.requestInvalid` | the step in hand | У застосунку сталася помилка. Оновіть його і спробуйте ще раз. | Something went wrong in the app. Update it and try again. |
 
-- **Nothing here says whether an address has an account.** Every address is told "Ми надіслали код на …", because every one is sent a code. A passkey that failed and an account that has none get the same words, and so does a window that was closed. An address with no account gets them too: at once, or after the browser's window has opened for a key that does not exist.
+- **Nothing here says whether an address has an account.** Every address is told "Ми надіслали код на …", because every one is sent a code, but for a new one once the day's new accounts are used up (*Auth*), which is told the same. A passkey that failed and an account that has none get the same words, and so does a window that was closed. An address with no account gets them too: at once, or after the browser's window has opened for a key that does not exist.
 - **What each window's closing means is not guessed at:** the browser gives one error for several causes.
 
 ### States

@@ -50,6 +50,13 @@
       "when": 1797976287264,
       "tag": "0006_passkeys",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798481635802,
+      "tag": "0007_code_limits",
+      "breakpoints": true
     }
   ]
 }

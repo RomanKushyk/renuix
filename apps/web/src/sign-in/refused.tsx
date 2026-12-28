@@ -11,6 +11,7 @@ const WORDS: Readonly<Record<string, Words>> = {
   'auth.googleRefused': 'google',
   'auth.emailUnverified': 'emailUnverified',
   'auth.tooManyAttempts': 'tooManyAttempts',
+  'auth.codesUsedUp': 'codesUsedUp',
   'auth.unavailable': 'unavailable',
   'api.unavailable': 'unavailable',
 };

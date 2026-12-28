@@ -71,6 +71,7 @@ const wordsOf = ({ signIn, refusal }: Dict): Record<string, string> => {
     'auth.emailUnverified, signing in': said('emailUnverified'),
     'auth.signInAgain, the account': `${again.toAdd} · ${again.toDelete}`,
     'auth.tooManyAttempts, the step': said('tooManyAttempts'),
+    'auth.codesUsedUp, the step': said('codesUsedUp'),
     'auth.unavailable, signing in': `${said('unavailable')} (${tryAgain})`,
     'auth.unavailable, the offer': [
       failed.passkeyNotAdded,

@@ -96,6 +96,11 @@ describe('the ways in', () => {
     [429, '{"message":"Too Many Requests"}', 'Too many attempts. Wait a little and try again.'],
     [429, { error: 'auth.tooManyAttempts' }, 'Too many attempts. Wait a little and try again.'],
     [
+      429,
+      { error: 'auth.codesUsedUp' },
+      'No more codes can be sent today. Sign in with Google or a passkey, or try tomorrow.',
+    ],
+    [
       500,
       { error: 'auth.unavailable' },
       "Couldn't sign in. The server isn't responding. Try again.",

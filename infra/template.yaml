@@ -302,7 +302,10 @@ Resources:
               Resource: !GetAtt Database.ResourceArn
             - Sid: CreateUsersAndReadTheClientSecret
               Effect: Allow
-              Action: [cognito-idp:AdminCreateUser, cognito-idp:DescribeUserPoolClient]
+              Action:
+                - cognito-idp:AdminCreateUser
+                - cognito-idp:AdminGetUser
+                - cognito-idp:DescribeUserPoolClient
               Resource: !GetAtt UserPool.Arn
       Events:
         CodeStart:

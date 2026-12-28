@@ -7,10 +7,12 @@ import { inspect } from 'node:util';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { allowListOf } from './allow-list';
 import { createRelay, secretOf, type IdentityClient } from './auth';
-import type { ApiEvent } from './http';
+import type { LimitDb } from './code-limits';
+import type { ApiEvent, ApiResult } from './http';
 import { applyMigrations, type MigrationDb } from './migrate';
 import type { PasskeyDb } from './passkeys';
-import { passkeys, sessions } from './schema';
+import { codeLimits, passkeys, sessions } from './schema';
+import { seal, unseal } from './seal';
 import type { SessionDb } from './sessions';
 
 const FOLDER = fileURLToPath(new URL('../migrations', import.meta.url));
@@ -45,10 +47,21 @@ const holds = (token: string, id: string) =>
     CreatedAt: new Date(clock),
   });
 
+/** The accounts the pool holds: the ones asked about are found, the ones created are added. */
+let known: Set<string>;
+
 /** Cognito as the throwaway pool answered it, one function per command. */
 const answering = (): Answers => ({
   DescribeUserPoolClientCommand: () => ({ UserPoolClient: { ClientSecret: 'secret' } }),
-  AdminCreateUserCommand: () => ({}),
+  AdminGetUserCommand: (input) => {
+    if (!known.has(input.Username as string)) throw refusal('UserNotFoundException');
+    return { Username: input.Username };
+  },
+  AdminCreateUserCommand: (input) => {
+    if (known.has(input.Username as string)) throw refusal('UsernameExistsException');
+    known.add(input.Username as string);
+    return {};
+  },
   InitiateAuthCommand: (input) => {
     const { PREFERRED_CHALLENGE } = input.AuthParameters as Record<string, string>;
     return {
@@ -93,7 +106,7 @@ const idp = {
 const relayOf = (list: string | undefined) =>
   createRelay({
     idp,
-    db: inner as unknown as SessionDb & PasskeyDb,
+    db: inner as unknown as SessionDb & PasskeyDb & LimitDb,
     pool: 'eu-north-1_pool',
     client: 'client',
     secret: async () => 'secret',
@@ -168,12 +181,17 @@ const REFUSED = [
   ['Google', 'auth.googleRefused'],
 ] as const;
 
-const CODE = { email: EMAIL, challenge: 'cognito-challenge', code: '12345678' };
+// The client holds the code's challenge sealed.
+const SEALED = ['secret', `renuix code challenge ${EMAIL}`] as const;
+const sealed = (challenge: string) => seal(...SEALED, challenge.padEnd(2048));
+const openedIn = (res: ApiResult) => unseal(...SEALED, JSON.parse(res.body!).challenge).trimEnd();
+const CODE = { email: EMAIL, challenge: sealed('cognito-challenge'), code: '12345678' };
 const ASSERTION = { email: EMAIL, challenge: 'cognito-challenge', credential: { id: 'key' } };
 
 beforeAll(() => applyMigrations(inner as unknown as MigrationDb, FOLDER));
 beforeEach(async () => {
   relay = relayOf(undefined);
+  known = new Set();
   answers = answering();
   asked = [];
   held = {};
@@ -187,23 +205,28 @@ beforeEach(async () => {
     });
   vi.spyOn(console, 'error').mockImplementation(() => {});
   await inner.delete(sessions);
+  await inner.delete(codeLimits);
 });
 
 describe('the email code', () => {
   it('is sent to a new address and to a known one with the same answer', async () => {
     const fresh = await call('POST /auth/code/start', { email: ' Olena@Example.com ' });
     expect(fresh.statusCode).toBe(200);
-    expect(JSON.parse(fresh.body!)).toEqual({ challenge: 'cognito-challenge' });
+    expect(openedIn(fresh)).toBe('cognito-challenge');
     expect(asked.find(([name]) => name === 'AdminCreateUserCommand')?.[1]).toMatchObject({
       Username: EMAIL,
       // Cognito's own invitation would be a second message.
       MessageAction: 'SUPPRESS',
     });
 
-    answers.AdminCreateUserCommand = () => {
-      throw refusal('UsernameExistsException');
+    const again = await call('POST /auth/code/start', { email: EMAIL });
+    expect({ ...again, body: openedIn(again) }).toEqual({ ...fresh, body: openedIn(fresh) });
+
+    // Another request made the account in between.
+    answers.AdminGetUserCommand = () => {
+      throw refusal('UserNotFoundException');
     };
-    expect(await call('POST /auth/code/start', { email: EMAIL })).toEqual(fresh);
+    expect(openedIn(await call('POST /auth/code/start', { email: EMAIL }))).toBe(openedIn(fresh));
   });
 
   it('signs in with a session cookie no script can read', async () => {
@@ -757,10 +780,11 @@ describe('an address off the list', () => {
       expect(res.cookies).toEqual(listed.cookies);
       expect(Object.keys(JSON.parse(res.body!))).toEqual(Object.keys(JSON.parse(listed.body!)));
     }
-    // As long as the one Cognito gives with an emailed code, so the length does not tell; a new one every time.
+    // As long as a real one, so the length does not tell; a new one every time.
     const [one, two] = [first, second].map((res) => JSON.parse(res.body!).challenge as string);
-    expect(one).toHaveLength(1575);
-    expect(two).toHaveLength(1575);
+    const real = sealed('x'.repeat(1575));
+    expect(one).toHaveLength(real.length);
+    expect(two).toHaveLength(real.length);
     expect(one).not.toBe(two);
   });
 
@@ -861,7 +885,7 @@ describe('an address on the list', () => {
 
   it('is sent a code by Cognito, whose challenge is the one answered', async () => {
     const res = await call('POST /auth/code/start', { email: 'OLENA@Example.com' });
-    expect(JSON.parse(res.body!)).toEqual({ challenge: 'cognito-challenge' });
+    expect(openedIn(res)).toBe('cognito-challenge');
     expect(asked.find(([name]) => name === 'AdminCreateUserCommand')?.[1]).toMatchObject({
       Username: EMAIL,
     });
@@ -1055,3 +1079,324 @@ describe('every route', () => {
     expect([res.statusCode, res.body]).toEqual([500, '{"error":"auth.unavailable"}']);
   });
 });
+
+// R-NFR-9: what a script left running may cost. Five codes an hour for an address, 500 codes and
+// 300 new accounts a day, which are UTC days. Hundreds of requests make a test long.
+describe('the limits on emailed codes', () => {
+  const NEWCOMER = 'newcomer@example.com';
+  const OTHER = 'taras@example.com';
+  // As long as the session Cognito gives with an emailed code, so a made-up challenge has to be.
+  const SESSION = 'cognito-session-'.padEnd(1575, 'x');
+  const MIDNIGHT = Date.parse('2026-12-19T00:00:00.000Z');
+  const PER_ADDRESS = 5;
+  const CODES = 500;
+  const ACCOUNTS = 300;
+
+  let begin: number;
+  beforeEach(() => {
+    begin = clock;
+    const initiate = answers.InitiateAuthCommand;
+    answers.InitiateAuthCommand = (input, options) => ({
+      ...(initiate(input, options) as object),
+      Session: SESSION,
+    });
+  });
+
+  const at = (minute: number) => begin + minute * 60_000;
+  const start = (address: string) => call('POST /auth/code/start', { email: address });
+  /** All at once, so a limit that is read before it is written lets every one of them through. */
+  const startAll = (addresses: string[]) => Promise.all(addresses.map(start));
+  const strangers = (count: number) =>
+    Array.from({ length: count }, (_, n) => `person${n}@example.com`);
+  const names = () => asked.map(([name]) => name);
+  const sent = (name: string) => names().filter((sentName) => sentName === name).length;
+  const challengeOf = (res: ApiResult) => JSON.parse(res.body!).challenge as string;
+  const rows = () => inner.select().from(codeLimits);
+  /** All an answer shows but the challenge, which is different every time: how long it is is shown. */
+  const shapeOf = (res: ApiResult) => {
+    const body = JSON.parse(res.body ?? '{}');
+    return {
+      statusCode: res.statusCode,
+      headers: res.headers,
+      cookies: res.cookies,
+      keys: Object.keys(body),
+      error: body.error,
+      length: body.challenge?.length as number | undefined,
+    };
+  };
+  const answeredAll = (results: ApiResult[]) =>
+    expect(new Set(results.map((res) => res.statusCode))).toEqual(new Set([200]));
+
+  /** Every place among the day's new accounts, each taken by an address of its own. */
+  const useUpAccounts = async () => {
+    answeredAll(await startAll(strangers(ACCOUNTS)));
+    asked = [];
+  };
+  /** Every place among the day's codes, for addresses that have an account already. */
+  const useUpCodes = async () => {
+    const addresses = strangers(CODES);
+    for (const address of addresses) known.add(address);
+    answeredAll(await startAll(addresses));
+    asked = [];
+  };
+
+  describe('the challenge', () => {
+    it('is sealed: not the one Cognito gave, new every time, and opened at verify', async () => {
+      known.add(EMAIL);
+      const first = challengeOf(await start(EMAIL));
+      const second = challengeOf(await start(EMAIL));
+      expect(first).not.toBe(second);
+      for (const sealed of [first, second]) {
+        expect(sealed).toMatch(/^[\w-]+$/);
+        expect(sealed).not.toContain('cognito-session');
+      }
+      asked = [];
+      const res = await call('POST /auth/code/verify', { ...CODE, challenge: first });
+      expect(res.statusCode).toBe(200);
+      const [, opened] = asked.find(([name]) => name === 'RespondToAuthChallengeCommand')!;
+      expect(opened).toMatchObject({ ChallengeName: 'EMAIL_OTP', Session: SESSION });
+    });
+
+    // Cognito would tell the two apart: it knows whose challenge a real one is.
+    it('is of a code that no longer works for any other address, made up or not', async () => {
+      await useUpAccounts();
+      known.add(EMAIL);
+      for (const address of [EMAIL, NEWCOMER]) {
+        const challenge = challengeOf(await start(address));
+        asked = [];
+        const res = await call('POST /auth/code/verify', { ...CODE, email: OTHER, challenge });
+        expect([res.statusCode, keyOf(res)]).toEqual([401, 'auth.codeExpired']);
+        expect(asked).toEqual([]);
+      }
+    });
+
+    it('is as long whatever Cognito gave', async () => {
+      const long = challengeOf(await start(EMAIL));
+      answers.InitiateAuthCommand = () => ({ ChallengeName: 'EMAIL_OTP', Session: 'short' });
+      expect(challengeOf(await start(OTHER))).toHaveLength(long.length);
+    });
+
+    it('that the relay did not seal is of a code that no longer works', async () => {
+      const sealed = challengeOf(await start(EMAIL));
+      asked = [];
+      for (const challenge of ['x', SESSION, sealed.slice(4), sealed.slice(0, -4)]) {
+        const res = await call('POST /auth/code/verify', { ...CODE, challenge });
+        expect([res.statusCode, keyOf(res)]).toEqual([401, 'auth.codeExpired']);
+      }
+      expect(asked).toEqual([]);
+    });
+  });
+
+  describe('the new accounts of a day', () => {
+    it('are asked after, and made only for an address that has none', async () => {
+      await start(' Olena@Example.com ');
+      expect(names()).toEqual([
+        'AdminGetUserCommand',
+        'AdminCreateUserCommand',
+        'InitiateAuthCommand',
+      ]);
+      expect(asked[0][1]).toEqual({ UserPoolId: 'eu-north-1_pool', Username: EMAIL });
+      asked = [];
+      await start(EMAIL);
+      expect(names()).toEqual(['AdminGetUserCommand', 'InitiateAuthCommand']);
+    });
+
+    it('stop at 300: a new address gets no account, a known one its code', async () => {
+      await useUpAccounts();
+      known.add(EMAIL);
+      const fresh = await start(NEWCOMER);
+      expect(fresh.statusCode).toBe(200);
+      expect(names()).not.toContain('AdminCreateUserCommand');
+      expect(names()).not.toContain('InitiateAuthCommand');
+      expect(known.has(NEWCOMER)).toBe(false);
+
+      asked = [];
+      const old = await start(EMAIL);
+      expect(old.statusCode).toBe(200);
+      expect(names()).toContain('InitiateAuthCommand');
+      expect(names()).not.toContain('AdminCreateUserCommand');
+    });
+
+    it('answer a new address as a known one, wrong code and all', async () => {
+      await useUpAccounts();
+      known.add(EMAIL);
+      const fresh = await start(NEWCOMER);
+      const old = await start(EMAIL);
+      expect(shapeOf(old).length).toBeGreaterThan(0);
+      expect(shapeOf(fresh)).toEqual(shapeOf(old));
+
+      const verify = (address: string, res: ApiResult) =>
+        call('POST /auth/code/verify', { ...CODE, email: address, challenge: challengeOf(res) });
+      // Cognito would accept this code, and is not asked.
+      asked = [];
+      const forNew = await verify(NEWCOMER, fresh);
+      expect(asked).toEqual([]);
+      answers.RespondToAuthChallengeCommand = () => {
+        throw refusal('CodeMismatchException', 'Invalid code or auth state for the user.');
+      };
+      const forKnown = await verify(EMAIL, old);
+      expect(sent('RespondToAuthChallengeCommand')).toBe(1);
+      for (const res of [forNew, forKnown]) {
+        expect([res.statusCode, keyOf(res)]).toEqual([401, 'auth.codeWrong']);
+        expect(res.cookies).toBeUndefined();
+      }
+      expect(shapeOf(forNew)).toEqual(shapeOf(forKnown));
+      expect(await inner.select().from(sessions)).toEqual([]);
+    });
+
+    it('are made again from the next UTC day', async () => {
+      await useUpAccounts();
+      clock = MIDNIGHT - 1;
+      await start(NEWCOMER);
+      expect(known.has(NEWCOMER)).toBe(false);
+      clock = MIDNIGHT;
+      await start(OTHER);
+      expect(known.has(OTHER)).toBe(true);
+    });
+  });
+
+  describe('the codes for one address', () => {
+    it.each([
+      ['has an account', async () => void known.add(EMAIL)],
+      ['has none, the accounts of the day being used up', useUpAccounts],
+    ])('are five in an hour for an address that %s', async (_, setup) => {
+      await setup();
+      for (const minute of [0, 56, 57, 58, 59]) {
+        clock = at(minute);
+        expect((await start(EMAIL)).statusCode, `minute ${minute}`).toBe(200);
+      }
+      asked = [];
+      // The hour counts from the last code sent, and a refusal does not move it.
+      for (const minute of [61, 118]) {
+        clock = at(minute);
+        const res = await start(EMAIL);
+        const refused = [res.statusCode, keyOf(res)];
+        expect(refused, `minute ${minute}`).toEqual([429, 'auth.tooManyAttempts']);
+      }
+      expect(asked).toEqual([]);
+      expect((await start(OTHER)).statusCode).toBe(200);
+      clock = at(119);
+      expect((await start(EMAIL)).statusCode).toBe(200);
+    });
+
+    it('are counted for an address however it is typed', async () => {
+      for (const typed of [
+        ' Olena@Example.com ',
+        'OLENA@EXAMPLE.COM',
+        EMAIL,
+        ' olena@example.com',
+        'Olena@example.com',
+      ]) {
+        expect((await start(typed)).statusCode, typed).toBe(200);
+      }
+      const res = await start('olena@EXAMPLE.com ');
+      expect([res.statusCode, keyOf(res)]).toEqual([429, 'auth.tooManyAttempts']);
+    });
+  });
+
+  describe('the codes of a day', () => {
+    it('stop at 500: a new address and a known one are refused alike, and Cognito is not asked', async () => {
+      await useUpCodes();
+      known.add(EMAIL);
+      // One has had a code today, one has not, and one has no account.
+      const results: ApiResult[] = [];
+      for (const address of [strangers(1)[0], EMAIL, NEWCOMER]) results.push(await start(address));
+      for (const res of results) {
+        expect([res.statusCode, keyOf(res)]).toEqual([429, 'auth.codesUsedUp']);
+      }
+      expect(new Set(results.map((res) => JSON.stringify(shapeOf(res)))).size).toBe(1);
+      expect(asked).toEqual([]);
+    });
+
+    it('leave Google and passkeys signing in', async () => {
+      await useUpCodes();
+      for (const way of ['a passkey', 'Google'] as const) {
+        const res = await signInBy[way](EMAIL);
+        expect([way, res.statusCode]).toEqual([way, 200]);
+        expect(res.cookies![0]).toMatch(/^__Host-Http-session=[\w-]{43}; /);
+      }
+    });
+
+    it('are sent again from the next UTC day', async () => {
+      await useUpCodes();
+      clock = MIDNIGHT - 1;
+      expect(keyOf(await start(NEWCOMER))).toBe('auth.codesUsedUp');
+      clock = MIDNIGHT;
+      for (const address of [NEWCOMER, strangers(1)[0]]) {
+        expect((await start(address)).statusCode, address).toBe(200);
+      }
+    });
+  });
+
+  // Two requests at the same moment must not both find the last place free.
+  describe('asked at the same moment', () => {
+    it('five of eight codes for one address are sent', async () => {
+      known.add(EMAIL);
+      const results = await startAll(Array.from({ length: 8 }, () => EMAIL));
+      const sentOnes = results.filter((res) => res.statusCode === 200);
+      const refused = results.filter((res) => res.statusCode === 429);
+      expect(sentOnes).toHaveLength(PER_ADDRESS);
+      expect(refused.map(keyOf)).toEqual(Array(8 - PER_ADDRESS).fill('auth.tooManyAttempts'));
+      expect(sent('InitiateAuthCommand')).toBe(PER_ADDRESS);
+    });
+
+    it('300 accounts of 310 new addresses are made, and all are answered', async () => {
+      answeredAll(await startAll(strangers(ACCOUNTS + 10)));
+      expect(sent('AdminCreateUserCommand')).toBe(ACCOUNTS);
+      expect(sent('InitiateAuthCommand')).toBe(ACCOUNTS);
+      expect(known.size).toBe(ACCOUNTS);
+    });
+
+    it('500 codes of 510 are sent, and the rest refused', async () => {
+      const addresses = strangers(CODES + 10);
+      for (const address of addresses) known.add(address);
+      const results = await startAll(addresses);
+      expect(results.filter((res) => res.statusCode === 200)).toHaveLength(CODES);
+      const refused = results.filter((res) => res.statusCode !== 200);
+      expect(refused.map((res) => [res.statusCode, keyOf(res)])).toEqual(
+        Array(10).fill([429, 'auth.codesUsedUp']),
+      );
+      expect(sent('InitiateAuthCommand')).toBe(CODES);
+    });
+  });
+
+  describe('an address dev does not list', () => {
+    // Asked before any limit, so a stranger neither uses up a place nor is told of one.
+    it('is counted nowhere', async () => {
+      relay = relayOf(EMAIL);
+      for (let n = 0; n < 2 * PER_ADDRESS; n++) {
+        expect((await start('stranger@example.com')).statusCode).toBe(200);
+      }
+      expect(await rows()).toEqual([]);
+      await start(EMAIL);
+      expect((await rows()).length).toBeGreaterThan(0);
+    });
+  });
+
+  // R-NFR-6: an address is guessable, so its plain hash would give it away as well.
+  describe('what is kept', () => {
+    it('shows neither the address nor its plain hash', async () => {
+      await start(' Olena@Example.com ');
+      const kept = await rows();
+      expect(kept.length).toBeGreaterThan(0);
+      const stored = JSON.stringify(kept);
+      const hashes = (['hex', 'base64', 'base64url'] as const).map((encoding) =>
+        createHash('sha256').update(EMAIL).digest(encoding),
+      );
+      for (const shown of [EMAIL, 'olena', 'example.com', ...hashes]) {
+        expect(stored).not.toContain(shown);
+      }
+    });
+
+    it('is gone once its hour has passed, when another address asks', async () => {
+      await start(EMAIL);
+      const mine = (await rows()).find((row) => row.endsAt.getTime() === begin + HOUR);
+      expect(mine).toBeDefined();
+      clock += HOUR;
+      await start(OTHER);
+      const left = await rows();
+      expect(left.map((row) => row.name)).not.toContain(mine!.name);
+      expect(left.filter((row) => row.endsAt.getTime() <= clock)).toEqual([]);
+    });
+  });
+}, 60_000);
