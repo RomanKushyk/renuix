@@ -14,6 +14,20 @@ const subscribe = (changed: () => void) => {
 };
 const useDocked = () => useSyncExternalStore(subscribe, () => window.matchMedia(DOCKED).matches);
 
+// Safari does not focus a link or a button that is pressed, so the last press is kept until focus moves.
+// Heard here and not in an effect: a sheet with a new `key` mounts during the press that opens it.
+let pressed: Element | null = null;
+document.addEventListener(
+  'click',
+  ({ target }) => {
+    pressed = target instanceof Element ? target.closest('a, button') : null;
+  },
+  { capture: true },
+);
+document.addEventListener('focusin', () => {
+  pressed = null;
+});
+
 const TITLE =
   'rounded-[5px] text-head wrap-anywhere outline-offset-2 outline-accent focus-visible:outline-2';
 
@@ -65,7 +79,7 @@ export function Sheet({ holds, open, title, above, onClose, children }: SheetPro
   // Radix gives focus back to a trigger of its own, and these are opened by a row or a button.
   const opener = useRef<Element | null>(null);
   const remember = () => {
-    opener.current ??= document.activeElement;
+    opener.current ??= pressed ?? document.activeElement;
   };
   const giveBack = () => {
     // What has taken focus meanwhile keeps it.

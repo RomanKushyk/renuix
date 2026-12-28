@@ -49,6 +49,16 @@ const press = async (name: string) => {
   fireEvent.click(button);
   await tick();
 };
+/** Safari gives a pressed link or button no focus: the nearest ancestor with a tabindex takes it,
+ *  and with none the focus is let go. */
+const tap = async (name: string) => {
+  const button = screen.getByRole('button', { name });
+  const holder = button.parentElement?.closest<HTMLElement>('[tabindex]');
+  if (holder) holder.focus();
+  else (document.activeElement as HTMLElement).blur();
+  fireEvent.click(button);
+  await tick();
+};
 const escape = async () => {
   fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
   await tick();
@@ -258,5 +268,53 @@ describe('the undo message while a sheet is open', () => {
     act(() => vi.advanceTimersByTime(1));
     expect(onClose).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
+  });
+});
+
+describe('a sheet opened by a press that takes no focus', () => {
+  const shapes = [
+    ['dialog', false],
+    ['docked panel', true],
+  ] as const;
+
+  it.each(shapes)('gives focus back to its row, as a %s', async (_, docked) => {
+    const role = docked ? 'region' : 'dialog';
+    wide.matches = docked;
+    render(<Page />);
+    await tap('row');
+    expect(screen.getByRole(role, { name: 'Cartridge' })).toBeTruthy();
+    await tap('Close');
+    expect(screen.queryByRole(role)).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'row' }));
+  });
+
+  it.each(shapes)('returns focus to edit, then to the row, as a %s', async (_, docked) => {
+    wide.matches = docked;
+    render(<Page />);
+    await tap('row');
+    await tap('edit');
+    await tap('Close');
+    expect(screen.queryByRole('dialog', { name: 'Change' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'edit' }));
+    await tap('Close');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'row' }));
+  });
+
+  it.each(shapes)('closes with nothing pressed or focused, as a %s', async (_, docked) => {
+    const role = docked ? 'region' : 'dialog';
+    const page = (open: boolean) => (
+      <Sheet holds="item" open={open} title="Cartridge" onClose={() => {}}>
+        {null}
+      </Sheet>
+    );
+    wide.matches = docked;
+    const { rerender } = render(page(false));
+    rerender(page(true));
+    await tick();
+    expect(screen.getByRole(role, { name: 'Cartridge' })).toBeTruthy();
+    rerender(page(false));
+    await tick();
+    expect(screen.queryByRole(role)).toBeNull();
+    expect(document.activeElement).toBe(document.body);
   });
 });
