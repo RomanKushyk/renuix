@@ -10,6 +10,7 @@ import { ItemCard, type Shown } from '../item/item-card';
 import { useReplaced } from '../item/use-replaced';
 import { ChangeError, useLate } from '../parts/states';
 import type { LevelSearch } from '../rooms/level';
+import { ChangeNode } from '../rooms/node-form';
 import { useOpenForm } from '../shell/forms';
 import { type Group, type Hold, holdOf, successorOf } from './arrange';
 import type { SuppliesSearch } from './supplies';
@@ -160,6 +161,7 @@ export function useOpenItem({
             <ChangeError change={failed.change} error={failed.error} onStep={failed.again} />
           ))
         }
+        onEdit={() => openForm(<ChangeNode node={home.state.nodes[last.item]!.value} />)}
         onReplaced={(name, onUndone) => replace(last.item, name, onUndone)}
         onChange={(replacement) => change(replacement, replacedButton)}
         onSetDate={() => openForm(<SetFirstDate itemId={last.item} />)}

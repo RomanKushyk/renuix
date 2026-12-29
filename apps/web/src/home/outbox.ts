@@ -26,18 +26,24 @@ let ticks = 0;
 /** What came before what, on this page: a read shows an op only when it began after its answer. */
 export const tick = () => ++ticks;
 
+/** The coefficients an item had before a change of them, whose op has the whole list: with these it is
+ *  known which were ticked and which unticked. */
+type Had = readonly string[] | undefined;
+
 export interface Change {
   readonly op: Op;
   /** The id of the thing it is about: the item for a replacement, the home for its own fields. */
   readonly about: string;
   /** When the server answered that it is stored. */
   readonly storedAt?: number;
+  readonly had?: Had;
 }
 
 export interface Unsaved {
   readonly op: Op;
   readonly about: string;
   readonly error: string;
+  readonly had?: Had;
 }
 
 /** What keeps the unsent from going: no answer, though it is still tried, or the person is needed. */
@@ -127,6 +133,36 @@ function aboutOf(op: Op, state: HomeState): string {
 
 export const isUnsent = ({ storedAt }: Change) => storedAt === undefined;
 
+/** What was ticked and unticked between two lists, done to `now`. */
+export const ticksOver = (
+  now: readonly string[],
+  was: readonly string[],
+  is: readonly string[],
+) => [
+  ...now.filter((id) => is.includes(id) || !was.includes(id)),
+  ...is.filter((id) => !was.includes(id) && !now.includes(id)),
+];
+
+const ticksOf = (state: HomeState, op: Op): readonly string[] | undefined => {
+  if (op.op !== 'node.update' || !('coefficientIds' in op.fields)) return undefined;
+  const item = state.nodes[op.nodeId]?.value;
+  return item?.kind === 'consumable' ? (item.coefficientIds ?? []) : undefined;
+};
+
+/** The ops of changes as they would be made now: what another device did since to the
+ *  coefficients of an item stays. */
+export function madeNow(state: HomeState, changes: readonly Pick<Change, 'op' | 'had'>[]): Op[] {
+  const made = new Map<string, string[]>();
+  return changes.map(({ op, had }) => {
+    if (!had || op.op !== 'node.update') return op;
+    const now = made.get(op.nodeId) ?? ticksOf(state, op);
+    if (!now) return op;
+    const next = ticksOver(now, had, (op.fields.coefficientIds as string[] | null) ?? []);
+    made.set(op.nodeId, next);
+    return { ...op, fields: { ...op.fields, coefficientIds: next } };
+  });
+}
+
 /** Whether a refused change is one that was stored and lost. What it is about may be alive again, with
  *  what it stands in, or deleted by somebody, and then there is nothing to say. */
 export const isOver = (state: HomeState, { about, error }: Unsaved) =>
@@ -165,9 +201,9 @@ export function createOutbox(
   function settle(batch: readonly Change[], errors: readonly (string | null)[]) {
     const storedAt = tick();
     const errorOf = new Map(batch.map(({ op }, i) => [op.id, errors[i]!]));
-    const refused = batch.flatMap(({ op, about }) => {
+    const refused = batch.flatMap(({ op, about, had }) => {
       const error = errorOf.get(op.id);
-      return error && error !== 'op.stampAhead' ? [{ op, about, error }] : [];
+      return error && error !== 'op.stampAhead' ? [{ op, about, error, had }] : [];
     });
     failures = 0;
     set({
@@ -272,7 +308,7 @@ export function createOutbox(
         // Those of the nodes are left to `seen`, or one that was lost would go without a word.
         changes: [
           ...box.changes.filter((other) => isNeeded(other) || partOf(other.op) === 'nodes'),
-          { op, about },
+          { op, about, had: ticksOf(shown, op) },
         ],
         refused: box.refused.filter((other) => other.about !== about),
       });
@@ -295,6 +331,11 @@ export function createOutbox(
         changes: box.changes.filter((change) => !read.includes(change)),
         refused: [...box.refused.filter(({ about }) => !lost.has(about)), ...lost.values()],
       });
+    },
+
+    /** Refused again at once: what cleared the others does not clear these. */
+    refuse(kept: readonly Unsaved[]) {
+      set({ refused: [...box.refused.filter((other) => !kept.includes(other)), ...kept] });
     },
 
     /** What was refused about a thing has been dealt with. */
@@ -336,13 +377,7 @@ export function createOutbox(
       if (box.trouble === 'op.stampAhead') {
         const now = Date.now();
         const unsent = box.changes.filter(isUnsent);
-        const again = restamp(
-          clock,
-          latestStamp(stored),
-          unsent.map(({ op }) => op),
-          now,
-          dayOf(now),
-        );
+        const again = restamp(clock, latestStamp(stored), madeNow(stored, unsent), now, dayOf(now));
         clock = again.clock;
         set({
           changes: [

@@ -255,9 +255,11 @@ async function chooseWhere(user: User, form: HTMLElement, place: string) {
   await user.keyboard(`${place}{ArrowDown}{Enter}`);
   await waitFor(() => expect(document.activeElement).toBe(whereBox(form)));
 }
-/** The form of Add on the page, as it opens. */
+/** The form of Add on a level, which opens for an item, once Place is chosen in it. */
 async function openAdd(name: string) {
   press(inMain(/^(Add|Додати)$/));
+  const form = await screen.findByRole('dialog', { name: /^(New item|Нова річ)$/ }, LEAVES);
+  fireEvent.click(within(form).getByRole('radio', { name: /^(Place|Місце)$/ }));
   return formOf(name);
 }
 /** The form of Edit on the page, as it opens. */
@@ -356,7 +358,7 @@ describe('the ways in', () => {
       expect(h1().parentElement!.contains(inMain('Edit'))).toBe(true);
 
       press(inMain('Add'));
-      const form = await formOf('New place');
+      const form = await formOf('New item');
       expect(whereBox(form).textContent).toBe(where);
     },
   );
@@ -484,7 +486,7 @@ describe('adding inside a room or a level', () => {
     ['Humidifier', HUMIDIFIER, 'Bedroom › Closet › Nightstand › Humidifier'],
     ['Cassette', CASSETTE, 'Bedroom › Closet › Nightstand › Humidifier › Cassette'],
   ])(
-    'begins at Place with its hint, Name in focus, and Where filled in with %s’s way',
+    'has a hint for Place once it is chosen, and Where filled in with %s’s way',
     async (name, nodeId, where) => {
       await open(`/rooms/${nodeId}`, name);
       const form = await openAdd('New place');
@@ -496,11 +498,9 @@ describe('adding inside a room or a level', () => {
         within(group)
           .getAllByRole('radio')
           .map((one) => one.textContent?.trim()),
-      ).toEqual(['Place', 'Device', 'Part']);
-      expect(within(form).queryByRole('radio', { name: 'Item' })).toBeNull();
+      ).toEqual(['Item', 'Place', 'Device', 'Part']);
       expect(isOn(form, 'Place')).toBe(true);
       expect(whereBox(form).textContent).toBe(where);
-      await waitFor(() => expect(document.activeElement).toBe(nameBox(form)));
       expect(within(form).getByRole('button', { name: 'Add' })).toBeTruthy();
     },
   );
@@ -988,7 +988,7 @@ describe('a form closed with text typed in it', () => {
   });
 
   it.each([
-    ['Add', 'New place'],
+    ['Add', 'New item'],
     ['Edit', 'Change the place'],
   ])('says nothing when nothing was typed in the form of %s', async (button, heading) => {
     await open(`/rooms/${CLOSET}`, 'Closet');
@@ -1405,7 +1405,7 @@ describe('in Ukrainian', () => {
       within(group)
         .getAllByRole('radio')
         .map((one) => one.textContent?.trim()),
-    ).toEqual(['Місце', 'Пристрій', 'Частина']);
+    ).toEqual(['Річ', 'Місце', 'Пристрій', 'Частина']);
     expect(whereBox(form, /^Де/).textContent).toBe('Bedroom');
     await user.click(radio(form, 'Пристрій'));
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Новий пристрій' })).toBe(form));

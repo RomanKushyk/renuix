@@ -11,6 +11,8 @@ const enLevels = counted('en', { one: 'level', other: 'levels' });
 const enItems = counted('en', { one: 'item', other: 'items' });
 const enReplacements = counted('en', { one: 'replacement', other: 'replacements' });
 const ukDays = counted('uk', { one: 'день', few: 'дні', many: 'днів', other: 'дня' });
+/** After «з»: 11 з 60 днів, 3 з 21 дня. */
+const ukOfDays = counted('uk', { one: 'дня', other: 'днів' });
 const ukLevels = counted('uk', { one: 'рівень', few: 'рівні', many: 'рівнів', other: 'рівня' });
 const ukItems = counted('uk', { one: 'річ', few: 'речі', many: 'речей', other: 'речі' });
 const ukReplacements = counted('uk', {
@@ -119,8 +121,21 @@ export const en = {
     replaced: 'Replaced',
     replacedToday: 'Replaced today',
     change: 'Change',
+    /** What its form has besides [Forms and organising, The item form]. */
+    intervalInDays: 'Interval, days',
+    productName: 'Exact product name',
+    barcode: 'Barcode',
+    spareNumber: 'Spares',
+    forHome: (coefficient: string) => `For the whole home: ${coefficient}`,
+    withCoefficients: (days: number) => `With the coefficients: ${enDays(days)}`,
+    unusual: {
+      short: (days: number, base: number) =>
+        `An unusually short interval: ${days} of ${enDays(base)}. Check the coefficients.`,
+      long: (days: number, base: number) =>
+        `An unusually long interval: ${days} of ${enDays(base)}. Check the coefficients.`,
+    },
   },
-  /** The forms of a room, a place, a device and a part [Forms and organising]. */
+  /** The forms of a room, an item, a place, a device and a part [Forms and organising]. */
   thing: {
     addRoom: 'Add a room',
     whatToAdd: 'What to add',
@@ -128,6 +143,7 @@ export const en = {
     where: 'Where',
     kinds: {
       room: { title: 'New room', change: 'Change the room' },
+      consumable: { name: 'Item', title: 'New item', change: 'Change the item' },
       place: {
         name: 'Place',
         title: 'New place',
@@ -223,6 +239,9 @@ export const en = {
     price: 'Enter a number such as 189.00',
     factor: 'Enter a number from 0.1 to 10, such as 0.8.',
     count: 'Enter a whole number, 0 or more.',
+    interval: 'Enter a whole number of days, 1 to 36,500.',
+    barcode: 'A barcode has 8 or 12 to 14 digits.',
+    link: 'A link starts with https:// or http://.',
   },
   signIn: {
     title: 'Sign in to Renuix',
@@ -467,14 +486,8 @@ export const en = {
       checkRow: 'Row with a checkbox',
       more: 'The rest of a form, folded',
       failed: 'Not loaded',
-      change: 'Change the item',
-      kinds: {
-        item: { name: 'Item', title: 'New item' },
-      },
-      lastReplaced: 'Last replacement',
       price: 'Price, ₴',
       badPrice: 'about 189',
-      spares: 'Spares',
     },
     palette: 'Palette',
     colours: {
@@ -602,6 +615,18 @@ export const uk: Dict = {
     replaced: 'Замінено',
     replacedToday: 'Замінено сьогодні',
     change: 'Змінити',
+    intervalInDays: 'Строк, днів',
+    productName: 'Точна назва товару',
+    barcode: 'Штрихкод',
+    spareNumber: 'Запас, шт.',
+    forHome: (coefficient) => `Для всього дому: ${coefficient}`,
+    withCoefficients: (days) => `З коефіцієнтами: ${ukDays(days)}`,
+    unusual: {
+      short: (days, base) =>
+        `Незвично короткий строк: ${days} з ${ukOfDays(base)}. Перевірте коефіцієнти.`,
+      long: (days, base) =>
+        `Незвично довгий строк: ${days} з ${ukOfDays(base)}. Перевірте коефіцієнти.`,
+    },
   },
   thing: {
     addRoom: 'Додати кімнату',
@@ -610,6 +635,7 @@ export const uk: Dict = {
     where: 'Де',
     kinds: {
       room: { title: 'Нова кімната', change: 'Змінити кімнату' },
+      consumable: { name: 'Річ', title: 'Нова річ', change: 'Змінити річ' },
       place: {
         name: 'Місце',
         title: 'Нове місце',
@@ -703,6 +729,9 @@ export const uk: Dict = {
     price: 'Вкажіть число, як-от 189,00',
     factor: 'Вкажіть число від 0,1 до 10, як-от 0,8.',
     count: 'Вкажіть ціле число, від 0.',
+    interval: 'Вкажіть ціле число днів, від 1 до 36 500.',
+    barcode: 'Штрихкод має 8 або 12–14 цифр.',
+    link: 'Посилання має починатися з https:// або http://.',
   },
   signIn: {
     title: 'Увійти в Renuix',
@@ -940,14 +969,8 @@ export const uk: Dict = {
       checkRow: 'Рядок із прапорцем',
       more: 'Решта форми, згорнута',
       failed: 'Не завантажено',
-      change: 'Змінити річ',
-      kinds: {
-        item: { name: 'Річ', title: 'Нова річ' },
-      },
-      lastReplaced: 'Остання заміна',
       price: 'Ціна, ₴',
       badPrice: 'десь 189',
-      spares: 'Запас, шт.',
     },
     palette: 'Палітра',
     colours: {

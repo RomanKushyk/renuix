@@ -34,7 +34,7 @@ export type Shown =
   | { readonly kind: 'failed'; readonly error: string }
   | { readonly kind: 'gone' };
 
-/** The forms the card opens. A control is drawn once its form is there (#91). */
+/** The forms the card opens. A control is drawn once its form is there. */
 export interface Forms {
   readonly onEdit?: () => void;
   /** Of today's replacement. */

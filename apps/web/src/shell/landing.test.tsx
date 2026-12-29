@@ -221,8 +221,8 @@ const KINDS: Kind[] = ['Place', 'Device', 'Part'];
 /** Adds from the open room or level, into the open one or into `where`. */
 async function addInside(user: User, name: string, kind: Kind = 'Place', where?: string) {
   press(inMain('Add'));
-  const form = await formOf('New place');
-  if (kind !== 'Place') await user.click(radio(form, kind));
+  const form = await formOf('New item');
+  await user.click(radio(form, kind));
   await user.type(nameBox(form), name);
   if (where) await chooseWhere(user, form, where);
   await submit(user, form);
@@ -238,7 +238,9 @@ async function addRoom(user: User, name: string, button = 'Add a room') {
 }
 /** Changes the open level: a new name, and a new place if one is given. */
 async function change(user: User, heading: string, name?: string, where?: string) {
-  press(inMain('Edit'));
+  // The card of an open item has an Edit of its own.
+  const line = screen.getByRole('heading', { level: 1, hidden: true }).parentElement!;
+  press(within(line).getByRole('button', { name: 'Edit', hidden: true }));
   const form = await formOf(heading);
   if (name) await typeInto(user, nameBox(form), name);
   if (where) await chooseWhere(user, form, where);
@@ -566,7 +568,8 @@ describe('in Ukrainian', () => {
     const user = person();
     const app = await open(IN_BEDROOM, 'Bedroom');
     press(inMain('Додати'));
-    const form = await formOf('Нове місце');
+    const form = await formOf('Нова річ');
+    await user.click(radio(form, 'Місце'));
     await user.type(nameBox(form, 'Назва'), 'Hammock');
     await user.click(within(form).getByRole('button', { name: 'Додати' }));
     await formGone();
@@ -581,7 +584,8 @@ describe('in Ukrainian', () => {
     const user = person();
     await open(BY_PLACE, 'Bedroom');
     press(inMain('Додати'));
-    const form = await formOf('Нове місце');
+    const form = await formOf('Нова річ');
+    await user.click(radio(form, 'Місце'));
     await user.type(nameBox(form, 'Назва'), 'Hammock');
     await user.click(within(form).getByRole('button', { name: 'Додати' }));
     await formGone();

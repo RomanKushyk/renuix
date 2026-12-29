@@ -1045,7 +1045,7 @@ describe('a change the server refused for what was typed', () => {
     expect(rowsOf(card)[0]!.textContent).toContain('AF-200');
 
     server.before = () => undefined;
-    press(within(card).getByRole('button', { name: 'Edit' }));
+    press(within(within(card).getByRole('alert')).getByRole('button', { name: 'Edit' }));
     const again = await formOf();
     expect(box(again, 'Part number').value).toBe('AF-300');
     expect(box(again, 'Price, ₴').value).toBe('');
@@ -1073,7 +1073,7 @@ describe('a change the server refused for what was typed', () => {
     await user.type(box(form, 'Date'), written(ago(45)));
     await save(user, form);
     await within(card).findByRole('alert', {}, LEAVES);
-    press(within(card).getByRole('button', { name: 'Edit' }));
+    press(within(within(card).getByRole('alert')).getByRole('button', { name: 'Edit' }));
     expect(box(await formOf('Last replacement'), 'Date').value).toBe(written(ago(45)));
   });
 });

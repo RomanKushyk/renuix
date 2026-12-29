@@ -725,6 +725,27 @@ describe('a fast clock', () => {
     expect(page.home.said(PLACE)).toBeNull();
   });
 
+  it('leaves the coefficients that another device gave an item while its change was held', async () => {
+    const [HEAT, FAMILY] = ['d1', 'd2'].map((end) => `00000000-0000-4000-8000-0000000000${end}`);
+    const tick =
+      (...coefficientIds: (string | undefined)[]): Write =>
+      (base) => ({ ...base, op: 'node.update', nodeId: FILTER, fields: { coefficientIds } });
+    const page = await open();
+    vi.setSystemTime(T + HOUR);
+    page.change(tick(HEAT));
+    await pass();
+    expect(page.home.said(FILTER)).toMatchObject({ error: 'op.stampAhead' });
+
+    server.writes((base) => tick(FAMILY)(base, server.state));
+    look();
+    await pass();
+    vi.setSystemTime(T + 60_000);
+    server.now = T + 60_000;
+    page.retry();
+    await pass();
+    expect(server.state.nodes[FILTER]?.value).toMatchObject({ coefficientIds: [FAMILY, HEAT] });
+  });
+
   /** Replaced is pressed while the clock is an hour fast, and held. */
   async function held() {
     const page = await open();

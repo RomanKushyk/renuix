@@ -6,7 +6,10 @@ import {
   typedCount,
   typedDate,
   typedDateOr,
+  typedDays,
+  typedEan,
   typedFactor,
+  typedLink,
   typedName,
   typedPrice,
   wordsOf,
@@ -206,6 +209,83 @@ describe('a typed count', () => {
   });
 });
 
+describe('a typed interval', () => {
+  it.each([
+    ['1', 1],
+    ['60', 60],
+    ['36500', 36_500],
+    ['  60 ', 60],
+  ])('reads %j as %i days', (text, days) => {
+    expect(read(typedDays, text)).toEqual({ value: days });
+  });
+
+  it.each([['36 500'], ['36 500']])('reads %j, as the limit is written', (text) => {
+    expect(read(typedDays, text)).toEqual({ value: 36_500 });
+  });
+
+  it.each([[''], ['0'], ['36501'], ['1.5'], ['1,5'], ['-1'], ['abc'], ['6 0']])(
+    'refuses %j',
+    (text) => {
+      expect(read(typedDays, text)).toEqual(refused('interval'));
+    },
+  );
+});
+
+describe('a typed barcode', () => {
+  it.each([
+    ['an EAN-13', '4006381333931', '4006381333931'],
+    ['an EAN-8', '96385074', '96385074'],
+    ['a UPC of twelve digits', '036000291452', '0036000291452'],
+    ['a UPC with a zero before it', '00036000291452', '0036000291452'],
+    ['a GTIN-14', '14006381333938', '14006381333938'],
+    ['one with spaces round it', ' 4006381333931 ', '4006381333931'],
+    ['one with the spaces printed under it', '4 006381 333931', '4006381333931'],
+  ])('reads %s in its one form', (_, text, one) => {
+    expect(read(typedEan, text)).toEqual({ value: one });
+  });
+
+  it.each([
+    ['nothing', ''],
+    ['too few digits', '123'],
+    ['letters', 'abc'],
+    ['nine digits', '123456789'],
+    ['eleven digits', '12345678901'],
+    ['fifteen digits', '123456789012345'],
+    ['a letter among the digits', '400638133393x'],
+  ])('refuses %s as no barcode', (_, text) => {
+    expect(read(typedEan, text)).toEqual(refused('barcode'));
+  });
+
+  it.each([['4006381333932'], ['96385075'], ['036000291453']])(
+    'refuses %s for its check digit, in core’s own key',
+    (text) => {
+      expect(read(typedEan, text)).toEqual(refused('ean.invalidCheckDigit'));
+    },
+  );
+});
+
+describe('a typed link', () => {
+  it.each([
+    ['https://shop.example/af-100', 'https://shop.example/af-100'],
+    ['http://shop.example/a', 'http://shop.example/a'],
+    ['  https://shop.example/a  ', 'https://shop.example/a'],
+  ])('%j is read as %j', (text, link) => {
+    expect(read(typedLink, text)).toEqual({ value: link });
+  });
+
+  it.each([
+    ['no scheme', 'shop.example/a'],
+    ['www with no scheme', 'www.shop.example'],
+    ['ftp', 'ftp://shop.example/a'],
+    ['a script', 'javascript:alert(1)'],
+    ['a mail address', 'mailto:a@shop.example'],
+    ['a scheme alone', 'https://'],
+    ['nothing', ''],
+  ])('refuses %s as no link', (_, text) => {
+    expect(read(typedLink, text)).toEqual(refused('link'));
+  });
+});
+
 describe('an optional field', () => {
   it.each([[''], ['  ']])('left as %j is no value at all', (text) => {
     expect(read(optional(typedCount), text)).toEqual({ value: undefined });
@@ -248,6 +328,22 @@ describe('the words of a refusal', () => {
       'Вкажіть число від 0,1 до 10, як-от 0,8.',
     ],
     ['count', 'Enter a whole number, 0 or more.', 'Вкажіть ціле число, від 0.'],
+    [
+      'interval',
+      'Enter a whole number of days, 1 to 36,500.',
+      'Вкажіть ціле число днів, від 1 до 36 500.',
+    ],
+    ['barcode', 'A barcode has 8 or 12 to 14 digits.', 'Штрихкод має 8 або 12–14 цифр.'],
+    [
+      'ean.invalidCheckDigit',
+      'The barcode has a mistake. Check its digits.',
+      'У штрихкоді є помилка. Перевірте цифри.',
+    ],
+    [
+      'link',
+      'A link starts with https:// or http://.',
+      'Посилання має починатися з https:// або http://.',
+    ],
   ];
 
   it.each(WORDS)('of %s are given in English and in Ukrainian', (key, english, ukrainian) => {
@@ -262,6 +358,10 @@ describe('the words of a refusal', () => {
       read(typedFactor, 'x'),
       read(typedCount, 'x'),
       read(typedPrice('UAH'), 'x'),
+      read(typedDays, 'x'),
+      read(typedEan, 'x'),
+      read(typedEan, '4006381333932'),
+      read(typedLink, 'x'),
     ].flatMap((result) => result.refused ?? []);
     const dictionaries: Dict[] = [en, uk];
     for (const key of keys)

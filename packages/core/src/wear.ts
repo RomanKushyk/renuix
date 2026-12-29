@@ -62,7 +62,7 @@ export function coefficientsByName(state: HomeState, language: string): Coeffici
  * consumable's own home's: a home-wide one from another home would apply here too.
  */
 export function effectiveInterval(
-  consumable: Consumable,
+  consumable: Pick<Consumable, 'interval' | 'coefficientIds'>,
   coefficients: readonly Coefficient[],
 ): EffectiveInterval {
   const own = consumable.coefficientIds ?? [];

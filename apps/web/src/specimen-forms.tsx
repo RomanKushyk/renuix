@@ -15,6 +15,7 @@ import { More } from './parts/more';
 import { type Place, PlaceField, type Places } from './parts/place-field';
 import { Stepper } from './parts/stepper';
 import { type Message, UndoMessage, follows } from './parts/undo-message';
+import { INSIDE } from './rooms/node-values';
 import { WithForms, useOpenForm } from './shell/forms';
 import { Card, HELD, Section, Shown, Wide } from './specimen-parts';
 import { optional, typedCount, typedDate, typedFactor, typedName, typedPrice } from './typed';
@@ -27,17 +28,15 @@ function placesIn({ places }: Dict['specimen']): Place[] {
   return all.filter(({ id }, i) => all.findIndex((other) => other.id === id) === i);
 }
 
-const KINDS = ['item', 'place', 'device', 'part'] as const;
-const kindsOf = (t: Dict) => ({ ...t.thing.kinds, ...t.specimen.forms.kinds });
-const hintOf = (t: Dict, kind: (typeof KINDS)[number]) =>
-  kind === 'item' ? undefined : t.thing.kinds[kind].hint;
+const hintOf = (t: Dict, kind: (typeof INSIDE)[number]) =>
+  kind === 'consumable' ? undefined : t.thing.kinds[kind].hint;
 const COEFFICIENTS = [
   ['water', 0.7],
   ['people', 0.8],
 ] as const;
 
 const schema = z.object({
-  kind: z.enum(KINDS),
+  kind: z.enum(INSIDE),
   name: typedName,
   place: z.string().min(1, 'place'),
   coefficients: z.array(z.string()),
@@ -47,7 +46,7 @@ const schema = z.object({
   spares: optional(typedCount),
 });
 const EMPTY: z.input<typeof schema> = {
-  kind: 'item',
+  kind: 'consumable',
   name: '',
   place: '',
   coefficients: [],
@@ -71,7 +70,7 @@ function LiveForm({ start, say }: { start?: Partial<typeof EMPTY>; say: (said: M
   return (
     <FormSheet
       form={form}
-      title={start ? f.change : kindsOf(t)[kind].title}
+      title={t.thing.kinds[kind][start ? 'change' : 'title']}
       name={name}
       save={start ? t.save : t.add}
       onSave={(saved) => say({ kind: start ? 'moved' : 'added', name: saved.name, show: nothing })}
@@ -87,7 +86,7 @@ function LiveForm({ start, say }: { start?: Partial<typeof EMPTY>; say: (said: M
               name={t.thing.whatToAdd}
               value={field.value}
               onChange={field.onChange}
-              options={KINDS.map((value) => ({ value, label: kindsOf(t)[value].name }))}
+              options={INSIDE.map((value) => ({ value, label: t.thing.kinds[value].name }))}
               hint={hintOf(t, kind)}
             />
           )}
@@ -107,7 +106,7 @@ function LiveForm({ start, say }: { start?: Partial<typeof EMPTY>; say: (said: M
           />
         )}
       />
-      {kind === 'item' && (
+      {kind === 'consumable' && (
         <>
           <div>
             <p className="text-small text-muted">{t.coefficients}</p>
@@ -132,7 +131,7 @@ function LiveForm({ start, say }: { start?: Partial<typeof EMPTY>; say: (said: M
               name="date"
               render={({ field }) => (
                 <DateField
-                  label={f.lastReplaced}
+                  label={t.replacement.last}
                   value={field.value}
                   onChange={field.onChange}
                   error={mistake('date')}
@@ -157,7 +156,7 @@ function LiveForm({ start, say }: { start?: Partial<typeof EMPTY>; say: (said: M
               name="spares"
               render={({ field }) => (
                 <Stepper
-                  label={f.spares}
+                  label={t.item.spareNumber}
                   value={field.value}
                   onChange={field.onChange}
                   error={mistake('spares')}
@@ -174,16 +173,19 @@ function LiveForm({ start, say }: { start?: Partial<typeof EMPTY>; say: (said: M
 function Openers({ say }: { say: (said: Message) => void }) {
   const t = useT();
   const s = t.specimen;
-  const f = s.forms;
   const open = useOpenForm();
   const nothing = () => {};
   const name = s.items.osmosis;
   return (
     <div className="flex flex-wrap gap-12">
-      <Button icon={Plus} label={f.kinds.item.title} onClick={() => open(<LiveForm say={say} />)} />
+      <Button
+        icon={Plus}
+        label={t.thing.kinds.consumable.title}
+        onClick={() => open(<LiveForm say={say} />)}
+      />
       <Button
         variant="secondary"
-        label={f.change}
+        label={t.thing.kinds.consumable.change}
         onClick={() =>
           open(
             <LiveForm
@@ -224,7 +226,7 @@ export function SpecimenForms() {
 
   const [message, setMessage] = useState<Message>();
   const say = (next: Message) => setMessage((was) => follows(was, next));
-  const [kind, setKind] = useState<(typeof KINDS)[number]>('place');
+  const [kind, setKind] = useState<(typeof INSIDE)[number]>('place');
   const [scope, setScope] = useState<'home' | 'item'>('item');
   const [place, setPlace] = useState(s.places.osmosis.join('/'));
   const [spares, setSpares] = useState(['', '2', '1,5']);
@@ -239,7 +241,7 @@ export function SpecimenForms() {
   };
   const change = (values: string[], i: number, to: string) =>
     values.map((value, at) => (at === i ? to : value));
-  const kinds = KINDS.map((value) => ({ value, label: kindsOf(t)[value].name }));
+  const kinds = INSIDE.map((value) => ({ value, label: t.thing.kinds[value].name }));
 
   return (
     <WithForms say={say}>
@@ -308,7 +310,7 @@ export function SpecimenForms() {
             {dates.map((value, i) => (
               <DateField
                 key={i}
-                label={f.lastReplaced}
+                label={t.replacement.last}
                 value={value}
                 onChange={(to) => setDates(change(dates, i, to))}
                 error={
@@ -337,7 +339,7 @@ export function SpecimenForms() {
             {spares.map((value, i) => (
               <Stepper
                 key={i}
-                label={f.spares}
+                label={t.item.spareNumber}
                 value={value}
                 onChange={(to) => setSpares(change(spares, i, to))}
                 error={i === 2 ? mistake.count : undefined}

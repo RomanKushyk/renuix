@@ -1,4 +1,12 @@
-import { CoefficientSchema, HomeSchema, ReplacementSchema, currencyDigits } from '@renuix/core';
+import {
+  CoefficientSchema,
+  EanSchema,
+  HomeSchema,
+  IntervalSchema,
+  NodeSchema,
+  ReplacementSchema,
+  currencyDigits,
+} from '@renuix/core';
 import * as z from 'zod';
 import { date, today } from './format';
 import type { Dict } from './i18n/messages';
@@ -10,6 +18,8 @@ import { refusalOf } from './parts/refusals';
 const DAY = ReplacementSchema.shape.date;
 const PRICE = ReplacementSchema.shape.price.unwrap();
 const FACTOR = CoefficientSchema.shape.factor;
+const DAYS = IntervalSchema.shape.value;
+const LINK = NodeSchema.options[1].shape.buyLink.unwrap();
 
 const typed = <Value>(read: (text: string) => { value: Value } | string) =>
   z.string().transform((text, ctx): Value => {
@@ -67,6 +77,24 @@ export const typedFactor = typed((text) =>
 export const typedCount = typed((text) =>
   /^\d+$/.test(text) ? held(z.int(), Number(text), 'count') : 'count',
 );
+
+/** A space parts the thousands, as in the words of its limit. */
+export const typedDays = typed((text) =>
+  /^(\d{1,3}(?:\s\d{3})+|\d+)$/.test(text)
+    ? held(DAYS, Number(text.replace(/\s/g, '')), 'interval')
+    : 'interval',
+);
+
+/** In its one form, whichever way it was typed, with the spaces printed under it too
+ *  [Barcode lookup]. */
+export const typedEan = typed((text) => {
+  const result = EanSchema.safeParse(text.replace(/\s/g, ''));
+  if (result.success) return { value: result.data };
+  const { code, message } = result.error.issues[0]!;
+  return code === 'custom' ? message : 'barcode';
+});
+
+export const typedLink = typed((text) => held(LINK, text, 'link'));
 
 /** A field that may be left empty. */
 export const optional = <Value>(schema: z.ZodType<Value, string>) =>

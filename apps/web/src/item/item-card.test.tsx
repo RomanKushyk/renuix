@@ -751,14 +751,6 @@ describe('an item with no data', () => {
   );
 });
 
-describe('the control whose form comes later', () => {
-  it('is not in the app: no Edit', async () => {
-    const { card } = await openCard('Bulb', itemAt(BULB));
-    expect(within(card).getByRole('button', { name: 'Change' })).toBeTruthy();
-    expect(within(card).queryByRole('button', { name: 'Edit' })).toBeNull();
-  });
-});
-
 describe('what is read', () => {
   it.each([360, 1440])(
     'has no card for the first second, then one with only Close, then the item, at %i',

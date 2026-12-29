@@ -1,6 +1,6 @@
 import { type HomeState, isLive } from '@renuix/core';
 import { layout } from '@renuix/theme';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useRouter } from '@tanstack/react-router';
 import { type ReactNode, createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useMyHome } from '../home/use-home';
 import { useT } from '../i18n/use-t';
@@ -65,7 +65,9 @@ export function WithLanding({
   const t = useT();
   const { homeId } = useMyHome().state;
   const isWide = useWindowFrom(layout.wideFrom);
+  const isDocked = useWindowFrom(layout.dockedFrom);
   const navigate = useNavigate();
+  const router = useRouter();
   const [mark, setMark] = useState<Marked>();
   useEffect(() => {
     if (!mark) return;
@@ -94,7 +96,10 @@ export function WithLanding({
     void requestAnimationFrame(() => {
       const { kind, id, name, parentId } = landed;
       const row = rowOf(id, isWide);
-      if (row && isInSight(row)) {
+      // The card of an item lies over the list where it has no place beside it.
+      const { item }: { item?: string } = router.state.location.search;
+      const isCovered = !isDocked && item !== undefined;
+      if (row && !isCovered && isInSight(row)) {
         changed();
         const isAside = row.closest('main') === null;
         return setMark({ id, isAside, isShown: false, words: t.undo[kind](name) });

@@ -106,6 +106,19 @@ export function ChangeReplacement({
   );
 }
 
+/** The first replacement of an item, which takes no spare (R-REPL-5). */
+export const firstOn =
+  (consumableId: string, date: string, doneBy: string): Parameters<Home['change']>[0] =>
+  (base, state) =>
+    replaced(state, {
+      ...base,
+      replacementId: crypto.randomUUID(),
+      consumableId,
+      doneBy,
+      date,
+      takeSpare: false,
+    });
+
 /** The form of the date an item was last replaced on, before there was any (R-REPL-5). */
 export function SetFirstDate({ itemId, typed }: { itemId: string; typed?: string }) {
   const home = useMyHome();
@@ -116,16 +129,7 @@ export function SetFirstDate({ itemId, typed }: { itemId: string; typed?: string
       typed={typed}
       returnTo={orName}
       onSave={(on) => {
-        const done = write(home, (base, state) =>
-          replaced(state, {
-            ...base,
-            replacementId: crypto.randomUUID(),
-            consumableId: itemId,
-            doneBy,
-            date: on,
-            takeSpare: false,
-          }),
-        );
+        const done = write(home, firstOn(itemId, on, doneBy));
         if (done.ok) changed();
         return done;
       }}

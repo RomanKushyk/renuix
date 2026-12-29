@@ -23,6 +23,7 @@ import {
   createOutbox,
   isOver,
   isUnsent,
+  madeNow,
   partOf,
   tick,
   type Box,
@@ -283,6 +284,21 @@ export function useHome(homeId: string) {
     change: (write: (base: { id: string; stamp: Stamp }, state: HomeState) => Op) =>
       outbox.change(viewsNow(queryClient, homeId), write),
 
+    /** Sends again every change of a thing that was refused, for one save may be several. */
+    again(about: string) {
+      const refused = refusals.filter((one) => one.about === about);
+      // Taken in, one clears the refusals itself; those refused at once keep their words.
+      outbox.refuse(
+        refused.filter(
+          (one) =>
+            !outbox.change(viewsNow(queryClient, homeId), (base, state) => ({
+              ...madeNow(state, [one])[0]!,
+              ...base,
+            })).ok,
+        ),
+      );
+    },
+
     /** What there is to say of a thing's changes, the first of them: the rest may follow from it.
      *  `kinds` are the only ones a screen has to say, or one it leaves out would hide them. */
     said(about: string, kinds?: readonly Op['op'][]): Unsaved | { op: Op; waiting: true } | null {
@@ -303,6 +319,14 @@ export function useHome(homeId: string) {
         return { op, about, error: box.trouble };
       return offline ? { op, waiting: true } : null;
     },
+
+    /** Every change of a thing that was refused or is not sent yet, in their order: what was typed in
+     *  one form may be in several. */
+    undone: (about: string): Op[] =>
+      madeNow(
+        shown,
+        [...refusals, ...box.changes.filter(isUnsent)].filter((one) => one.about === about),
+      ),
 
     /** The things whose add or move failed, or a coefficient's undo, and that stand nowhere, so no row
      *  can say it. */

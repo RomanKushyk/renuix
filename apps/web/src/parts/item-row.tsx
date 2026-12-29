@@ -15,6 +15,8 @@ export function ItemRow({
   wear,
   open = false,
   note,
+  row,
+  veil,
   'data-show': show,
   ...link
 }: {
@@ -26,6 +28,9 @@ export function ItemRow({
   open?: boolean;
   /** A change of this item's that waits, was refused or failed. */
   note?: ReactNode;
+  /** What tells its row from the others, and what is laid over it once it has landed there. */
+  row?: { readonly 'data-nodes': string };
+  veil?: ReactNode;
   'data-show'?: 'hover' | 'active' | 'focus-visible';
 } & Pick<ComponentProps<'a'>, 'href' | 'onClick'>) {
   const t = useT();
@@ -45,11 +50,13 @@ export function ItemRow({
     <Tooltip.Provider>
       <Tooltip.Root open={labelled} disableHoverableContent>
         <li
+          {...row}
           className={`${ROW} ${open ? 'bg-ink/4' : ''}`}
           data-show={show}
           onPointerEnter={(event) => setHovered(event.pointerType !== 'touch')}
           onPointerLeave={() => setHovered(false)}
         >
+          {veil}
           {open && <span className="absolute inset-y-16 left-0 w-4 rounded-r-wear-bar bg-accent" />}
           <div className={LINE}>
             <a

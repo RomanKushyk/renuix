@@ -1,14 +1,17 @@
 import { type HomeState, type Price, children, homeHistory, spent, supplies } from '@renuix/core';
 import { createLink } from '@tanstack/react-router';
-import { Settings, SlidersHorizontal } from 'lucide-react';
+import { Plus, Settings, SlidersHorizontal } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { NoRooms } from '../first-home/no-rooms';
 import { sums, useToday } from '../format';
 import { useLanguage, useT } from '../i18n/use-t';
+import { Button } from '../parts/button';
 import { Counter, Figure } from '../parts/counter';
 import { NavRow } from '../parts/nav-row';
 import { Rows } from '../parts/rows';
 import { Empty } from '../parts/states';
+import { AddNode } from '../rooms/node-form';
+import { useOpenForm } from '../shell/forms';
 import { Screen } from '../shell/screen';
 import { countsOf } from '../supplies/arrange';
 import { WhenRead, isRefused } from './not-read';
@@ -42,11 +45,19 @@ function Figures({ state }: { state: HomeState }) {
   const t = useT();
   const language = useLanguage();
   const today = useToday();
+  const openForm = useOpenForm();
   const all = supplies(state, state.homeId, today);
   if (children(state, state.homeId).length === 0) return <NoRooms of="supplies" />;
-  // Its button comes with the form of an item (#91).
   if (all.length === 0)
-    return <Empty title={t.empty.nothingYet.title} text={t.empty.nothingYet.text} />;
+    return (
+      <Empty title={t.empty.nothingYet.title} text={t.empty.nothingYet.text}>
+        <Button
+          icon={Plus}
+          label={t.empty.nothingYet.action}
+          onClick={() => openForm(<AddNode place="" />)}
+        />
+      </Empty>
+    );
 
   const { show } = t.supplies;
   const { overdue, in30days, noSpare } = countsOf(state, all, undefined, today);

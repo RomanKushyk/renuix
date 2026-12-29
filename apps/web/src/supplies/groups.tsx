@@ -8,6 +8,7 @@ import { GroupHeading } from '../parts/group-heading';
 import { ItemRow } from '../parts/item-row';
 import { Leaving } from '../parts/leaving';
 import { Rows } from '../parts/rows';
+import { useMark } from '../shell/landing';
 import type { Group } from './arrange';
 import { type ListAddress, toItem } from './open-item';
 
@@ -90,6 +91,7 @@ function SupplyRow({
   const { id, name } = consumable;
   const link = useLinkProps(toItem(address, id, isCardOpen));
   const noteOn = useChangeNotes(home);
+  const mark = useMark([id]);
   // It goes through every replacement of the home, and an opened card draws every row anew.
   const { partNumber } = useMemo(() => toFit(state, id), [state, id]);
   // A held one may have been moved from under its heading.
@@ -97,6 +99,9 @@ function SupplyRow({
   return (
     <ItemRow
       {...link}
+      {...mark.link}
+      row={mark.row}
+      veil={mark.veil}
       data-item={id}
       name={name}
       path={path.slice(isUnder ? named.length : 0).map((level) => state.nodes[level]!.value.name)}

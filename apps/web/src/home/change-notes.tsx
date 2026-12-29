@@ -47,7 +47,7 @@ export function useChangeNotes(home: ReturnType<typeof useMyHome>, kinds?: reado
           takeStep(unsaved, () => {
             const form =
               formFor(unsaved.op, home.state, item) ??
-              nodeFormFor(unsaved.op, home.state) ??
+              nodeFormFor(unsaved.op, home.undone(about), home.state) ??
               coefficientFormFor(unsaved.op, home.state);
             if (form) openForm(form);
           })

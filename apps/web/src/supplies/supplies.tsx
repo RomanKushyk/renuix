@@ -1,9 +1,10 @@
 import { children, nearestDue, supplies } from '@renuix/core';
 import { useLinkProps, useNavigate } from '@tanstack/react-router';
+import { Plus } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
 import { HomeUnchanged, NoRooms } from '../first-home/no-rooms';
 import { date, useToday } from '../format';
-import { WhenRead, isReadable } from '../home/not-read';
+import { WhenRead, isReadable, isRefused } from '../home/not-read';
 import { useMyHome } from '../home/use-home';
 import { useT } from '../i18n/use-t';
 import { Button } from '../parts/button';
@@ -12,6 +13,9 @@ import { GroupHeading } from '../parts/group-heading';
 import { Grouping } from '../parts/grouping';
 import { Select } from '../parts/select';
 import { Empty } from '../parts/states';
+import { TitleAction } from '../parts/title-action';
+import { AddNode } from '../rooms/node-form';
+import { useOpenForm } from '../shell/forms';
 import { ItemPlace } from '../shell/item-place';
 import { Screen } from '../shell/screen';
 import { type By, type Group, type Narrowed, type Show, arrange, countsOf } from './arrange';
@@ -131,6 +135,16 @@ export function Supplies({ search }: { search: SuppliesSearch }) {
       </Empty>
     );
 
+  const openForm = useOpenForm();
+  const add = {
+    icon: Plus,
+    label: t.empty.nothingYet.action,
+    onClick: () => openForm(<AddNode place="" />),
+  };
+  // The empty card has its own, and without a room there is nothing to add to.
+  const isEmpty = isRead && all.length === 0;
+  const canAdd = reads.nodes.known && !isRefused(reads) && rooms.length > 0 && !isEmpty;
+
   return (
     <ItemPlace
       card={card}
@@ -139,13 +153,14 @@ export function Supplies({ search }: { search: SuppliesSearch }) {
       list={listName}
       hasItems={groups.length > 0}
     >
-      <Screen name={t.nav.supplies}>
+      <Screen name={t.nav.supplies} actions={canAdd && <TitleAction {...add} />}>
         <HomeUnchanged />
         <WhenRead home={home}>
           {rooms.length === 0 && <NoRooms of="supplies" />}
-          {/* Its button comes with the form of an item (#91). */}
           {rooms.length > 0 && all.length === 0 && (
-            <Empty title={t.empty.nothingYet.title} text={t.empty.nothingYet.text} />
+            <Empty title={t.empty.nothingYet.title} text={t.empty.nothingYet.text}>
+              <Button {...add} />
+            </Empty>
           )}
           {all.length > 0 && (
             <div className="flex flex-col gap-12">
