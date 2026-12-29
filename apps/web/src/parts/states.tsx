@@ -156,8 +156,29 @@ export function useLate() {
 const NAMES = ['w-[62%]', 'w-[48%]', 'w-[70%]'];
 const PLACES = ['w-[44%]', 'w-[52%]', 'w-[38%]'];
 
-/** A first visit alone: a list that is being refreshed keeps its rows. */
-export function Loading() {
+/** The rows of a list before the first ones arrive. */
+export const RowShapes = () => (
+  <Rows>
+    {NAMES.map((name, i) => (
+      <li key={name} className="p-16">
+        <div className="breathe">
+          <Shapes line="row" height="h-16" left={name} right="w-[12%]" />
+          <div className="mt-4">
+            <Shapes line="small" height="h-12" left={PLACES[i]!} right="w-[22%]" />
+          </div>
+          <div className="mt-12 h-[6px] rounded-wear-bar bg-hairline" />
+          <div className="mt-8">
+            <Shapes line="small" height="h-12" left="w-[29%]" right="w-[38%]" />
+          </div>
+        </div>
+      </li>
+    ))}
+  </Rows>
+);
+
+/** A first visit alone: a list that is being refreshed keeps its rows. `children` are the shapes of
+ *  what is no list of items. */
+export function Loading({ children }: { children?: ReactNode }) {
   const t = useT();
   const late = useLate();
 
@@ -170,22 +191,7 @@ export function Loading() {
       <div aria-busy="true">
         {late && (
           <div aria-hidden className="fade-part">
-            <Rows>
-              {NAMES.map((name, i) => (
-                <li key={name} className="p-16">
-                  <div className="breathe">
-                    <Shapes line="row" height="h-16" left={name} right="w-[12%]" />
-                    <div className="mt-4">
-                      <Shapes line="small" height="h-12" left={PLACES[i]!} right="w-[22%]" />
-                    </div>
-                    <div className="mt-12 h-[6px] rounded-wear-bar bg-hairline" />
-                    <div className="mt-8">
-                      <Shapes line="small" height="h-12" left="w-[29%]" right="w-[38%]" />
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </Rows>
+            {children ?? <RowShapes />}
           </div>
         )}
       </div>

@@ -8,8 +8,10 @@ function counted(language: string, forms: Forms) {
 }
 const enDays = counted('en', { one: 'day', other: 'days' });
 const enLevels = counted('en', { one: 'level', other: 'levels' });
+const enItems = counted('en', { one: 'item', other: 'items' });
 const ukDays = counted('uk', { one: 'день', few: 'дні', many: 'днів', other: 'дня' });
 const ukLevels = counted('uk', { one: 'рівень', few: 'рівні', many: 'рівнів', other: 'рівня' });
+const ukItems = counted('uk', { one: 'річ', few: 'речі', many: 'речей', other: 'речі' });
 
 // English is the shape: `uk` must satisfy `Dict`, so a missing or extra text does not compile.
 export const en = {
@@ -172,6 +174,7 @@ export const en = {
     none: 'No such currency.',
   },
   noItems: 'No items',
+  items: enItems,
   supplies: {
     /** The four things the list can show: the row of them, and the select they are on a phone. */
     show: {
@@ -183,7 +186,14 @@ export const en = {
       noSpare: 'No spare',
     },
     room: { name: 'Room', all: 'All rooms' },
-    by: { status: 'By status', room: 'By room', none: 'No groups' },
+    by: { status: 'By status', room: 'By room', place: 'By place', none: 'No groups' },
+  },
+  /** A room, or a place, a device or a part in it. */
+  level: {
+    /** Over what stands directly in it. */
+    inRoom: 'In the room itself',
+    here: 'Right here',
+    empty: 'Nothing here yet',
   },
   chooseItem: 'Choose an item in the list to see its wear, spares and history here.',
   filters: {
@@ -497,6 +507,7 @@ export const uk: Dict = {
     none: 'Такої валюти немає.',
   },
   noItems: 'Речей немає',
+  items: ukItems,
   supplies: {
     show: {
       name: 'Показати',
@@ -507,7 +518,12 @@ export const uk: Dict = {
       noSpare: 'Без запасу',
     },
     room: { name: 'Кімната', all: 'Усі кімнати' },
-    by: { status: 'За станом', room: 'За кімнатами', none: 'Без груп' },
+    by: { status: 'За станом', room: 'За кімнатами', place: 'За місцями', none: 'Без груп' },
+  },
+  level: {
+    inRoom: 'У самій кімнаті',
+    here: 'Просто тут',
+    empty: 'Тут ще нічого немає',
   },
   chooseItem: 'Оберіть річ зі списку, і тут буде її знос, запас та історія.',
   filters: {

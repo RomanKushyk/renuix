@@ -12,7 +12,9 @@ import {
 } from '@renuix/core';
 import { describe, expect, it } from 'vitest';
 import {
+  HERE,
   arrange,
+  arrangeLevel,
   countsOf,
   holdOf,
   successorOf,
@@ -361,5 +363,268 @@ describe('the row that takes focus', () => {
 
   it('is none when no row is left', () => {
     expect(next(without(B_OK), B_OK, { show: 'noSpare' })).toBeUndefined();
+  });
+});
+
+// A level of its own. Its places stand in an order that is neither that of their ids nor of their
+// names, with one that is empty between two that are not.
+const LIVING = id(0x100);
+const CORNER = id(0x101);
+const ALCOVE = id(0x102);
+const BAY = id(0x103);
+const NICHE = id(0x104);
+const DRAWER = id(0x105);
+const RACK = id(0x106);
+const TRAY = id(0x107);
+const C_OVER = id(0x120);
+const D_SOON = id(0x121);
+const D_NONE = id(0x122);
+const AL_OK = id(0x123);
+const T_OVER = id(0x124);
+const L_OVER = id(0x125);
+const L_OK = id(0x126);
+
+// Share is as above. Overdue: C_OVER 150%, T_OVER 120%, L_OVER 110%    due soon: D_SOON 90%
+// OK: L_OK 30%, AL_OK 20%    no data: D_NONE
+// Corner holds C_OVER and a drawer with D_SOON and D_NONE; Bay holds a rack, and on it a tray, with
+// T_OVER; Living itself holds L_OVER and L_OK.
+const living = run(
+  emptyHome(HOME),
+  node(LIVING, 'room', HOME, 'Living'),
+  node(CORNER, 'place', LIVING, 'Corner'),
+  node(NICHE, 'place', LIVING, 'Niche'),
+  node(ALCOVE, 'place', LIVING, 'Alcove'),
+  node(BAY, 'place', LIVING, 'Bay'),
+  node(DRAWER, 'place', CORNER, 'Drawer'),
+  node(RACK, 'device', BAY, 'Rack'),
+  node(TRAY, 'part', RACK, 'Tray'),
+  consumable(C_OVER, CORNER, 'Corner, overdue', 100),
+  consumable(D_SOON, DRAWER, 'Drawer, due soon', 100),
+  consumable(D_NONE, DRAWER, 'Drawer, no data', 100),
+  consumable(AL_OK, ALCOVE, 'Alcove, OK', 100),
+  consumable(T_OVER, TRAY, 'Tray, overdue', 100),
+  consumable(L_OVER, LIVING, 'Living, overdue', 100),
+  consumable(L_OK, LIVING, 'Living, OK', 100),
+  logReplaced(C_OVER, 150),
+  logReplaced(D_SOON, 90),
+  logReplaced(AL_OK, 20),
+  logReplaced(T_OVER, 120),
+  logReplaced(L_OVER, 110),
+  logReplaced(L_OK, 30),
+);
+
+type Grouped = 'status' | 'place' | 'none';
+const atLevel = (state: HomeState, by: Grouped, hold?: Hold, leaving?: Supply, root = LIVING) =>
+  arrangeLevel(state, root, supplies(state, root, TODAY), by, hold, leaving);
+
+describe('arranged by place, at a level', () => {
+  it("has a group for each place directly in it, in core's order, with all that is inside it", () => {
+    expect(shape(atLevel(living, 'place'))).toEqual([
+      [CORNER, [C_OVER, D_SOON, D_NONE], 3, 1],
+      [NICHE, [], 0, 0],
+      [ALCOVE, [AL_OK], 1, 0],
+      [BAY, [T_OVER], 1, 1],
+      [HERE, [L_OVER, L_OK], 2, 1],
+    ]);
+  });
+
+  it('keeps the group of a place with nothing in it, with no rows and a count of 0', () => {
+    expect(shape(atLevel(living, 'place')).find(([key]) => key === NICHE)).toEqual([
+      NICHE,
+      [],
+      0,
+      0,
+    ]);
+  });
+
+  it('follows the order the person gave the places', () => {
+    const moved = run(
+      living,
+      phone({ op: 'node.move', nodeId: BAY, parentId: LIVING, sortKey: 'a' }),
+    );
+    expect(atLevel(moved, 'place').map(({ key }) => key)).toEqual([
+      BAY,
+      CORNER,
+      NICHE,
+      ALCOVE,
+      HERE,
+    ]);
+  });
+
+  it('puts what stands directly in the level last, under a key of its own', () => {
+    expect(HERE).toBe('here');
+    expect(atLevel(living, 'place').at(-1)?.key).toBe(HERE);
+    expect(atLevel(living, 'place').map(({ key }) => key)).not.toContain(L_OVER);
+  });
+
+  it('has no such group when nothing stands directly in the level', () => {
+    expect(shape(atLevel(living, 'place', undefined, undefined, BAY))).toEqual([
+      [RACK, [T_OVER], 1, 1],
+    ]);
+  });
+
+  it('is rooted at a level as at a room, and the paths begin below it', () => {
+    const groups = atLevel(living, 'place', undefined, undefined, CORNER);
+    expect(shape(groups)).toEqual([
+      [DRAWER, [D_SOON, D_NONE], 2, 0],
+      [HERE, [C_OVER], 1, 1],
+    ]);
+    expect(groups.flatMap(({ rows }) => rows.map(({ path }) => path))).toEqual([
+      [DRAWER],
+      [DRAWER],
+      [],
+    ]);
+  });
+
+  it('has no group at all for a level with nothing in it', () => {
+    expect(atLevel(living, 'place', undefined, undefined, NICHE)).toEqual([]);
+  });
+
+  it('leaves out a place that was deleted, and what was in it', () => {
+    const without = run(living, phone({ op: 'node.delete', nodeId: CORNER }));
+    expect(atLevel(without, 'place').map(({ key }) => key)).toEqual([NICHE, ALCOVE, BAY, HERE]);
+    expect(flat(atLevel(without, 'place'))).not.toContain(C_OVER);
+  });
+});
+
+describe('arranged by status or not at all, at a level', () => {
+  it('has a group for each status that has rows, the most urgent first', () => {
+    expect(shape(atLevel(living, 'status'))).toEqual([
+      ['overdue', [C_OVER, T_OVER, L_OVER], 3, 3],
+      ['dueSoon', [D_SOON], 1, 0],
+      ['ok', [L_OK, AL_OK], 2, 0],
+      ['noData', [D_NONE], 1, 0],
+    ]);
+    expect(shape(atLevel(living, 'status', undefined, undefined, CORNER))).toEqual([
+      ['overdue', [C_OVER], 1, 1],
+      ['dueSoon', [D_SOON], 1, 0],
+      ['noData', [D_NONE], 1, 0],
+    ]);
+  });
+
+  it('is one group, "all", when it is not grouped', () => {
+    expect(shape(atLevel(living, 'none'))).toEqual([
+      ['all', [C_OVER, T_OVER, L_OVER, D_SOON, L_OK, AL_OK, D_NONE], 7, 3],
+    ]);
+  });
+
+  it.each(['status', 'none'] as const)(
+    'is what arrange gives with nothing narrowed, a held and a leaving row too, by %s',
+    (by) => {
+      const after = replaced(living, C_OVER);
+      const rows = supplies(after, LIVING, TODAY);
+      const hold = holdOf(atLevel(living, by), C_OVER)!;
+      const row = { ...rows.find(({ consumable }) => consumable.id === C_OVER)! };
+      const narrowed = { show: 'all', by } as const;
+      expect(arrangeLevel(after, LIVING, rows, by)).toEqual(arrange(after, rows, narrowed, TODAY));
+      expect(arrangeLevel(after, LIVING, rows, by, hold)).toEqual(
+        arrange(after, rows, narrowed, TODAY, hold),
+      );
+      expect(arrangeLevel(after, LIVING, rows, by, hold, row)).toEqual(
+        arrange(after, rows, narrowed, TODAY, hold, row),
+      );
+      // The hold is no empty gesture: it changes what the list is.
+      expect(arrangeLevel(after, LIVING, rows, by, hold)).not.toEqual(
+        arrangeLevel(after, LIVING, rows, by),
+      );
+    },
+  );
+});
+
+describe('a held row, at a level', () => {
+  const hold = (itemId: string) => holdOf(atLevel(living, 'place'), itemId)!;
+
+  it('names its place as its group, the rows over it there, and all that are below it', () => {
+    expect(hold(C_OVER)).toMatchObject({
+      id: C_OVER,
+      group: CORNER,
+      after: [],
+      before: [D_SOON, D_NONE, AL_OK, T_OVER, L_OVER, L_OK],
+    });
+    expect(hold(D_NONE)).toMatchObject({
+      group: CORNER,
+      after: [C_OVER, D_SOON],
+      before: [AL_OK, T_OVER, L_OVER, L_OK],
+    });
+    expect(hold(L_OK)).toMatchObject({ group: HERE, after: [L_OVER], before: [] });
+  });
+
+  it('stays where it stood in its place when a change would move it, and is counted there', () => {
+    const after = replaced(living, C_OVER);
+    // C_OVER is OK at 0% now, and below D_SOON, but it has not moved.
+    expect(ids(atLevel(after, 'place')[0]!.rows)).toEqual([D_SOON, C_OVER, D_NONE]);
+    const groups = atLevel(after, 'place', hold(C_OVER));
+    expect(shape(groups).filter(([key]) => key === CORNER)).toEqual([
+      [CORNER, [C_OVER, D_SOON, D_NONE], 3, 0],
+    ]);
+    expect(flat(groups).filter((one) => one === C_OVER)).toHaveLength(1);
+  });
+
+  it('stays first among what stands directly in the level, counted, where it belongs there', () => {
+    const groups = atLevel(replaced(living, L_OVER), 'place', hold(L_OVER));
+    expect(shape(groups).filter(([key]) => key === HERE)).toEqual([[HERE, [L_OVER, L_OK], 2, 0]]);
+  });
+
+  it('does not follow a row over it that sinks', () => {
+    const groups = atLevel(replaced(living, C_OVER), 'place', hold(D_SOON));
+    expect(ids(groups.find(({ key }) => key === CORNER)!.rows)).toEqual([C_OVER, D_SOON, D_NONE]);
+  });
+
+  it('stands in its old place as well as its new one while it is leaving', () => {
+    const after = replaced(living, C_OVER);
+    const rows = supplies(after, LIVING, TODAY);
+    const row = { ...rows.find(({ consumable }) => consumable.id === C_OVER)! };
+    const group = arrangeLevel(after, LIVING, rows, 'place', hold(C_OVER), row).find(
+      ({ key }) => key === CORNER,
+    )!;
+    expect(ids(group.rows)).toEqual([C_OVER, D_SOON, C_OVER, D_NONE]);
+    expect(group.rows[0]).toBe(row);
+    expect(group.rows[2]).not.toBe(row);
+    expect([group.count, group.overdue]).toEqual([3, 0]);
+  });
+
+  it('stands where it belongs when the place it was held in is no longer here', () => {
+    const moved = run(living, phone({ op: 'node.move', nodeId: CORNER, parentId: BAY }));
+    const groups = atLevel(moved, 'place', hold(C_OVER));
+    expect(groups).toEqual(atLevel(moved, 'place'));
+    expect(ids(groups.find(({ key }) => key === BAY)!.rows)).toContain(C_OVER);
+  });
+
+  it('does nothing for an item that is gone', () => {
+    const gone = run(living, phone({ op: 'node.delete', nodeId: C_OVER }));
+    expect(atLevel(gone, 'place', hold(C_OVER))).toEqual(atLevel(gone, 'place'));
+  });
+});
+
+describe('the row that takes focus, at a level', () => {
+  const next = (after: HomeState, itemId: string, root = LIVING) => {
+    const hold = holdOf(atLevel(living, 'place', undefined, undefined, root), itemId)!;
+    return successorOf(
+      atLevel(after, 'place', hold, undefined, root),
+      atLevel(after, 'place', undefined, undefined, root),
+      hold,
+    );
+  };
+  const without = (itemId: string) => run(living, phone({ op: 'node.delete', nodeId: itemId }));
+
+  it('is its own when it stays where it is', () => {
+    expect(next(living, D_SOON)).toBe(D_SOON);
+  });
+
+  it.each([
+    ['the next one in its place', D_SOON, D_NONE],
+    ['the first of the next place that has one, past a place with nothing in it', D_NONE, AL_OK],
+    [
+      'the first of what stands in the level itself, when it was the last of the places',
+      T_OVER,
+      L_OVER,
+    ],
+    ['the one before, when it was the last of all', L_OK, L_OVER],
+  ])('is %s, when it was deleted', (_, itemId, expected) => {
+    expect(next(without(itemId), itemId)).toBe(expected);
+  });
+
+  it('is none when no row is left, though the place is kept', () => {
+    expect(next(without(T_OVER), T_OVER, BAY)).toBeUndefined();
   });
 });

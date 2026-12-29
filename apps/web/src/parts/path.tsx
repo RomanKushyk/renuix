@@ -1,6 +1,13 @@
 import type { ItemPath } from '@renuix/core';
 import { ChevronDown, ChevronRight, ChevronUp, CornerDownRight, CornerLeftUp } from 'lucide-react';
-import { type ComponentProps, useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type ComponentProps,
+  type ReactNode,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useT } from '../i18n/use-t';
 import { Icon } from './icon';
 
@@ -51,8 +58,16 @@ export interface Level {
   readonly href: string;
 }
 
-/** In an item: every level a link, or the parent and "All 5 levels" when a line cannot hold them. */
-export function Path({ levels }: { levels: readonly Level[] }) {
+/** In an item and over a level: every level a link, or the parent and "All 5 levels" when a line
+ *  cannot hold them. */
+export function Path<Of extends Level>({
+  levels,
+  step = ({ href }, children) => <PathStep href={href}>{children}</PathStep>,
+}: {
+  levels: readonly Of[];
+  /** Draws the link to a level: the app's own go through the router, or each would load the page. */
+  step?: (level: Of, children: ReactNode) => ReactNode;
+}) {
   const t = useT();
   const id = useId();
   const nav = useRef<HTMLElement>(null);
@@ -105,9 +120,9 @@ export function Path({ levels }: { levels: readonly Level[] }) {
 
       {fits ? (
         <ol className="flex flex-wrap gap-x-8">
-          {levels.map(({ name, href }, i) => (
-            <li key={href} className={`${LINE} gap-8`}>
-              <PathStep href={href}>{name}</PathStep>
+          {levels.map((level, i) => (
+            <li key={level.href} className={`${LINE} gap-8`}>
+              {step(level, level.name)}
               {i < levels.length - 1 && <Icon of={ChevronRight} size={12} className="text-muted" />}
             </li>
           ))}
@@ -116,10 +131,13 @@ export function Path({ levels }: { levels: readonly Level[] }) {
         <>
           <div className="flex flex-wrap justify-between gap-x-12">
             <span className={LINE}>
-              <PathStep href={parent.href}>
-                <Icon of={CornerLeftUp} size={16} />
-                {parent.name}
-              </PathStep>
+              {step(
+                parent,
+                <>
+                  <Icon of={CornerLeftUp} size={16} />
+                  {parent.name}
+                </>,
+              )}
             </span>
             <span className={LINE}>
               <AllLevels
@@ -132,12 +150,15 @@ export function Path({ levels }: { levels: readonly Level[] }) {
           </div>
           {open && (
             <ol id={id} className="fade-part">
-              {levels.map(({ name, href }, i) => (
-                <li key={href} className={LINE} style={{ paddingLeft: i * 16 }}>
-                  <PathStep href={href}>
-                    {i > 0 && <Icon of={CornerDownRight} size={16} />}
-                    {name}
-                  </PathStep>
+              {levels.map((level, i) => (
+                <li key={level.href} className={LINE} style={{ paddingLeft: i * 16 }}>
+                  {step(
+                    level,
+                    <>
+                      {i > 0 && <Icon of={CornerDownRight} size={16} />}
+                      {level.name}
+                    </>,
+                  )}
                 </li>
               ))}
             </ol>

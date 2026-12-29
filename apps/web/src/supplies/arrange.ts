@@ -9,6 +9,10 @@ import {
 
 export type Show = 'all' | 'overdue' | 'in30days' | 'noSpare';
 export type By = 'status' | 'room' | 'none';
+/** The same in a room or on a level, which has places in it and no rooms. */
+export type LevelBy = 'status' | 'place' | 'none';
+/** The group of what stands directly in the level. */
+export const HERE = 'here';
 
 /** What the list is narrowed to, and how it is grouped: what its address says. */
 export interface Narrowed {
@@ -18,7 +22,7 @@ export interface Narrowed {
 }
 
 export interface Group {
-  /** A status, the id of a room, or `all`. */
+  /** A status, the id of a room or of a place, `HERE`, or `all`. */
   readonly key: string;
   readonly rows: readonly Supply[];
   /** Of the rows that belong here now: a held one may not. */
@@ -64,9 +68,10 @@ export function countsOf(
   };
 }
 
-const KEY_OF: Record<By, (supply: Supply) => string> = {
+const KEY_OF: Record<By | LevelBy, (supply: Supply) => string> = {
   status: ({ wear }) => wear.status,
   room: ({ path }) => path[0]!,
+  place: ({ path }) => path[0] ?? HERE,
   none: () => 'all',
 };
 const URGENCY: readonly WearStatus[] = ['overdue', 'dueSoon', 'ok', 'noData'];
@@ -103,20 +108,53 @@ export function arrange(
   }[by]();
   const shown = all.filter((supply) => isIn(room, supply) && isShown[show](state, supply, today));
   const held = hold && (leaving ?? all.find(({ consumable }) => consumable.id === hold.id));
+  return grouped(keys, KEY_OF[by], shown, hold, held, leaving !== undefined).filter(hasRows);
+}
 
-  return keys
-    .map((key) => {
-      const own = shown.filter((supply) => KEY_OF[by](supply) === key);
-      const others = leaving ? own : own.filter((supply) => supply !== held);
-      return {
-        key,
-        rows:
-          held && hold?.group === key ? others.toSpliced(placeOf(hold, others), 0, held) : others,
-        count: own.length,
-        overdue: own.filter(({ wear }) => wear.status === 'overdue').length,
-      };
-    })
-    .filter(({ rows }) => rows.length > 0);
+/** The same for a room or a level, `all` being core's `supplies` of it. By place, a place with
+ *  nothing in it keeps its group, or it could not be reached. */
+export function arrangeLevel(
+  state: HomeState,
+  nodeId: string,
+  all: readonly Supply[],
+  by: LevelBy,
+  hold?: Hold,
+  leaving?: Supply,
+): Group[] {
+  const places = children(state, nodeId).filter(({ kind }) => kind !== 'consumable');
+  const keys: readonly string[] = {
+    status: URGENCY,
+    place: [...places.map(({ id }) => id), HERE],
+    none: ['all'],
+  }[by];
+  const held = hold && (leaving ?? all.find(({ consumable }) => consumable.id === hold.id));
+  return grouped(keys, KEY_OF[by], all, hold, held, leaving !== undefined).filter(
+    (group) => hasRows(group) || (by === 'place' && group.key !== HERE),
+  );
+}
+
+const hasRows = ({ rows }: Group) => rows.length > 0;
+
+function grouped(
+  keys: readonly string[],
+  keyOf: (supply: Supply) => string,
+  shown: readonly Supply[],
+  hold: Hold | undefined,
+  held: Supply | undefined,
+  isLeaving: boolean,
+): Group[] {
+  // The group it was held in may be gone, and then it stands where it belongs.
+  const isHeld = hold !== undefined && keys.includes(hold.group);
+  return keys.map((key) => {
+    const own = shown.filter((supply) => keyOf(supply) === key);
+    const others = isLeaving || !isHeld ? own : own.filter((supply) => supply !== held);
+    return {
+      key,
+      rows: held && hold?.group === key ? others.toSpliced(placeOf(hold, others), 0, held) : others,
+      count: own.length,
+      overdue: own.filter(({ wear }) => wear.status === 'overdue').length,
+    };
+  });
 }
 
 const inOrder = (groups: readonly Group[]) =>

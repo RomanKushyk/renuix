@@ -163,7 +163,7 @@ It stands on the title's line at the right, on the first line of a long title.
 | offline | the line of *Shared parts* in the same place, or alone under the title when nothing has arrived | the same | the same |
 | no access to the home | the refusal of *Navigation and Home*, alone | the same | the same, titled "Місце" / "Place" |
 | gone: deleted elsewhere, or a wrong address | | | titled "Місце" / "Place", "Цього місця вже немає." / "This place is no longer here." as a failed action, and the link "До кімнат" / "Go to Rooms" |
-| a change waits, or was refused | under the item's row, in the words of *Shared parts* | under the two lines of the room's card | under the item's row |
+| a change waits, or was refused | under the item's row, in the words of *Shared parts* | under the two lines of the room's card | under the item's row; one of a place on a card under its heading, or under the title with its name when the list is not by place; one of the open level itself under the title |
 
 - **Without the history no wear is known,** and every item would read as "no data". So no list, count or badge is made from it.
 - The sidebar is as *Navigation and Home* has it in each state. Where the name is not known, the sidebar marks Rooms and none of the rooms, and on a phone the link to Rooms stands over the title.

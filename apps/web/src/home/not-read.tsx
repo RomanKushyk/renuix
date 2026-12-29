@@ -6,7 +6,8 @@ import type { useMyHome } from './use-home';
 
 type MyHome = ReturnType<typeof useMyHome>;
 
-const isRefused = (reads: MyHome['reads']) =>
+/** Whether the person may not see the home any more. */
+export const isRefused = (reads: MyHome['reads']) =>
   Object.values(reads).some(({ error }) => error === 'api.notAMember');
 
 /** Whether there is a list to show. Without the history or the coefficients every wear would be a
@@ -14,18 +15,25 @@ const isRefused = (reads: MyHome['reads']) =>
 export const isReadable = (reads: MyHome['reads']) =>
   reads.nodes.known && reads.replacements.known && reads.coefficients.known && !isRefused(reads);
 
-/** What a list of items says of its reads: over it when it has arrived, and in its place until then. */
+/** What a screen says of its reads: over it when it has arrived, and in its place until then. */
 export function WhenRead({
   home: { reads, offline, retry },
+  needs = 'history',
+  shapes,
   children,
 }: {
   home: MyHome;
+  /** What has to arrive for there to be something to show: Rooms does without the history. */
+  needs?: 'history' | 'rooms';
+  /** What stands there while it loads, when that is not the rows of a list. */
+  shapes?: ReactNode;
   children: ReactNode;
 }) {
   const signInAgain = useSignInAgain();
   if (isRefused(reads)) return <NotLoaded error="api.notAMember" older={false} onStep={retry} />;
   const error = Object.values(reads).find((read) => read.error)?.error;
-  const isKnown = isReadable(reads);
+  const isWhole = isReadable(reads);
+  const isKnown = needs === 'rooms' ? reads.nodes.known : isWhole;
   // Without a connection there is no answer to expect, and that is said already.
   const isSaid = offline && error === 'api.unavailable';
   return (
@@ -37,12 +45,12 @@ export function WhenRead({
         <div className={isKnown ? 'mb-12' : ''}>
           <NotLoaded
             error={error}
-            older={isKnown}
+            older={isWhole}
             onStep={refusalOf(error).step === 'signIn' ? signInAgain : retry}
           />
         </div>
       )}
-      {isKnown ? children : !error && !offline && <Loading />}
+      {isKnown ? children : !error && !offline && <Loading>{shapes}</Loading>}
     </>
   );
 }

@@ -1,0 +1,43 @@
+import type { Op } from '@renuix/core';
+import type { ReactNode } from 'react';
+import type { Dict } from '../i18n/messages';
+import { ChangeError, Waiting } from '../parts/states';
+import { useNextStep } from './next-step';
+import type { useMyHome } from './use-home';
+
+const DONE: Record<Op['op'], keyof Dict['refusal']['undone']> = {
+  'home.create': 'created',
+  'home.update': 'edited',
+  'node.create': 'created',
+  'node.update': 'edited',
+  'node.move': 'moved',
+  'node.delete': 'deleted',
+  'node.restore': 'undone',
+  'replacement.log': 'replaced',
+  'replacement.edit': 'edited',
+  'replacement.delete': 'deleted',
+  'replacement.restore': 'undone',
+  'label.create': 'created',
+  'label.point': 'edited',
+  'coefficient.create': 'created',
+  'coefficient.update': 'edited',
+  'coefficient.delete': 'deleted',
+  'coefficient.restore': 'undone',
+};
+
+/** What is said on a thing whose change waits or was refused; null when there is no such change. */
+export function useChangeNotes(home: ReturnType<typeof useMyHome>) {
+  const takeStep = useNextStep(home);
+  return (about: string): ReactNode => {
+    const unsaved = home.said(about);
+    if (!unsaved) return null;
+    if (!('error' in unsaved)) return <Waiting />;
+    return (
+      <ChangeError
+        change={DONE[unsaved.op.op]}
+        error={unsaved.error}
+        onStep={() => takeStep(unsaved)}
+      />
+    );
+  };
+}

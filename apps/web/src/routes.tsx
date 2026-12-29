@@ -19,6 +19,8 @@ import { useT } from './i18n/use-t';
 import { Link } from './parts/link';
 import { Empty, NotLoaded } from './parts/states';
 import { theme, useChosen } from './preferences';
+import { Level } from './rooms/level';
+import { Rooms } from './rooms/rooms';
 import {
   arrived,
   leftWayIn,
@@ -30,7 +32,7 @@ import {
 } from './session';
 import { Screen } from './shell/screen';
 import { Shell } from './shell/shell';
-import { areaOf, levelsAt } from './shell/way';
+import { areaOf } from './shell/way';
 import { EnterCode } from './sign-in/enter-code';
 import { OfferPasskey } from './sign-in/offer-passkey';
 import { Surface } from './sign-in/surface';
@@ -248,7 +250,7 @@ const suppliesRoute = createRoute({
 const roomsRoute = createRoute({
   getParentRoute: () => shell,
   path: '/rooms',
-  component: titled((t) => t.nav.rooms, <NoRooms of="rooms" />),
+  component: Rooms,
 });
 
 /** A room or a level: a place that is moved to another room keeps its address. */
@@ -256,18 +258,10 @@ const levelRoute = createRoute({
   getParentRoute: () => shell,
   path: '/rooms/$nodeId',
   validateSearch: z.object({ by: oneOf('place', 'none'), item: id }),
-  component: function Level() {
-    const t = useT();
-    const { state, reads } = useMyHome();
-    const nodeId = levelRoute.useParams().nodeId;
-    const isThere = levelsAt(state, `/rooms/${nodeId}`) !== null;
-    if (!isThere && !reads.nodes.known && !reads.nodes.error && !reads.homes.error)
-      return <title>{t.name}</title>;
-    return (
-      <Screen name={isThere ? state.nodes[nodeId]!.value.name : t.place}>
-        <Ended />
-      </Screen>
-    );
+  component: function LevelOfHome() {
+    const { nodeId } = levelRoute.useParams();
+    // Anew for each: an open item or a held row is not carried from one level to another.
+    return <Level key={nodeId} nodeId={nodeId} search={levelRoute.useSearch()} />;
   },
 });
 

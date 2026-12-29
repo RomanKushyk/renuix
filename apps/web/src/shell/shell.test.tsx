@@ -27,6 +27,14 @@ beforeEach(() => {
   );
   vi.stubGlobal('fetch', (path: string, init?: RequestInit) => server.fetch(path, init));
   vi.stubGlobal('scrollTo', scrollTo);
+  // The path over a level measures itself.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
 });
 afterEach(() => {
   cleanup();

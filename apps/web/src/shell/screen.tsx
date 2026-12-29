@@ -4,11 +4,14 @@ import { useT } from '../i18n/use-t';
 /** What every screen begins with. Focus goes to the title when the screen changes (src/app.tsx). */
 export function Screen({
   name,
+  above,
   lead,
   actions,
   children,
 }: {
   name: string;
+  /** The way up, over the title [Supplies and rooms, A room; A level]. */
+  above?: ReactNode;
   /** A sentence under the title, on a screen outside the shell. */
   lead?: ReactNode;
   /** Edit and Add, on the first line of the title [Supplies and rooms, Add]. */
@@ -27,6 +30,7 @@ export function Screen({
   return (
     <>
       <title>{`${name} · ${t.name}`}</title>
+      {above}
       {actions ? (
         <div className="flex items-start justify-between gap-12">
           {title}
