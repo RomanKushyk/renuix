@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { currencyDigits, type Replacement } from '@renuix/core';
+import { currencyDigits, type Price } from '@renuix/core';
 import type { Language } from './i18n/messages';
 
 /** A share as the language writes it, 3.4 as 340%. A part installed on a day to come reads 0%. */
@@ -22,17 +22,42 @@ export const useToday = () => useSyncExternalStore(watchDay, today);
 /** An ISO date as dd.MM.yyyy, in both languages [Language]. */
 export const date = (iso: string) => iso.split('-').reverse().join('.');
 
-/** A price kept in its currency's smallest unit, 18900 UAH as 189,00 ₴, by core's count [Prices]. */
-export function price(
-  language: Language,
-  { amountMinor, currency }: NonNullable<Replacement['price']>,
-) {
-  const digits = currencyDigits(currency);
-  return new Intl.NumberFormat(language, {
+type Sign = 'symbol' | 'narrowSymbol';
+const money = (language: Language, currency: string, digits: number, currencyDisplay: Sign) =>
+  new Intl.NumberFormat(language, {
     style: 'currency',
     currency,
-    currencyDisplay: 'narrowSymbol',
+    currencyDisplay,
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
-  }).format(amountMinor / 10 ** digits);
+  });
+
+/** A price kept in its currency's smallest unit, 18900 UAH as 189,00 ₴, by core's count [Prices]. */
+export function price(language: Language, { amountMinor, currency }: Price) {
+  const digits = currencyDigits(currency);
+  return money(language, currency, digits, 'narrowSymbol').format(amountMinor / 10 ** digits);
+}
+
+const signOf = (language: Language, { currency }: Price) =>
+  money(language, currency, 0, 'narrowSymbol')
+    .formatToParts(0)
+    .find(({ type }) => type === 'currency')!.value;
+
+/** What was paid in each currency, in whole units. One that would round to 0 keeps its decimals, and
+ *  two with one sign, as $ is, are told apart [Navigation and Home]. */
+export function sums(language: Language, paid: readonly Price[]): string[] {
+  const signs = paid.map((sum) => signOf(language, sum));
+  return paid.map(({ amountMinor, currency }, i) => {
+    const digits = currencyDigits(currency);
+    const units = amountMinor / 10 ** digits;
+    const isShared = signs.some((sign, other) => other !== i && sign === signs[i]);
+    const written = money(
+      language,
+      currency,
+      units > 0 && units < 0.5 ? digits : 0,
+      isShared ? 'symbol' : 'narrowSymbol',
+    ).formatToParts(units);
+    // A long sum breaks before its sign, where `Intl` puts a space that would not let it.
+    return written.map(({ type, value }) => (type === 'literal' ? ' ' : value)).join('');
+  });
 }

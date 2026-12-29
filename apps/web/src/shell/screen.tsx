@@ -6,6 +6,7 @@ export function Screen({
   name,
   above,
   lead,
+  of,
   actions,
   children,
 }: {
@@ -14,6 +15,8 @@ export function Screen({
   above?: ReactNode;
   /** A sentence under the title, on a screen outside the shell. */
   lead?: ReactNode;
+  /** Whose screen it is, on a line under the title [Navigation and Home, Home]. */
+  of?: string;
   /** Edit and Add, on the first line of the title [Supplies and rooms, Add]. */
   actions?: ReactNode;
   children?: ReactNode;
@@ -22,7 +25,7 @@ export function Screen({
   const title = (
     <h1
       tabIndex={-1}
-      className={`${lead ? 'mb-4' : 'mb-16'} w-fit rounded-[5px] text-title wrap-anywhere outline-offset-2 outline-accent focus-visible:outline-2`}
+      className={`${lead || of ? 'mb-4' : 'mb-16'} w-fit rounded-[5px] text-title wrap-anywhere outline-offset-2 outline-accent focus-visible:outline-2`}
     >
       {name}
     </h1>
@@ -42,6 +45,7 @@ export function Screen({
       ) : (
         title
       )}
+      {of && <p className="mb-16 text-small wrap-anywhere text-muted">{of}</p>}
       {lead && <p className="mb-24 text-body text-muted">{lead}</p>}
       {children}
     </>

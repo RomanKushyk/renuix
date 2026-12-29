@@ -1,10 +1,10 @@
 import { type Consumable, type Replacement, wear } from '@renuix/core';
 import { Check, Trash2, X } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { percent } from './format';
+import { percent, sums } from './format';
 import { useLanguage, useT } from './i18n/use-t';
 import { Button, IconButton } from './parts/button';
-import { Counter } from './parts/counter';
+import { Counter, Figure } from './parts/counter';
 import { Field } from './parts/field';
 import { HistoryRow } from './parts/history-row';
 import { ItemRow } from './parts/item-row';
@@ -83,6 +83,10 @@ export const Shown = ({ as, children }: { as: string; children: ReactNode }) => 
 export function SpecimenParts() {
   const t = useT();
   const language = useLanguage();
+  const [inUah, ...inEur] = sums(language, [
+    { amountMinor: 1_284_000, currency: 'UAH' },
+    { amountMinor: 3500, currency: 'EUR' },
+  ]);
   const s = t.specimen;
   const levels = (names: readonly string[]) =>
     names.map((name, i) => ({ name, href: `#level-${i + 1}` }));
@@ -177,6 +181,15 @@ export function SpecimenParts() {
               <Counter href="#soon" count={2} caption={t.supplies.show.in30days} data-show={show} />
             </Shown>
           ))}
+          <Shown as={s.states.sum}>
+            <Figure href="#spent" figure={inUah} caption={t.spentIn(2026)} />
+          </Shown>
+          <Shown as={s.states.twoCurrencies}>
+            <Figure href="#spent" figure={inUah} more={inEur} caption={t.spentIn(2026)} />
+          </Shown>
+          <Shown as={s.states.noPrices}>
+            <Figure href="#spent" figure={undefined} caption={t.noPricesIn(2026)} />
+          </Shown>
         </Grid>
       </Section>
 

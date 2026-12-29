@@ -1,5 +1,7 @@
+import type { Price } from '@renuix/core';
 import { describe, expect, it } from 'vitest';
-import { date, percent, price } from './format';
+import { date, percent, price, sums } from './format';
+import type { Language } from './i18n/messages';
 
 /** `Intl` parts its groups and signs with no-break spaces. */
 const plain = (text: string) => text.replace(/\s/g, ' ');
@@ -34,5 +36,78 @@ describe('price', () => {
       '1 500,00 Ft',
       'Ft 1,500.00',
     ]);
+  });
+});
+
+describe('sums', () => {
+  const paid = (amountMinor: number, currency: string): Price => ({ amountMinor, currency });
+  const written = (language: Language, ...prices: Price[]) => sums(language, prices).map(plain);
+
+  it('writes one text for each price, in the order given, in whole units', () => {
+    const prices = [paid(3500, 'EUR'), paid(1_284_049, 'UAH')];
+    expect(written('en', ...prices)).toEqual(['€35', '₴12,840']);
+    expect(written('uk', ...prices)).toEqual(['35 €', '12 840 ₴']);
+    expect(sums('en', [])).toEqual([]);
+  });
+
+  it.each([
+    ['UAH', 1_284_000, '₴12,840', '12 840 ₴'],
+    // The engine's own count for HUF is not core's 2, so a divisor taken from it is caught here.
+    ['HUF', 150_000, 'Ft 1,500', '1 500 Ft'],
+    ['JPY', 500, '¥500', '500 ¥'],
+    ['KWD', 12_000, 'KWD 12', '12 KWD'],
+  ])('counts the units of %s by the decimals core names [R-REPL-4]', (code, minor, en, uk) => {
+    expect(written('en', paid(minor, code))).toEqual([en]);
+    expect(written('uk', paid(minor, code))).toEqual([uk]);
+  });
+
+  it.each([
+    ['UAH', 40, '₴0.40', '0,40 ₴'],
+    ['UAH', 49, '₴0.49', '0,49 ₴'],
+    ['HUF', 40, 'Ft 0.40', '0,40 Ft'],
+    ['KWD', 400, 'KWD 0.400', '0,400 KWD'],
+  ])(
+    'keeps all the decimals of %s that is not zero but would round to 0',
+    (code, minor, en, uk) => {
+      expect(written('en', paid(minor, code))).toEqual([en]);
+      expect(written('uk', paid(minor, code))).toEqual([uk]);
+    },
+  );
+
+  it.each([
+    ['UAH', '₴0', '0 ₴'],
+    ['KWD', 'KWD 0', '0 KWD'],
+  ])('writes a true 0 of %s with no decimals', (code, en, uk) => {
+    expect(written('en', paid(0, code))).toEqual([en]);
+    expect(written('uk', paid(0, code))).toEqual([uk]);
+  });
+
+  it('decides the decimals of each price by itself', () => {
+    expect(written('en', paid(1_284_000, 'UAH'), paid(40, 'EUR'))).toEqual(['₴12,840', '€0.40']);
+  });
+
+  it('writes each of two currencies that share a sign by its own symbol', () => {
+    const prices = [paid(12_000, 'USD'), paid(3500, 'CAD')];
+    expect(written('en', ...prices)).toEqual(['$120', 'CA$35']);
+    expect(written('uk', ...prices)).toEqual(['120 USD', '35 CAD']);
+  });
+
+  it('leaves a currency that no other shares its sign with that sign', () => {
+    const prices = [paid(100, 'UAH'), paid(12_000, 'USD'), paid(3500, 'CAD')];
+    expect(written('en', ...prices)).toEqual(['₴1', '$120', 'CA$35']);
+    expect(written('uk', ...prices)).toEqual(['1 ₴', '120 USD', '35 CAD']);
+    const apart = [paid(12_000, 'USD'), paid(3500, 'EUR')];
+    expect(written('en', ...apart)).toEqual(['$120', '€35']);
+    expect(written('uk', ...apart)).toEqual(['120 $', '35 €']);
+  });
+
+  it('lets a line break between the number and the sign, not at the groups', () => {
+    expect(sums('uk', [paid(123_456_700, 'UAH')])).toEqual(['1\u00a0234\u00a0567 ₴']);
+    expect(sums('en', [paid(123_456_700, 'HUF')])).toEqual(['Ft 1,234,567']);
+  });
+
+  it('writes a currency alone by its short sign', () => {
+    expect(written('en', paid(12_000, 'USD'))).toEqual(['$120']);
+    expect(written('uk', paid(12_000, 'USD'))).toEqual(['120 $']);
   });
 });

@@ -9,10 +9,10 @@ import {
   useRouter,
 } from '@tanstack/react-router';
 import type { QueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import * as z from 'zod';
 import { FirstHome } from './first-home/first-home';
-import { NoRooms } from './first-home/no-rooms';
+import { HomeScreen } from './home/home';
 import { useMyHome } from './home/use-home';
 import type { Dict } from './i18n/messages';
 import { useT } from './i18n/use-t';
@@ -223,12 +223,11 @@ function Ended() {
 }
 
 /** A screen that is its title alone until its own issue fills it in (#18). */
-const titled = (name: (t: Dict) => string, whole?: ReactNode) =>
+const titled = (name: (t: Dict) => string) =>
   function Titled() {
     return (
       <Screen name={name(useT())}>
         <Ended />
-        {whole}
       </Screen>
     );
   };
@@ -277,11 +276,14 @@ const historyRoute = createRoute({
   component: titled((t) => t.nav.history),
 });
 
-const behindHome = <const Path extends string>(
-  path: Path,
-  name: (t: Dict) => string,
-  whole?: ReactNode,
-) => createRoute({ getParentRoute: () => shell, path, component: titled(name, whole) });
+const homeRoute = createRoute({
+  getParentRoute: () => shell,
+  path: '/home',
+  component: HomeScreen,
+});
+
+const behindHome = <const Path extends string>(path: Path, name: (t: Dict) => string) =>
+  createRoute({ getParentRoute: () => shell, path, component: titled(name) });
 
 /** The shared parts in every state. Its import stands in the condition, or a build would hold it. */
 const onDevServer = import.meta.env.DEV
@@ -304,7 +306,7 @@ export const routeTree = root.addChildren([
     roomsRoute,
     levelRoute,
     historyRoute,
-    behindHome('/home', (t) => t.nav.home, <NoRooms of="supplies" />),
+    homeRoute,
     behindHome('/home/coefficients', (t) => t.coefficients),
     behindHome('/home/settings', (t) => t.settings.name),
     behindHome('/home/settings/home', (t) => t.settings.home),

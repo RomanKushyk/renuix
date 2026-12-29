@@ -112,8 +112,8 @@ The title, the home's name 4 under it in small and muted, 16 under that the four
 
 - **Each is the counter of *Shared parts*,** all four of one size. Overdue is red from 1 up, and the rest is always ink.
 - **They stand four in a row where the cards have 40rem, two by two from 20rem, and one under another below that.** It is their own width that decides, not the window's, so at 768 they stand two by two. The gap between them is 12, and 8 below 768.
-- **The sum is in whole units,** written by the language's own currency format; History has the exact prices. The home's currency leads, or, when nothing was paid in it, the one that was. Any other stands under it in body, with a plus, "+ 35 €", and is never converted.
-- **Nothing replaced this year is a true 0.** Replaced with no price entered is not: the card has a dash, "—", over "Немає цін за 2026" / "No prices in 2026". It opens the same list, where the prices can be added.
+- **The sum is in whole units,** written by the language's own currency format; History has the exact prices. The home's currency leads, or, when nothing was paid in it, the one that was. Any other stands under it in body, with a plus, "+ 35 €", and is never converted. A sum that would round to 0 keeps its decimals, "0,40 ₴" / "₴0.40", because 0 is for nothing paid. Two currencies with one sign are told apart by the language's longer one: "$120" and "+ CA$35", "120 USD" and "+ 35 CAD".
+- **Nothing replaced this year is a true 0,** and so are prices that were all taken out of the spending when their items were deleted. Replaced with no price entered is not, also beside prices that were taken out: the card has a dash, "—", over "Немає цін за 2026" / "No prices in 2026". It opens the same list, where the prices can be added, and is named by those words alone: a screen reader may skip a dash.
 - **Settings** is a row on a card, 48 tall, padding 12: `settings` of 18, the word in body and 500, and `chevron-right` of 18, muted, at the right. The whole row is the link. It stands there in every state of Home.
 
 ### States
