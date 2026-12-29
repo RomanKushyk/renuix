@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Trash2 } from 'lucide-react';
 import {
+  type ComponentProps,
   type ReactNode,
   type Ref,
   createContext,
@@ -26,6 +27,7 @@ import { wordsOf } from '../typed';
 import { Button } from './button';
 import { MoreIsOpen } from './more';
 import { Sheet } from './sheet';
+import { ChangeError } from './states';
 
 /** What holds a form over the page: src/shell/forms.tsx. */
 export const FormPlace = createContext<{
@@ -35,6 +37,11 @@ export const FormPlace = createContext<{
   /** Given a way to close it from outside, as its close button does. */
   close?: Ref<() => void>;
 }>({ open: false, onLeave: () => {} });
+
+/** A change refused at once, for no field of the form. */
+export type Refused = Pick<ComponentProps<typeof ChangeError>, 'change' | 'error'>;
+/** What came of a press: false or a refusal keeps the form open. */
+type Taken = boolean | void | Refused;
 
 /** Checked on Save, then again as each field is corrected [Shared parts, Field]. */
 export const useTypedForm = <In extends FieldValues, Out>(
@@ -69,7 +76,9 @@ export function FormSheet<In extends FieldValues, Out>({
   save,
   onSave,
   onDelete,
+  onAgain,
   children,
+  ...sheet
 }: {
   form: UseFormReturn<In, unknown, Out>;
   title: string;
@@ -77,11 +86,14 @@ export function FormSheet<In extends FieldValues, Out>({
   name: string;
   /** What the filled button says. */
   save: string;
-  /** False when the change was refused at once: the form stays, with what the refusal set in it. */
-  onSave: (values: Out) => boolean | void;
-  onDelete?: () => boolean | void;
+  /** False when it was refused for a field, which was told so; a refusal of the whole is said over the
+   *  fields. */
+  onSave: (values: Out) => Taken;
+  onDelete?: () => Taken;
+  /** What comes before a refused press is made again. */
+  onAgain?: () => void;
   children: ReactNode;
-}) {
+} & Pick<ComponentProps<typeof Sheet>, 'above' | 'returnTo'>) {
   const t = useT();
   const id = useId();
   const { open, onLeave, close: closeRef } = useContext(FormPlace);
@@ -95,11 +107,24 @@ export function FormSheet<In extends FieldValues, Out>({
       fields.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid]')?.focus();
   }, [submitCount]);
 
+  // Its words come in over the fields, which may be scrolled away, so they take the focus.
+  const [refused, setRefused] = useState<Refused & { press: () => void }>();
+  const said = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (refused) said.current?.focus();
+  }, [refused]);
+  const settle = (taken: Taken, press: () => void) => {
+    setRefused(typeof taken === 'object' ? { ...taken, press } : undefined);
+    if (taken === undefined || taken === true) onLeave();
+  };
+  const erase = () => settle(onDelete!(), erase);
+
   const close = () => onLeave(isDirty ? { name: name.trim() || title } : undefined);
   useImperativeHandle(closeRef, () => close);
 
   return (
     <Sheet
+      {...sheet}
       holds="form"
       open={open}
       title={title}
@@ -108,16 +133,7 @@ export function FormSheet<In extends FieldValues, Out>({
         // Delete has no edge of its own, so there is less room under it.
         <div className={`flex flex-col gap-4 ${onDelete ? '-mb-8' : ''}`}>
           <Button type="submit" form={id} label={save} />
-          {onDelete && (
-            <Button
-              variant="plain"
-              icon={Trash2}
-              label={t.delete}
-              onClick={() => {
-                if (onDelete() !== false) onLeave();
-              }}
-            />
-          )}
+          {onDelete && <Button variant="plain" icon={Trash2} label={t.delete} onClick={erase} />}
         </div>
       }
     >
@@ -129,10 +145,27 @@ export function FormSheet<In extends FieldValues, Out>({
           className="mt-12 flex flex-col gap-16"
           onSubmit={(event) => {
             void form.handleSubmit((values) => {
-              if (onSave(values) !== false) onLeave();
+              // Made again, it saves what is typed by then.
+              settle(onSave(values), () => fields.current?.requestSubmit());
             })(event);
           }}
         >
+          {refused && (
+            <div
+              ref={said}
+              tabIndex={-1}
+              className="fade-part rounded-[5px] outline-offset-4 outline-accent focus-visible:outline-2"
+            >
+              <ChangeError
+                change={refused.change}
+                error={refused.error}
+                onStep={() => {
+                  onAgain?.();
+                  refused.press();
+                }}
+              />
+            </div>
+          )}
           {children}
         </form>
       </MoreIsOpen>

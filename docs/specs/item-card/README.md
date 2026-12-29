@@ -85,22 +85,26 @@ Titled "Змінити заміну" / "Change the replacement". A sheet on a ph
 | Field | Ukrainian | English | |
 | --- | --- | --- | --- |
 | date | Дата | Date | typed as `dd.MM.yyyy` in both languages, with `calendar-days` of 18 in a target of 44 inside the field's right edge; the button is there only where the browser can open its calendar |
-| what was fitted | Що поставили | What was fitted | text, not a field, and under it the link "Поставили інше" / "Something else was fitted", which puts three fields in its place: Марка / Brand, Назва / Name, Артикул / Part number |
+| what was fitted | Що поставили | What was fitted | text, not a field, and under it the link "Поставили інше" / "Something else was fitted", which puts three fields in its place, filled with what was fitted: Марка / Brand, Назва / Name, Артикул / Part number. With none of the three known the link stands alone, as "Вказати, що поставили" / "Say what was fitted" |
 | price | Ціна, ₴ | Price, ₴ | the sign of the home's currency, or of the one the price was entered in |
 | note | Нотатка | Note | |
 
 - "Зберегти" / "Save", filled, and under it "Видалити" / "Delete", a text button with `trash-2`, are pinned as Replaced is, with 12 under them.
 - **Delete acts at once,** closes the form and leaves the message "Видалено: заміна 29.08.2026" / "Replacement of 29.08.2026 deleted", which waits as every delete does. The card is counted anew from the replacements that are left: the percentage, the status, the due date, what to fit and the spares.
 - **Opened from the History tab,** the form has the item's name over its title, as a link to the item: Supplies, with its card open, at every width. That of a deleted item is text: "Мішок пилососа · річ видалено" / "Vacuum bag · item deleted".
+- **The barcode is not in the form.** A brand, a name or a part number that is changed drops it, since it is the code of another product (*Barcode lookup*); a change of anything else keeps it (R-QR-9).
+- **Closed with something typed,** the form is called by its replacement and the day it had: "Не збережено: заміна 29.08.2026" / "Replacement of 29.08.2026 not saved"; the first date by its title.
+- **Refused at once,** the form stays open and says so over its fields, with "Спробувати ще раз" / "Try again", and focus goes there.
+- **Focus** goes back to what opened the form. When that is gone: from "Change" to Replaced, from a row to the next one or else the one before, and from "Set the date" to the item's name. A row that its new date moved keeps it. The undo of a delete gives it to the row that came back.
 - **The first date** of an item with no data has the date alone, empty, and Save, under "Остання заміна" / "Last replacement". It takes no spare.
 
 | Mistake | Ukrainian | English |
 | --- | --- | --- |
-| no date, or not one | Вкажіть дату, як-от 20.12.2026 | Enter a date such as 20.12.2026 |
+| no date, or not one | Вкажіть дату так: 22.12.2026. | Enter the date like this: 22.12.2026. |
 | a day to come | Ця дата ще не настала. Вкажіть сьогоднішню або ранішу. | That day hasn't come yet. Enter today or an earlier one. |
 | a price that is not a number | Вкажіть число, як-от 189,00 | Enter a number such as 189.00 |
 
-The date in the example is today's.
+The date in the example is always the same one: its day is past 12, so it cannot be read as a month. The day the replacement already had is never a mistake, though logged in an earlier time zone it may be the reader's tomorrow.
 
 ### The history in the item
 

@@ -1,14 +1,16 @@
-import { type Supply, isLive } from '@renuix/core';
+import { type Replacement, type Supply, history, isLive } from '@renuix/core';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { useToday } from '../format';
 import { useChangeNotes } from '../home/change-notes';
 import { errorOf, isReadable, isRefused, useReadAgain } from '../home/not-read';
 import type { useMyHome } from '../home/use-home';
+import { ChangeReplacement, SetFirstDate, nameBehind, rowOf } from '../item/change-replacement';
 import { ItemCard, type Shown } from '../item/item-card';
 import { useReplaced } from '../item/use-replaced';
 import { ChangeError, useLate } from '../parts/states';
 import type { LevelSearch } from '../rooms/level';
+import { useOpenForm } from '../shell/forms';
 import { type Group, type Hold, holdOf, successorOf } from './arrange';
 import type { SuppliesSearch } from './supplies';
 
@@ -18,6 +20,9 @@ declare module '@tanstack/react-router' {
     opened?: true;
   }
 }
+
+/** What takes the place of Change once today's replacement is gone. */
+const replacedButton = () => document.querySelector<HTMLElement>('[data-foot] button');
 
 export const title = () => document.querySelector<HTMLElement>('main h1');
 
@@ -111,6 +116,22 @@ export function useOpenItem({
   const againAfter = useReadAgain(home);
   const { replace, failed } = useReplaced(home);
 
+  const openForm = useOpenForm();
+  const change = (replacement: Replacement, instead: () => HTMLElement | null) =>
+    openForm(
+      <ChangeReplacement
+        replacement={replacement}
+        returnTo={(opener) => opener ?? instead() ?? nameBehind()}
+      />,
+    );
+  /** From its row: deleted, the next one takes the focus, or the one before the last. */
+  function changeRow(replacement: Replacement) {
+    const rows = history(home.state, replacement.consumableId).map(({ id }) => id);
+    const at = rows.indexOf(replacement.id);
+    // Its own comes first: a new date may have drawn it anew at another place.
+    change(replacement, () => rowOf(replacement.id) ?? rowOf(rows[at + 1]) ?? rowOf(rows[at - 1]));
+  }
+
   // Back takes a moment, and a second press meanwhile would go back once more.
   const isClosing = useRef(false);
   useEffect(() => {
@@ -143,6 +164,9 @@ export function useOpenItem({
           ))
         }
         onReplaced={(name, onUndone) => replace(last.item, name, onUndone)}
+        onChange={(replacement) => change(replacement, replacedButton)}
+        onSetDate={() => openForm(<SetFirstDate itemId={last.item} />)}
+        onOpen={changeRow}
         onAgain={last.shown.kind === 'failed' ? againAfter(last.shown.error) : undefined}
         onClose={close}
         returnTo={() =>

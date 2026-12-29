@@ -6,14 +6,14 @@ import { LINE, ROW, ROW_CONTROL, ROW_LEAD, ROW_STILL } from './rows';
 
 /** One replacement: in an item the product that was fitted leads, in the History tab the item does. */
 export function HistoryRow({
-  replacement: { date: on, product, price: paid, note },
+  replacement: { id: replacementId, date: on, product, price: paid, note },
   person,
   item,
   ref,
   onOpen,
   'data-show': show,
 }: {
-  replacement: Pick<Replacement, 'date' | 'product' | 'price' | 'note'>;
+  replacement: Pick<Replacement, 'date' | 'product' | 'price' | 'note'> & { id?: string };
   person?: string;
   /** The item's name, in the History tab. */
   item?: string;
@@ -58,6 +58,7 @@ export function HistoryRow({
             aria-labelledby={`${id} ${id}-date`}
             className={ROW_CONTROL}
             data-show={show}
+            data-replacement={replacementId}
             onClick={onOpen}
           >
             {lead}

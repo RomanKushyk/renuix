@@ -59,7 +59,18 @@ export function price(language: Language, { amountMinor, currency }: Price) {
   return money(language, currency, digits, 'narrowSymbol').format(amountMinor / 10 ** digits);
 }
 
-const signOf = (language: Language, { currency }: Price) =>
+/** The same as it is typed into a field: no sign, and no groups, which English parts with a comma. */
+export function amount(language: Language, { amountMinor, currency }: Price) {
+  const digits = currencyDigits(currency);
+  return new Intl.NumberFormat(language, {
+    useGrouping: false,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(amountMinor / 10 ** digits);
+}
+
+/** What a price's currency is written by, as ₴. */
+export const currencySign = (language: Language, currency: string) =>
   money(language, currency, 0, 'narrowSymbol')
     .formatToParts(0)
     .find(({ type }) => type === 'currency')!.value;
@@ -67,7 +78,7 @@ const signOf = (language: Language, { currency }: Price) =>
 /** What was paid in each currency, in whole units. One that would round to 0 keeps its decimals, and
  *  two with one sign, as $ is, are told apart [Navigation and Home]. */
 export function sums(language: Language, paid: readonly Price[]): string[] {
-  const signs = paid.map((sum) => signOf(language, sum));
+  const signs = paid.map(({ currency }) => currencySign(language, currency));
   return paid.map(({ amountMinor, currency }, i) => {
     const digits = currencyDigits(currency);
     const units = amountMinor / 10 ** digits;

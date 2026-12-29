@@ -72,7 +72,7 @@ function LiveForm({ start, say }: { start?: Partial<typeof EMPTY>; say: (said: M
       form={form}
       title={start ? f.change : f.kinds[kind].title}
       name={name}
-      save={start ? s.save : f.add}
+      save={start ? t.save : f.add}
       onSave={(saved) => say({ kind: start ? 'moved' : 'added', name: saved.name, show: nothing })}
       onDelete={start && (() => say({ kind: 'deleted', name, undo: nothing }))}
     >

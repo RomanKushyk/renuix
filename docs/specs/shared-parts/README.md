@@ -124,13 +124,14 @@ The figure over its caption, on a card. It is a link to the list it counts, name
 | --- | --- | --- |
 | Words | "Замінено: Картридж осмосу, ступінь 1" / "Osmosis cartridge, stage 1 replaced" | "Видалено: Мішок пилососа" / "Vacuum bag deleted" |
 | Sign | `check`, 18, in success | none |
-| Stays | 5 seconds | until it is closed, or the next change takes its place |
+| Stays | 5 seconds | until it is closed or the next change is made |
 | Close button | no | yes |
 
 - **A name that a person typed is never bent or put in lower case.** Ukrainian therefore has it after a colon, since "замінено" asks for another case.
 - **Place:** on a phone 16 from the sides and above the tab bar; from 768 in the bottom left corner, 16 from the edges and 400 wide, or 360 while a panel lies over the page, so that it never covers it. On a phone it lies over a sheet's last button, so the sheet can be scrolled until that button is clear of it. (Over an item's card, whose button is pinned, it stands above that button: [*Item card*](../item-card/README.md), *What stays in sight*.)
 - **The 5 seconds wait** while the message is hovered or focused, or the tab is hidden. Replaced has a second way back, its row in history. A delete has none, so it has no time limit.
 - The action is "Повернути" / "Undo". The message is a `status`, so it is announced without taking focus, and Alt + T moves focus to it. While a sheet, a panel or a dialog is open, the message belongs to it for the keyboard and a screen reader.
+- **Refused at once,** the undo of a delete says so in the message itself, "Не вдалося повернути." / "Couldn't undo." with the reason, and "Спробувати ще раз" / "Try again" takes the place of "Повернути": what was deleted may be on no screen. When the server refuses the delete, the message goes, since what it is about is back.
 - The success green is for Replaced alone.
 
 ### Offline, waiting, refused, failed

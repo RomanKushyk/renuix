@@ -34,11 +34,11 @@ export type Shown =
   | { readonly kind: 'failed'; readonly error: string }
   | { readonly kind: 'gone' };
 
-/** The forms the card opens. A control is drawn once its form is there (#87, #91). */
+/** The forms the card opens. A control is drawn once its form is there (#91). */
 export interface Forms {
   readonly onEdit?: () => void;
   /** Of today's replacement. */
-  readonly onChange?: () => void;
+  readonly onChange?: (replacement: Replacement) => void;
   readonly onSetDate?: () => void;
   readonly onOpen?: (replacement: Replacement) => void;
 }
@@ -112,7 +112,7 @@ export function ItemCard({
         <Foot
           isToday={isToday}
           onReplaced={(onUndone) => onReplaced(item.name, onUndone)}
-          onChange={forms.onChange}
+          onChange={forms.onChange && (() => forms.onChange!(replacements[0]!))}
         />
       }
     >
@@ -347,7 +347,8 @@ function Foot({
 }: {
   isToday: boolean;
   onReplaced: (onUndone: () => void) => void;
-} & Pick<Forms, 'onChange'>) {
+  onChange?: () => void;
+}) {
   const words = useT().item;
   const button = useRef<HTMLButtonElement>(null);
   const said = useRef<HTMLSpanElement>(null);

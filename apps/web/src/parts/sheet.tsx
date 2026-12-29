@@ -47,7 +47,7 @@ const EDGE =
 /** What is scrolled behind them, and whether the name is. */
 const NOTHING = { head: false, foot: false, name: false };
 
-interface SheetProps {
+export interface SheetProps {
   holds: 'item' | 'form';
   open: boolean;
   title: string;
@@ -59,8 +59,9 @@ interface SheetProps {
   /** What is pinned to the bottom, such as Replaced. */
   foot?: ReactNode;
   onClose: () => void;
-  /** What takes focus once it is closed, when that is not what opened it. */
-  returnTo?: () => HTMLElement | null;
+  /** What takes focus once it is closed, when that is not what opened it. It is given what did, while
+   *  that is still there. */
+  returnTo?: (opener: HTMLElement | null) => HTMLElement | null;
   children: ReactNode;
 }
 
@@ -114,7 +115,9 @@ export function Sheet({
     if (opener.current?.isConnected && opener.current !== document.body)
       lastOpener.current = opener.current;
     // What has taken focus meanwhile keeps it.
-    const target = opener.current && (returnTo ? returnTo() : lastOpener.current);
+    const last = lastOpener.current;
+    const isThere = last instanceof HTMLElement && last.isConnected;
+    const target = opener.current && (returnTo ? returnTo(isThere ? last : null) : last);
     if (document.activeElement === document.body && target instanceof HTMLElement)
       target.focus({ preventScroll: true });
     opener.current = null;

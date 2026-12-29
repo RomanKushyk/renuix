@@ -5,6 +5,7 @@ import {
   optional,
   typedCount,
   typedDate,
+  typedDateOr,
   typedFactor,
   typedName,
   typedPrice,
@@ -112,6 +113,16 @@ describe('a typed date', () => {
       vi.setSystemTime(new Date('2026-12-29T22:00:00Z'));
       expect(read(typedDate, '30.12.2026')).toEqual({ value: '2026-12-30' });
     });
+  });
+});
+
+describe('a typed date that may be left as it was', () => {
+  it('is taken though it has not come here yet, when it is the one that was there', () => {
+    clockAt('2026-12-22T10:00:00Z', 'UTC');
+    expect(read(typedDateOr('2026-12-23'), '23.12.2026')).toEqual({ value: '2026-12-23' });
+    expect(read(typedDateOr('2026-12-23'), '24.12.2026')).toEqual(refused('date.inFuture'));
+    expect(read(typedDateOr('2026-12-23'), '')).toEqual(refused('date'));
+    expect(read(typedDateOr('2026-12-23'), '1.12.2026')).toEqual({ value: '2026-12-01' });
   });
 });
 

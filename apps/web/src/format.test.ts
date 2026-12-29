@@ -1,6 +1,7 @@
 import type { Price } from '@renuix/core';
 import { describe, expect, it } from 'vitest';
-import { date, factor, percent, price, shopName, sums } from './format';
+import { date, factor, percent, price, shopName, sums, amount, currencySign } from './format';
+import { typedPrice } from './typed';
 import type { Language } from './i18n/messages';
 
 /** `Intl` parts its groups and signs with no-break spaces. */
@@ -36,6 +37,26 @@ describe('price', () => {
       '1 500,00 Ft',
       'Ft 1,500.00',
     ]);
+  });
+});
+
+describe('a price in a field', () => {
+  it.each([
+    ['uk', { amountMinor: 114900, currency: 'UAH' }, '1149,00'],
+    ['en', { amountMinor: 114900, currency: 'UAH' }, '1149.00'],
+    ['en', { amountMinor: 5, currency: 'EUR' }, '0.05'],
+    ['uk', { amountMinor: 189, currency: 'JPY' }, '189'],
+    ['en', { amountMinor: 1234567, currency: 'KWD' }, '1234.567'],
+  ] as const)('is written in %s as it is typed, and read back the same', (language, paid, text) => {
+    expect(amount(language, paid)).toBe(text);
+    expect(typedPrice(paid.currency).parse(text)).toEqual(paid);
+  });
+});
+
+describe('currencySign', () => {
+  it('is the short sign of a currency', () => {
+    expect(currencySign('uk', 'UAH')).toBe('₴');
+    expect(currencySign('en', 'EUR')).toBe('€');
   });
 });
 

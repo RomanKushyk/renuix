@@ -1,6 +1,6 @@
 import { CoefficientSchema, HomeSchema, ReplacementSchema, currencyDigits } from '@renuix/core';
 import * as z from 'zod';
-import { today } from './format';
+import { date, today } from './format';
 import type { Dict } from './i18n/messages';
 import { refusalOf } from './parts/refusals';
 
@@ -24,6 +24,12 @@ const held = <Value>(schema: z.ZodType<Value>, value: unknown, otherwise: string
   return result.success ? { value: result.data } : otherwise;
 };
 
+/** What another of these makes of the same text. */
+const readBy = <Value>(schema: z.ZodType<Value, string>, text: string) => {
+  const result = schema.safeParse(text);
+  return result.success ? { value: result.data } : result.error.issues[0]!.message;
+};
+
 export const typedName = typed((text) => held(HomeSchema.shape.name, text, 'name'));
 
 /** With dots alone: 01/02/2026 is one day in Kyiv and another in New York. Core takes any day that has
@@ -35,6 +41,11 @@ export const typedDate = typed((text) => {
   const result = held(DAY, iso, 'date.yearZero');
   return typeof result !== 'string' && iso > today() ? 'date.inFuture' : result;
 });
+
+/** The same, and the day that was there is taken as it is: logged in an earlier time zone, it may be
+ *  the person's own tomorrow. */
+export const typedDateOr = (kept: string) =>
+  typed((text) => (text === date(kept) ? { value: kept } : readBy(typedDate, text)));
 
 /** A comma or a point is the decimal sign, a space parts the thousands. The digits are joined as text,
  *  so no sum passes through a fraction. */
@@ -59,11 +70,7 @@ export const typedCount = typed((text) =>
 
 /** A field that may be left empty. */
 export const optional = <Value>(schema: z.ZodType<Value, string>) =>
-  typed<Value | undefined>((text) => {
-    if (!text) return { value: undefined };
-    const result = schema.safeParse(text);
-    return result.success ? { value: result.data } : result.error.issues[0]!.message;
-  });
+  typed<Value | undefined>((text) => (text ? readBy(schema, text) : { value: undefined }));
 
 const isMistake = (t: Dict, key: string): key is keyof Dict['mistake'] =>
   Object.hasOwn(t.mistake, key);

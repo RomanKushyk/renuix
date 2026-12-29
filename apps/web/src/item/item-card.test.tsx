@@ -495,7 +495,9 @@ describe('the history in the card', () => {
     expect(rows[3]!.textContent).toContain('Replaced');
     expect(rows[3]!.textContent).not.toContain('Bagco');
     expect(within(card).queryByRole('button', { name: 'All 12 replacements' })).toBeNull();
-    await waitFor(() => expect(document.activeElement).toBe(rowsOf(card)[3]));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(rowsOf(card)[3]!).getByRole('button')),
+    );
   });
 
   it('has no button to open more when there are three or fewer', async () => {
@@ -599,14 +601,14 @@ describe('Replaced', () => {
   });
 
   it.each([360, 1440])(
-    'gives focus to "Replaced today" after the press, and back to Replaced after Undo, at %i',
+    'gives focus to Change after the press, and back to Replaced after Undo, at %i',
     async (width) => {
       const user = person();
       const { card } = await openCard('Filter', itemAt(FILTER), width);
       act(() => replacedButton(card).focus());
       await user.keyboard('{Enter}');
-      const done = await within(card).findByText('Replaced today');
-      await waitFor(() => expect(document.activeElement).toBe(done));
+      const change = await within(card).findByRole('button', { name: 'Change' });
+      await waitFor(() => expect(document.activeElement).toBe(change));
 
       const undo = await undoButton();
       act(() => undo.focus());
@@ -749,25 +751,11 @@ describe('an item with no data', () => {
   );
 });
 
-describe('the controls whose forms come later', () => {
-  it('are not in the app: no Change, Edit or Set the date, and no history row that is a button', async () => {
-    await open('/supplies');
-    press(await rowLink('Bulb'));
-    const replacedToday = await cardOf('Bulb');
-    expect(within(replacedToday).getByText('Replaced today')).toBeTruthy();
-    const rows = rowsOf(replacedToday);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]!.textContent).toContain('L-9');
-    rows.forEach((row) => expect(within(row).queryByRole('button')).toBeNull());
-    for (const name of ['Change', 'Edit'])
-      expect(within(replacedToday).queryByRole('button', { name })).toBeNull();
-
-    press(linkOf('Battery'));
-    const noData = await cardOf('Battery');
-    expect(within(noData).getByText(QUESTION)).toBeTruthy();
-    expect(within(noData).getByRole('button', { name: 'Replaced' })).toBeTruthy();
-    for (const name of ['Set the date', 'Edit'])
-      expect(within(noData).queryByRole('button', { name })).toBeNull();
+describe('the control whose form comes later', () => {
+  it('is not in the app: no Edit', async () => {
+    const { card } = await openCard('Bulb', itemAt(BULB));
+    expect(within(card).getByRole('button', { name: 'Change' })).toBeTruthy();
+    expect(within(card).queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 });
 

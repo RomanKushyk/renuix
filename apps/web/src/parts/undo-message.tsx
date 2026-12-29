@@ -6,6 +6,7 @@ import { IconButton } from './button';
 import { Icon } from './icon';
 import { LinkButton } from './link';
 import { useOpenModals } from './open-modals';
+import { ChangeError } from './states';
 
 /** How long Replaced can be undone here; its row in history undoes it later (R-REPL-2). What was added
  *  or moved out of sight is shown for as long. */
@@ -17,6 +18,8 @@ export interface Undoable {
   /** As the person typed it. */
   readonly name: string;
   readonly undo: () => void;
+  /** Why the undo was refused at once: said here, since what it is about may be on no screen. */
+  readonly error?: string;
 }
 
 /** Something that landed out of sight [Forms and organising, After Save]. */
@@ -84,6 +87,14 @@ function Bar({
 }) {
   const t = useT();
   const { kind, name } = message;
+  const error = 'error' in message ? message.error : undefined;
+  const act = () => {
+    if (!open) return;
+    // Closed first: what the press does may have a message of its own.
+    onClose();
+    if ('undo' in message) message.undo();
+    else message.show();
+  };
   const waits = kind === 'deleted' || kind === 'unsaved';
   const bar = useRef<HTMLDivElement | null>(null);
   const before = useRef<HTMLElement | null>(null);
@@ -165,20 +176,16 @@ function Bar({
     >
       <span className="flex flex-[1_1_10rem] items-center gap-12 py-12">
         {kind === 'replaced' && <Icon of={Check} size={18} className="text-success" />}
-        <span className="wrap-anywhere">{t.undo[kind](name)}</span>
+        {error ? (
+          <ChangeError change="undone" error={error} onStep={act} />
+        ) : (
+          <span className="wrap-anywhere">{t.undo[kind](name)}</span>
+        )}
       </span>
       <span className="ml-auto flex min-h-[44px] items-center gap-12">
-        <LinkButton
-          onClick={() => {
-            if (!open) return;
-            // Closed first: what the press does may have a message of its own.
-            onClose();
-            if ('undo' in message) message.undo();
-            else message.show();
-          }}
-        >
-          {'undo' in message ? t.undo.action : t.undo.show}
-        </LinkButton>
+        {!error && (
+          <LinkButton onClick={act}>{'undo' in message ? t.undo.action : t.undo.show}</LinkButton>
+        )}
         {waits && (
           <span className="-mr-12 flex">
             <IconButton icon={X} label={t.close} onClick={onClose} />

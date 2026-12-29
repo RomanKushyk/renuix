@@ -1,7 +1,9 @@
 import {
   type HomeState,
   type Op,
+  type Replacement,
   apply,
+  history,
   replaced,
   send,
   startClock,
@@ -9,19 +11,18 @@ import {
   toFit,
   undoReplaced,
 } from '@renuix/core';
-import { Trash2 } from 'lucide-react';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ComponentProps, type ReactNode, useMemo, useState } from 'react';
 import { date } from './format';
 import type { Dict } from './i18n/messages';
 import { useT } from './i18n/use-t';
 import { ItemCard, type Shown } from './item/item-card';
+import { type Answer, FirstDateForm, ReplacementForm } from './item/replacement-form';
 import { Button } from './parts/button';
-import { Field } from './parts/field';
 import { ItemRow } from './parts/item-row';
 import { Rows } from './parts/rows';
-import { Sheet } from './parts/sheet';
 import { ChangeError, Waiting } from './parts/states';
-import { type Undoable, UndoMessage } from './parts/undo-message';
+import { type Message, UndoMessage, follows } from './parts/undo-message';
+import { WithForms, useOpenForm } from './shell/forms';
 import { Section, TODAY } from './specimen-parts';
 
 const idOf = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -141,8 +142,23 @@ function homeOf(writes: readonly Write[]): HomeState {
 
 type State = keyof Dict['specimen']['cardStates'];
 
-/** The item card with every control it has, live, in each condition and state [Item card]. */
+/** The item card with every control it has, live, in each condition and state, and the form of a
+ *  replacement in each of its variants [Item card]. */
 export function SpecimenCard() {
+  const [message, setMessage] = useState<Message>();
+  const say = (next: Message) => setMessage((was) => follows(was, next));
+  return (
+    <WithForms say={say}>
+      <LiveCard say={say} />
+      <UndoMessage message={message} onClose={() => setMessage(undefined)} />
+    </WithForms>
+  );
+}
+
+const TAKEN: Answer = { ok: true };
+const REFUSED: Answer = { ok: false, error: 'op.stampAhead' };
+
+function LiveCard({ say }: { say: (message: Message) => void }) {
   const t = useT();
   const s = t.specimen;
   const [own, setOwn] = useState<readonly Write[]>([]);
@@ -151,14 +167,75 @@ export function SpecimenCard() {
 
   const [opened, setOpened] = useState<{ itemId: string; as?: State }>();
   const [isOpen, setOpen] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [message, setMessage] = useState<Undoable>();
+  const openForm = useOpenForm();
   const open = (itemId: string, as?: State) => {
     setOpened({ itemId, as });
     setOpen(true);
   };
-  const edit = () => setEditing(true);
   const nothing = () => {};
+  const write = (made: Write) => {
+    setOwn((before) => [...before, made]);
+    return TAKEN;
+  };
+
+  /** `given` is what a variant has of its own. */
+  const change = (
+    replacement: Replacement,
+    given: Partial<ComponentProps<typeof ReplacementForm>> = {},
+  ) => {
+    const { id: replacementId } = replacement;
+    openForm(
+      <ReplacementForm
+        replacement={replacement}
+        currency="UAH"
+        onSave={(changed) =>
+          write((base) => ({
+            ...base,
+            op: 'replacement.edit',
+            replacementId,
+            fields: { ...changed },
+          }))
+        }
+        onDelete={() => {
+          say({
+            kind: 'deleted',
+            name: t.replacement.of(date(replacement.date)),
+            undo: () => write((base) => ({ ...base, op: 'replacement.restore', replacementId })),
+          });
+          return write((base) => ({ ...base, op: 'replacement.delete', replacementId }));
+        }}
+        {...given}
+      />,
+    );
+  };
+  const setFirstDate = (consumableId: string) => {
+    const replacementId = crypto.randomUUID();
+    openForm(
+      <FirstDateForm
+        onSave={(on) =>
+          write((base, before) =>
+            replaced(before, {
+              ...base,
+              replacementId,
+              consumableId,
+              doneBy: HOME,
+              date: on,
+              takeSpare: false,
+            }),
+          )
+        }
+      />,
+    );
+  };
+  const [first] = list;
+  const { id: ofItem, name: named } = first!.consumable;
+  const newest = history(state, ofItem)[0];
+  const variants: Record<keyof Dict['specimen']['formVariants'], () => void> = {
+    fromHistory: () => change(newest!, { item: { id: ofItem, name: named, gone: false } }),
+    ofDeleted: () => change(newest!, { item: { id: ofItem, name: named, gone: true } }),
+    unknown: () => change({ ...newest!, product: {} }),
+    refused: () => change(newest!, { onSave: () => REFUSED, onDelete: () => REFUSED }),
+  };
 
   const others: Partial<Record<State, Shown>> = {
     loading: { kind: 'loading' },
@@ -175,7 +252,7 @@ export function SpecimenCard() {
     const log = (base: Pick<Op, 'id' | 'stamp'>, before: HomeState) =>
       replaced(before, { ...base, replacementId, consumableId: itemId, doneBy: HOME, date: TODAY });
     setOwn([...own, log]);
-    setMessage({
+    say({
       kind: 'replaced',
       name,
       undo: () => {
@@ -212,9 +289,18 @@ export function SpecimenCard() {
                 key={as}
                 variant="secondary"
                 label={s.cardStates[as]}
-                onClick={() => open(list[0]!.consumable.id, as)}
+                onClick={() => open(ofItem, as)}
               />
             ))}
+            {newest &&
+              (Object.keys(variants) as (keyof typeof variants)[]).map((variant) => (
+                <Button
+                  key={variant}
+                  variant="secondary"
+                  label={s.formVariants[variant]}
+                  onClick={variants[variant]}
+                />
+              ))}
           </div>
         </div>
         {opened && (
@@ -227,43 +313,13 @@ export function SpecimenCard() {
             note={opened.as && notes[opened.as]}
             onReplaced={(name, onUndone) => replace(opened.itemId, name, onUndone)}
             onClose={() => setOpen(false)}
-            onEdit={edit}
-            onChange={edit}
-            onSetDate={edit}
-            onOpen={edit}
+            onEdit={nothing}
+            onChange={change}
+            onSetDate={() => setFirstDate(opened.itemId)}
+            onOpen={change}
           />
         )}
       </div>
-      <Sheet
-        holds="form"
-        open={editing}
-        title={s.editReplacement}
-        onClose={() => setEditing(false)}
-      >
-        <form
-          className="mt-12 flex flex-col gap-16"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setEditing(false);
-          }}
-        >
-          <Field label={s.fields.date} defaultValue={date(TODAY)} />
-          <Field label={s.fields.fitted} defaultValue="PP-10-5M" />
-          <Field label={s.fields.note} />
-          <Button type="submit" label={s.save} />
-          <Button
-            variant="plain"
-            icon={Trash2}
-            label={t.delete}
-            onClick={() => {
-              setMessage({ kind: 'deleted', name: s.items.osmosis, undo: nothing });
-              setEditing(false);
-              setOpen(false);
-            }}
-          />
-        </form>
-      </Sheet>
-      <UndoMessage message={message} onClose={() => setMessage(undefined)} />
     </Section>
   );
 }
