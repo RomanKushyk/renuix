@@ -8,6 +8,7 @@ import { useChanged, useShowUndo } from '../shell/undo';
 import { type Answer, type Changed, FirstDateForm, ReplacementForm } from './replacement-form';
 
 type Home = ReturnType<typeof useMyHome>;
+export type Over = ComponentProps<typeof ReplacementForm>['item'];
 
 /** A text the server could never store is refused at once, and the op says in which field it is. */
 function write(home: Home, make: Parameters<Home['change']>[0]): Answer {
@@ -17,9 +18,16 @@ function write(home: Home, make: Parameters<Home['change']>[0]): Answer {
   return { ...done, field: OpSchema.safeParse(op).error?.issues[0]?.path.at(-1) };
 }
 
-/** Its row in the card that is open, which is a button. */
+/** Its row in the card that is open or in the History tab, which is a button. */
 export const rowOf = (id: string | undefined) =>
   document.querySelector<HTMLElement>(`[data-replacement="${id}"]`);
+
+/** The row that takes the focus of one that was opened from `rows`: its own first, since a new date may
+ *  have drawn it anew at another place, or the next one once it is gone, or the one before the last. */
+export function rowLeft(rows: readonly string[], id: string) {
+  const at = rows.indexOf(id);
+  return rowOf(id) ?? rowOf(rows[at + 1]) ?? rowOf(rows[at - 1]);
+}
 
 /** What takes focus when what opened a form is gone: the name in the card under it, or the screen's. */
 export const nameBehind = () =>
@@ -125,12 +133,13 @@ export function SetFirstDate({ itemId, typed }: { itemId: string; typed?: string
   );
 }
 
-/** The form a refused change was made in, with what was typed; undefined where it was made in none. */
-export function formFor(op: Op, state: HomeState) {
+/** The form a refused change was made in, with what was typed; undefined where it was made in none.
+ *  `item` is named over it where no card is under it. */
+export function formFor(op: Op, state: HomeState, item?: Over) {
   if (op.op === 'replacement.edit') {
     const kept = state.replacements[op.replacementId];
     return kept && !kept.deleted ? (
-      <ChangeReplacement replacement={kept.value} typed={op.fields} />
+      <ChangeReplacement replacement={kept.value} typed={op.fields} item={item} />
     ) : undefined;
   }
   if (op.op !== 'replacement.log') return undefined;

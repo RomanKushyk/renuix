@@ -329,6 +329,18 @@ export function SpecimenParts() {
                   price: { amountMinor: 9600, currency: 'UAH' },
                 }}
                 person={s.people.taras}
+                gone
+                onOpen={() => {}}
+              />
+              <HistoryRow
+                item={s.items.battery}
+                replacement={{
+                  date: '2026-05-04',
+                  product: { partNumber: 'CR123A' },
+                  price: { amountMinor: 32000, currency: 'UAH' },
+                }}
+                gone
+                counts={false}
                 onOpen={() => {}}
               />
               {/* Browsers disagree on the forint's decimals, so this row shows ours win [Prices]. */}

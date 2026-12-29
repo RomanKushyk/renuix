@@ -27,6 +27,18 @@ export const native = ({
   onClick: busy ? (event: { preventDefault(): void }) => event.preventDefault() : onClick,
 });
 
+const LOOK = `${CONTROL} min-h-48 gap-8 rounded-[12px] px-20 py-8 text-row`;
+
+/** A secondary button that leads to another screen, and so is a link. */
+export const ButtonLink = ({
+  label,
+  ...rest
+}: Omit<ComponentProps<'a'>, 'className' | 'children'> & { label: string }) => (
+  <a {...rest} className={`${LOOK} ${VARIANTS.secondary}`}>
+    {label}
+  </a>
+);
+
 /** There is no disabled look: pressed too early, a button's form says what is missing. */
 export function Button({
   variant = 'filled',
@@ -41,10 +53,7 @@ export function Button({
 }) {
   const { busy } = rest;
   return (
-    <button
-      {...native(rest)}
-      className={`${CONTROL} min-h-48 gap-8 rounded-[12px] px-20 py-8 text-row ${VARIANTS[variant]}`}
-    >
+    <button {...native(rest)} className={`${LOOK} ${VARIANTS[variant]}`}>
       {icon && <Icon of={busy ? LoaderCircle : icon} size={18} className={busy ? 'spinner' : ''} />}
       {/* With no icon the spinner takes the label's place, which still holds the width and the name. */}
       <span className={busy && !icon ? 'opacity-0' : ''}>{label}</span>

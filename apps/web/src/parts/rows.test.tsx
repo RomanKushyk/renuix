@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { type Consumable, wear } from '@renuix/core';
+import { type Consumable, type Replacement, wear } from '@renuix/core';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HistoryRow } from './history-row';
@@ -160,5 +160,93 @@ describe('a history row', () => {
   it('with no product says it was replaced', () => {
     show(undefined, {} as never);
     expect(lead().textContent).toBe('Replaced');
+  });
+
+  describe('in the History tab, of an item that was deleted', () => {
+    const UAH189 = { amountMinor: 18_900, currency: 'UAH' };
+    const BOSCH = { brand: 'Bosch', partNumber: 'VB-30' };
+    const row = (
+      props: { gone?: boolean; counts?: boolean; person?: string },
+      product: Replacement['product'] = BOSCH,
+      paid?: Replacement['price'],
+    ) =>
+      render(
+        <ul>
+          <HistoryRow
+            item="Cartridge"
+            replacement={{ date: '2026-06-02', product, price: paid }}
+            onOpen={() => {}}
+            {...props}
+          />
+        </ul>,
+      );
+    const struck = () => screen.getByText('Cartridge').closest('.line-through');
+
+    it('has its name crossed out, and no more than that, and is still named by it and the day', () => {
+      row({ gone: true });
+      expect(struck()).not.toBeNull();
+      expect(screen.getByText('02.06.2026').closest('.line-through')).toBeNull();
+      expect(screen.getByText(/VB-30/).closest('.line-through')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Cartridge 02.06.2026' })).toBe(lead());
+      expect(lead().textContent).toBe('Cartridge');
+    });
+
+    it.each([
+      ['after the product', BOSCH, undefined, 'Bosch VB-30 · item deleted'],
+      [
+        'after the product, and before a person',
+        BOSCH,
+        'Olia',
+        'Bosch VB-30 · item deleted · Olia',
+      ],
+      ['alone, with no product named', {}, undefined, 'item deleted'],
+      ['before a person, with no product named', {}, 'Olia', 'item deleted · Olia'],
+    ])(
+      'says in the small line that it is deleted, since a line through a word is not read out: %s',
+      (_, product, person, small) => {
+        row({ gone: true, person }, product);
+        // The name, the day and then the small line, as with any row of this tab.
+        expect(screen.getByRole('listitem').textContent).toBe(`Cartridge02.06.2026${small}`);
+      },
+    );
+
+    it('has no line through the name and no such words when it is not deleted', () => {
+      row({ person: 'Olia' });
+      expect(document.querySelector('.line-through')).toBeNull();
+      expect(screen.getByRole('listitem').textContent).toBe(
+        'Cartridge02.06.2026Bosch VB-30 · Olia',
+      );
+    });
+
+    it('has a price that was taken out of the spending in <s>, and says so in hidden words after it', () => {
+      row({ gone: true, counts: false }, BOSCH, UAH189);
+      expect(document.querySelectorAll('s')).toHaveLength(1);
+      expect(document.querySelector('s')!.textContent).toBe('₴189.00');
+      const words = screen.getByText('not in spending');
+      // Outside the <s>, or a reader that skips what is struck would skip them too.
+      expect(words.closest('s')).toBeNull();
+      expect(words.closest('.sr-only')).not.toBeNull();
+      expect(
+        document.querySelector('s')!.compareDocumentPosition(words) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      // The words are not in the name of the button, which has only the item and the day.
+      expect(screen.getByRole('button', { name: 'Cartridge 02.06.2026' })).toBe(lead());
+    });
+
+    it.each([
+      ['says nothing of a price that counts', { gone: true }, UAH189],
+      ['says nothing of one that counts, whatever is said', { gone: true, counts: true }, UAH189],
+      [
+        'has nothing to cross out where there is no price',
+        { gone: true, counts: false },
+        undefined,
+      ],
+    ])('%s', (_, props, paid) => {
+      row(props, BOSCH, paid);
+      expect(document.querySelector('s')).toBeNull();
+      expect(screen.queryByText('not in spending')).toBeNull();
+      expect(screen.getByRole('listitem').textContent).toContain(paid ? '₴189.00' : 'VB-30');
+    });
   });
 });

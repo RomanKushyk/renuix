@@ -46,12 +46,15 @@ export function SpecimenLists() {
     ...SUPPLIES.map(({ item }) => ({ value: item as string, label: s.places[item][0]! })),
   ];
   const items = [
-    { value: ALL, label: s.thing.all },
+    { value: ALL, label: t.history.item.all },
     ...SUPPLIES.map(({ item }) => ({ value: item as string, label: s.items[item] })),
   ];
-  const years = [{ value: ALL, label: s.year.all }, ...YEARS.map((y) => ({ value: y, label: y }))];
+  const years = [
+    { value: ALL, label: t.history.year.all },
+    ...YEARS.map((y) => ({ value: y, label: y })),
+  ];
   const groupings = Object.entries(words.by).map(([value, label]) => ({ value, label }));
-  const periods = Object.entries(s.periods).map(([value, label]) => ({ value, label }));
+  const periods = Object.entries(t.history.by).map(([value, label]) => ({ value, label }));
   /** The tag of a select, once it narrows the list. */
   const tag = (
     key: string,
@@ -204,9 +207,9 @@ export function SpecimenLists() {
             }}
             grouping={<Grouping value={period} options={periods} onChange={setPeriod} />}
           >
-            <Select label={s.year.name} value={year} options={years} onChange={setYear} />
+            <Select label={t.history.year.name} value={year} options={years} onChange={setYear} />
             <Select label={words.room.name} value={room} options={rooms} onChange={setRoom} />
-            <Select label={s.thing.name} value={item} options={items} onChange={setItem} />
+            <Select label={t.history.item.name} value={item} options={items} onChange={setItem} />
           </Filters>
         </Shown>
       </Section>

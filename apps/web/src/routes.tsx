@@ -12,6 +12,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import * as z from 'zod';
 import { FirstHome } from './first-home/first-home';
+import { HistoryScreen } from './history/history';
 import { HomeScreen } from './home/home';
 import { useMyHome } from './home/use-home';
 import type { Dict } from './i18n/messages';
@@ -273,7 +274,9 @@ const historyRoute = createRoute({
     about: id,
     by: oneOf('month'),
   }),
-  component: titled((t) => t.nav.history),
+  component: function HistoryOfHome() {
+    return <HistoryScreen search={historyRoute.useSearch()} />;
+  },
 });
 
 const homeRoute = createRoute({

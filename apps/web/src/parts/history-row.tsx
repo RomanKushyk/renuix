@@ -1,5 +1,5 @@
 import type { Replacement } from '@renuix/core';
-import { type Ref, useId } from 'react';
+import { Fragment, type Ref, useId } from 'react';
 import { date, price } from '../format';
 import { useLanguage, useT } from '../i18n/use-t';
 import { LINE, ROW, ROW_CONTROL, ROW_LEAD, ROW_STILL } from './rows';
@@ -9,6 +9,8 @@ export function HistoryRow({
   replacement: { id: replacementId, date: on, product, price: paid, note },
   person,
   item,
+  gone = false,
+  counts = true,
   ref,
   onOpen,
   'data-show': show,
@@ -17,6 +19,10 @@ export function HistoryRow({
   person?: string;
   /** The item's name, in the History tab. */
   item?: string;
+  /** The item was deleted. */
+  gone?: boolean;
+  /** False once its price was taken out of the spending. */
+  counts?: boolean;
   /** The row takes focus itself when it is no button. */
   ref?: Ref<HTMLLIElement>;
   /** Opens its form; with none the row is no button. */
@@ -40,8 +46,12 @@ export function HistoryRow({
       )}
     </>
   );
-  const under = item ? fitted : undefined;
-  const lead = item ?? (fitted || t.history.replaced);
+  // A line through a word is not read out, so what it means is said too [Item card].
+  const small = [item && fitted, gone && t.history.itemDeleted, person].filter(Boolean);
+  const name = item ?? (fitted || t.history.replaced);
+  const lead = gone ? <span className="text-muted line-through">{name}</span> : name;
+  // On a phone the item has the line to itself, and the date goes under it.
+  const line = item ? 'max-wide:basis-full' : '';
 
   return (
     <li
@@ -56,7 +66,7 @@ export function HistoryRow({
             type="button"
             id={id}
             aria-labelledby={`${id} ${id}-date`}
-            className={ROW_CONTROL}
+            className={`${ROW_CONTROL} ${line}`}
             data-show={show}
             data-replacement={replacementId}
             onClick={onOpen}
@@ -64,20 +74,34 @@ export function HistoryRow({
             {lead}
           </button>
         ) : (
-          <span className={ROW_LEAD}>{lead}</span>
+          <span className={`${ROW_LEAD} ${line}`}>{lead}</span>
         )}
         <span id={`${id}-date`} className="font-data text-body text-muted">
           {date(on)}
         </span>
       </div>
-      {(under || person || paid) && (
+      {(small.length > 0 || paid) && (
         <div className={`${LINE} mt-4 text-small text-muted`}>
           <span className="wrap-anywhere">
-            {under}
-            {under && person && ' · '}
-            {person}
+            {small.map((part, i) => (
+              <Fragment key={i}>
+                {i > 0 && ' · '}
+                {part}
+              </Fragment>
+            ))}
           </span>
-          {paid && <span className="font-data">{price(language, paid)}</span>}
+          {paid && (
+            <span className="font-data">
+              {counts ? (
+                price(language, paid)
+              ) : (
+                <>
+                  <s>{price(language, paid)}</s>
+                  <span className="sr-only"> {t.history.notCounted}</span>
+                </>
+              )}
+            </span>
+          )}
         </div>
       )}
       {note && <p className="mt-4 text-small wrap-anywhere text-muted">{note}</p>}

@@ -62,6 +62,13 @@ export const en = {
     name: 'History',
     all: (replacements: number) => `All ${enReplacements(replacements)}`,
     itemDeleted: 'item deleted',
+    /** Said of a room among others of its name. */
+    roomDeleted: 'deleted',
+    /** Read out after a price that is crossed out. */
+    notCounted: 'not in spending',
+    year: { name: 'Year', all: 'All years' },
+    item: { name: 'Item', all: 'All items' },
+    by: { year: 'By year', month: 'By month' },
   },
   /** The form of one, and of the first [Item card]. */
   replacement: {
@@ -300,6 +307,12 @@ export const en = {
       next: (name: string) => `Next replacement: ${name}, `,
       action: 'Show all',
     },
+    noReplacements: {
+      title: 'Your replacements will be here',
+      text: 'Press Replaced on an item, and it will show here.',
+    },
+    /** The rest is said as of items. */
+    noSuchReplacements: 'No such replacements',
     noMatch: {
       title: 'No such items',
       text: 'Remove a filter to see more.',
@@ -357,8 +370,6 @@ export const en = {
     groupHeading: 'Group heading',
     navRow: 'Row that leads to a screen',
     gone: 'No longer here',
-    year: { name: 'Year', all: 'All years' },
-    thing: { name: 'Item', all: 'All items' },
     coefficients: { water: 'Hard water', people: 'Four people' },
     product: 'Foamed polypropylene 5 µm',
     cardStates: {
@@ -375,7 +386,6 @@ export const en = {
       unknown: 'Form: product not known',
       refused: 'Form: refused',
     },
-    periods: { year: 'By year', month: 'By month' },
     people: { olia: 'Olia', taras: 'Taras' },
     items: {
       battery: 'Smoke detector battery',
@@ -506,6 +516,11 @@ export const uk: Dict = {
     name: 'Історія',
     all: (replacements) => `Усі ${ukReplacements(replacements)}`,
     itemDeleted: 'річ видалено',
+    roomDeleted: 'видалено',
+    notCounted: 'не у витратах',
+    year: { name: 'Рік', all: 'Усі роки' },
+    item: { name: 'Річ', all: 'Усі речі' },
+    by: { year: 'За роками', month: 'За місяцями' },
   },
   replacement: {
     title: 'Змінити заміну',
@@ -734,6 +749,11 @@ export const uk: Dict = {
       next: (name) => `Найближча заміна: ${name}, `,
       action: 'Показати всі',
     },
+    noReplacements: {
+      title: 'Тут буде історія замін',
+      text: "Натисніть «Замінено» на картці речі, і заміна з'явиться тут.",
+    },
+    noSuchReplacements: 'Таких замін немає',
     noMatch: {
       title: 'Таких речей немає',
       text: 'Приберіть один із фільтрів, щоб побачити більше.',
@@ -791,8 +811,6 @@ export const uk: Dict = {
     groupHeading: 'Заголовок групи',
     navRow: 'Рядок, що веде на екран',
     gone: 'Уже немає',
-    year: { name: 'Рік', all: 'Усі роки' },
-    thing: { name: 'Річ', all: 'Усі речі' },
     coefficients: { water: 'Жорстка вода', people: 'Четверо людей' },
     product: 'Вспінений поліпропілен 5 мкм',
     cardStates: {
@@ -809,7 +827,6 @@ export const uk: Dict = {
       unknown: 'Форма: виріб невідомий',
       refused: 'Форма: відхилено',
     },
-    periods: { year: 'За роками', month: 'За місяцями' },
     people: { olia: 'Оля', taras: 'Тарас' },
     items: {
       battery: 'Батарейка датчика диму',

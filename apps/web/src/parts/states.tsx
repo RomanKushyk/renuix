@@ -176,6 +176,22 @@ export const RowShapes = () => (
   </Rows>
 );
 
+/** The same for the replacements of the History tab. */
+export const HistoryShapes = () => (
+  <Rows>
+    {NAMES.map((name, i) => (
+      <li key={name} className="p-16">
+        <div className="breathe">
+          <Shapes line="row" height="h-16" left={name} right="w-[22%]" />
+          <div className="mt-4">
+            <Shapes line="small" height="h-12" left={PLACES[i]!} right="w-[16%]" />
+          </div>
+        </div>
+      </li>
+    ))}
+  </Rows>
+);
+
 /** A first visit alone: a list that is being refreshed keeps its rows. `children` are the shapes of
  *  what is no list of items. */
 export function Loading({ children }: { children?: ReactNode }) {

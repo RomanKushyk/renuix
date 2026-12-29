@@ -275,14 +275,19 @@ export function useHome(homeId: string) {
     change: (write: (base: { id: string; stamp: Stamp }, state: HomeState) => Op) =>
       outbox.change(viewsNow(queryClient, homeId), write),
 
-    /** What there is to say of a thing's changes, the first of them: the rest may follow from it. */
-    said(about: string): Unsaved | { op: Op; waiting: true } | null {
-      const refused = box.refused.find((other) => other.about === about);
+    /** What there is to say of a thing's changes, the first of them: the rest may follow from it.
+     *  `kinds` are the only ones a screen has to say, or one it leaves out would hide them. */
+    said(about: string, kinds?: readonly Op['op'][]): Unsaved | { op: Op; waiting: true } | null {
+      const isSaid = (op: Op) => !kinds || kinds.includes(op.op);
+      const refused = box.refused.find((other) => other.about === about && isSaid(other.op));
       if (refused) return refused;
       // A home in the list is stored, though the answer that said so was lost.
       const unsent = box.changes.find(
         ({ op, storedAt, about: thing }) =>
-          storedAt === undefined && thing === about && !(op.op === 'home.create' && enabled),
+          storedAt === undefined &&
+          thing === about &&
+          isSaid(op) &&
+          !(op.op === 'home.create' && enabled),
       );
       if (!unsent) return null;
       const { op } = unsent;

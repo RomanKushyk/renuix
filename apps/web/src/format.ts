@@ -69,15 +69,23 @@ export function amount(language: Language, { amountMinor, currency }: Price) {
   }).format(amountMinor / 10 ** digits);
 }
 
+/** The month a day is in, 2026-08-29 as "August 2026". Ukrainian's own format for the two adds "р." */
+export function month(language: Language, iso: string) {
+  const name = new Intl.DateTimeFormat(language, { month: 'long', timeZone: 'UTC' }).format(
+    new Date(iso.slice(0, 7)),
+  );
+  return `${name[0]!.toLocaleUpperCase(language)}${name.slice(1)} ${iso.slice(0, 4)}`;
+}
+
 /** What a price's currency is written by, as ₴. */
 export const currencySign = (language: Language, currency: string) =>
   money(language, currency, 0, 'narrowSymbol')
     .formatToParts(0)
     .find(({ type }) => type === 'currency')!.value;
 
-/** What was paid in each currency, in whole units. One that would round to 0 keeps its decimals, and
- *  two with one sign, as $ is, are told apart [Navigation and Home]. */
-export function sums(language: Language, paid: readonly Price[]): string[] {
+/** What was paid in each currency, in whole units, or `exact`. One that would round to 0 keeps its
+ *  decimals, and two with one sign, as $ is, are told apart [Navigation and Home]. */
+export function sums(language: Language, paid: readonly Price[], exact = false): string[] {
   const signs = paid.map(({ currency }) => currencySign(language, currency));
   return paid.map(({ amountMinor, currency }, i) => {
     const digits = currencyDigits(currency);
@@ -86,7 +94,7 @@ export function sums(language: Language, paid: readonly Price[]): string[] {
     const written = money(
       language,
       currency,
-      units > 0 && units < 0.5 ? digits : 0,
+      exact || (units > 0 && units < 0.5) ? digits : 0,
       isShared ? 'symbol' : 'narrowSymbol',
     ).formatToParts(units);
     // A long sum breaks before its sign, where `Intl` puts a space that would not let it.

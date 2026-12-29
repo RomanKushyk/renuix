@@ -1,6 +1,16 @@
 import type { Price } from '@renuix/core';
 import { describe, expect, it } from 'vitest';
-import { date, factor, percent, price, shopName, sums, amount, currencySign } from './format';
+import {
+  date,
+  factor,
+  percent,
+  price,
+  shopName,
+  sums,
+  amount,
+  currencySign,
+  month,
+} from './format';
 import { typedPrice } from './typed';
 import type { Language } from './i18n/messages';
 
@@ -131,6 +141,82 @@ describe('sums', () => {
     expect(written('en', paid(12_000, 'USD'))).toEqual(['$120']);
     expect(written('uk', paid(12_000, 'USD'))).toEqual(['120 $']);
   });
+
+  // The History tab says what a group cost to the minor unit, so its sum can be checked against the
+  // prices in the rows under it [Item card, The History tab].
+  describe('exact', () => {
+    const exactly = (language: Language, ...prices: Price[]) =>
+      sums(language, prices, true).map(plain);
+
+    it.each([
+      ['UAH', 209_800, '₴2,098.00', '2 098,00 ₴'],
+      ['UAH', 49, '₴0.49', '0,49 ₴'],
+      ['UAH', 0, '₴0.00', '0,00 ₴'],
+      // The engine's own count for HUF is not core's 2, so a divisor taken from it is caught here.
+      ['HUF', 150_000, 'Ft 1,500.00', '1 500,00 Ft'],
+      ['JPY', 500, '¥500', '500 ¥'],
+      ['KWD', 12_000, 'KWD 12.000', '12,000 KWD'],
+    ])(
+      'writes %s of %i minor units by the decimals core names, a zero too [R-REPL-4]',
+      (code, minor, en, uk) => {
+        expect(exactly('en', paid(minor, code))).toEqual([en]);
+        expect(exactly('uk', paid(minor, code))).toEqual([uk]);
+      },
+    );
+
+    it('still tells two currencies that share a sign apart', () => {
+      const prices = [paid(12_000, 'USD'), paid(3500, 'CAD')];
+      expect(exactly('en', ...prices)).toEqual(['$120.00', 'CA$35.00']);
+      expect(exactly('uk', ...prices)).toEqual(['120,00 USD', '35,00 CAD']);
+      expect(exactly('en', paid(100, 'UAH'), ...prices)).toEqual(['₴1.00', '$120.00', 'CA$35.00']);
+    });
+
+    it('lets a long sum break before its sign, not at the groups', () => {
+      expect(sums('uk', [paid(123_456_789, 'UAH')], true)).toEqual(['1\u00a0234\u00a0567,89 ₴']);
+    });
+
+    it('is the whole sum, in the order given, and with no price is nothing', () => {
+      const prices = [paid(3500, 'EUR'), paid(1_284_049, 'UAH')];
+      expect(exactly('en', ...prices)).toEqual(['€35.00', '₴12,840.49']);
+      expect(sums('en', [], true)).toEqual([]);
+    });
+
+    it('is left as it was with no say, or with a false one', () => {
+      const prices = [paid(1_284_049, 'UAH')];
+      expect(sums('en', prices, false)).toEqual(sums('en', prices));
+      expect(written('en', ...prices)).toEqual(['₴12,840']);
+    });
+  });
+});
+
+describe('month', () => {
+  it.each([
+    ['en', '2026-08', 'August 2026'],
+    ['en', '2026-08-29', 'August 2026'],
+    ['uk', '2026-08', 'Серпень 2026'],
+    ['uk', '2026-08-29', 'Серпень 2026'],
+    ['uk', '2026-03', 'Березень 2026'],
+    ['uk', '2025-12-01', 'Грудень 2025'],
+  ] as const)('writes %s %s as %s, capitalised and with no "р."', (language, iso, written) => {
+    expect(month(language, iso)).toBe(written);
+  });
+
+  it.each(['Pacific/Pago_Pago', 'Pacific/Kiritimati'])(
+    'names the month of the day it is given, not of the day before or after it, in %s',
+    (zone) => {
+      // One west of the date line and one far east of it: a day read as midnight UTC, or formatted
+      // in UTC after being made at local midnight, falls into the next or the last month in one.
+      const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      process.env.TZ = zone;
+      try {
+        for (const iso of ['2026-08', '2026-08-01', '2026-08-31']) {
+          expect([month('en', iso), month('uk', iso)]).toEqual(['August 2026', 'Серпень 2026']);
+        }
+      } finally {
+        process.env.TZ = here;
+      }
+    },
+  );
 });
 
 describe('factor', () => {
