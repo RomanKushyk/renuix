@@ -2,12 +2,33 @@ import { useSyncExternalStore } from 'react';
 import { currencyDigits, type Price } from '@renuix/core';
 import type { Language } from './i18n/messages';
 
+// Made once: a list writes one in every row, and making it takes longer than using it.
+const percents: Partial<Record<Language, Intl.NumberFormat>> = {};
 /** A share as the language writes it, 3.4 as 340%. A part installed on a day to come reads 0%. */
 export const percent = (language: Language, share: number) =>
-  new Intl.NumberFormat(language, { style: 'percent' }).format(Math.max(0, share));
+  (percents[language] ??= new Intl.NumberFormat(language, { style: 'percent' })).format(
+    Math.max(0, share),
+  );
+
+/** What a coefficient multiplies the interval by, 0.7 as × 0,7: every decimal the person gave it. */
+export const factor = (language: Language, by: number) =>
+  `×\u00a0${new Intl.NumberFormat(language, { maximumFractionDigits: 20 }).format(by)}`;
+
+/** A shop by its address without `www.`. The browser spells a Cyrillic one in Latin, xn--…, so that
+ *  is read from the link as it was typed. */
+export function shopName(link: string): string {
+  const { hostname } = new URL(link);
+  const typed = /^https?:\/\/(?:[^/?#]*@)?([^/?#:%]+)/i.exec(link)?.[1]?.toLowerCase();
+  const isSame =
+    typed !== undefined &&
+    hostname.includes('xn--') &&
+    URL.canParse(`https://${typed}`) &&
+    new URL(`https://${typed}`).hostname === hostname;
+  return (isSame ? typed : hostname).replace(/^www\./, '');
+}
 
 /** The day it is where the person is, as an ISO date, which is how Swedish writes one. */
-const today = () => new Date().toLocaleDateString('sv');
+export const today = () => new Date().toLocaleDateString('sv');
 function watchDay(changed: () => void) {
   const timer = setInterval(changed, 60_000);
   document.addEventListener('visibilitychange', changed);

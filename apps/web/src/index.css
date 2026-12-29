@@ -38,6 +38,9 @@
     --tab-bar: 0px;
   }
 
+  /* What is pinned to the bottom under the undo message: the tabs, and in a sheet its own foot. */
+  --foot: var(--tab-bar);
+
   /* When the screen changes, the page around it is not captured, so it stands still and takes a
      press [Web stack]. */
   view-transition-name: none;
@@ -45,6 +48,10 @@
 
 @utility screen-part {
   view-transition-name: screen;
+}
+/* Captured apart, it stays over the screens that change under it. */
+@utility undo-part {
+  view-transition-name: undo;
 }
 /* From 768 the card outside the shell stays while what is in it changes, so it is captured apart from
    that and from its lockup [Sign-in and settings]. */
@@ -87,6 +94,13 @@
 ::view-transition-new(card) {
   height: 100%;
 }
+::view-transition-old(undo) {
+  display: none;
+}
+::view-transition-group(undo),
+::view-transition-new(undo) {
+  animation: none;
+}
 ::view-transition-old(screen),
 ::view-transition-new(screen) {
   height: auto;
@@ -125,6 +139,17 @@
 
 body {
   @apply bg-page text-body text-ink;
+}
+/* Under a sheet Radix takes the pointer from the body and writes on it how wide the scrollbar was. Every
+   row of a list would inherit both and be styled anew before the sheet is drawn (R-NFR-1). The scrim
+   is over the page and takes each press, and nothing reads the width. */
+body:has(> [data-scrim]) > #root {
+  pointer-events: auto;
+}
+@property --removed-body-scroll-bar-size {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
 }
 
 /* A state held on for the specimen page: `data-show="hover"` wears the same classes as the real one.
@@ -249,6 +274,31 @@ body {
   }
 }
 
+/* What opens in place, by its height; what is in it is cut while it does. */
+@utility unfold {
+  display: grid;
+  animation:
+    unfold var(--transition-duration-part-in) var(--ease-enter),
+    fade-in var(--transition-duration-part-in) var(--ease-fade);
+
+  & > * {
+    min-height: 0;
+    overflow: hidden;
+  }
+  &[data-state='closed'] {
+    animation:
+      close-up var(--transition-duration-part-out) var(--ease-leave) forwards,
+      fade-out var(--transition-duration-part-out) var(--ease-fade) forwards;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    animation: fade-in var(--transition-duration-part-in) var(--ease-fade);
+
+    &[data-state='closed'] {
+      animation: fade-out var(--transition-duration-part-out) var(--ease-fade) forwards;
+    }
+  }
+}
+
 /* The scrim fades with the sheet on it. */
 @utility scrim-part {
   animation: fade-in var(--transition-duration-sheet-in) var(--ease-fade);
@@ -298,6 +348,14 @@ body {
 @keyframes travel-out {
   to {
     translate: var(--away);
+  }
+}
+@keyframes unfold {
+  from {
+    grid-template-rows: 0fr;
+  }
+  to {
+    grid-template-rows: 1fr;
   }
 }
 @keyframes close-up {

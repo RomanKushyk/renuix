@@ -15,6 +15,16 @@ export const isRefused = (reads: MyHome['reads']) =>
 export const isReadable = (reads: MyHome['reads']) =>
   reads.nodes.known && reads.replacements.known && reads.coefficients.known && !isRefused(reads);
 
+/** The step of a read that brought nothing. */
+export function useReadAgain({ retry }: Pick<MyHome, 'retry'>) {
+  const signInAgain = useSignInAgain();
+  return (error: string) => (refusalOf(error).step === 'signIn' ? signInAgain : retry);
+}
+
+/** The first read that brought nothing, by its key. */
+export const errorOf = (reads: MyHome['reads']) =>
+  Object.values(reads).find((read) => read.error)?.error;
+
 /** What a screen says of its reads: over it when it has arrived, and in its place until then. */
 export function WhenRead({
   home: { reads, offline, retry },
@@ -29,9 +39,9 @@ export function WhenRead({
   shapes?: ReactNode;
   children: ReactNode;
 }) {
-  const signInAgain = useSignInAgain();
+  const againAfter = useReadAgain({ retry });
   if (isRefused(reads)) return <NotLoaded error="api.notAMember" older={false} onStep={retry} />;
-  const error = Object.values(reads).find((read) => read.error)?.error;
+  const error = errorOf(reads);
   const isWhole = isReadable(reads);
   const isKnown = needs === 'rooms' ? reads.nodes.known : isWhole;
   // Without a connection there is no answer to expect, and that is said already.
@@ -43,11 +53,7 @@ export function WhenRead({
       </div>
       {error && !isSaid && (
         <div className={isKnown ? 'mb-12' : ''}>
-          <NotLoaded
-            error={error}
-            older={isWhole}
-            onStep={refusalOf(error).step === 'signIn' ? signInAgain : retry}
-          />
+          <NotLoaded error={error} older={isWhole} onStep={againAfter(error)} />
         </div>
       )}
       {isKnown ? children : !error && !offline && <Loading>{shapes}</Loading>}

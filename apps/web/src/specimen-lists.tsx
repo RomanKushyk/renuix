@@ -86,7 +86,7 @@ export function SpecimenLists() {
             name={s.longTitle}
             actions={
               <>
-                <TitleAction icon={Pencil} label={s.edit} />
+                <TitleAction icon={Pencil} label={t.item.edit} />
                 <TitleAction icon={Plus} label={t.empty.nothingYet.action} />
               </>
             }

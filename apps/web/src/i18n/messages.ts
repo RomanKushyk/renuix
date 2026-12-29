@@ -9,9 +9,16 @@ function counted(language: string, forms: Forms) {
 const enDays = counted('en', { one: 'day', other: 'days' });
 const enLevels = counted('en', { one: 'level', other: 'levels' });
 const enItems = counted('en', { one: 'item', other: 'items' });
+const enReplacements = counted('en', { one: 'replacement', other: 'replacements' });
 const ukDays = counted('uk', { one: 'день', few: 'дні', many: 'днів', other: 'дня' });
 const ukLevels = counted('uk', { one: 'рівень', few: 'рівні', many: 'рівнів', other: 'рівня' });
 const ukItems = counted('uk', { one: 'річ', few: 'речі', many: 'речей', other: 'речі' });
+const ukReplacements = counted('uk', {
+  one: 'заміна',
+  few: 'заміни',
+  many: 'замін',
+  other: 'заміни',
+});
 
 // English is the shape: `uk` must satisfy `Dict`, so a missing or extra text does not compile.
 export const en = {
@@ -50,7 +57,32 @@ export const en = {
     wornOver: (percent: string, days: number) => `${percent} worn, overdue by ${enDays(days)}`,
   },
   path: { name: 'Path', all: (levels: number) => `All ${enLevels(levels)}` },
-  history: { replaced: 'Replaced' },
+  history: {
+    replaced: 'Replaced',
+    name: 'History',
+    all: (replacements: number) => `All ${enReplacements(replacements)}`,
+  },
+  item: {
+    /** Of a card that has no item to name. */
+    name: 'Item',
+    due: 'Due',
+    toFit: 'What to fit',
+    spares: 'Spares',
+    spareCount: (count: number) => `${count}`,
+    noSpare: 'None',
+    shop: 'Where to buy',
+    interval: 'Interval',
+    base: 'Base interval',
+    days: enDays,
+    noData: 'When was this part last replaced? Its wear is counted from that date.',
+    setDate: 'Set the date',
+    edit: 'Edit',
+    replaced: 'Replaced',
+    replacedToday: 'Replaced today',
+    change: 'Change',
+  },
+  /** Said after the name of a link that does. */
+  newTab: 'opens in a new tab',
   close: 'Close',
   undo: {
     replaced: (name: string) => `${name} replaced`,
@@ -255,7 +287,6 @@ export const en = {
       deep: 'Does not fit',
     },
     button: 'Button',
-    replaced: 'Replaced',
     cancel: 'Cancel',
     delete: 'Delete',
     link: 'Link',
@@ -268,7 +299,6 @@ export const en = {
     row: 'Item row',
     list: 'List',
     sheets: 'List, item, form and undo',
-    edit: 'Edit',
     editReplacement: 'Change the replacement',
     fields: { date: 'Date', fitted: 'What was fitted', note: 'Note' },
     save: 'Save',
@@ -278,8 +308,6 @@ export const en = {
     empty: 'Empty',
     search: 'osmas',
     item: 'Wear in an item',
-    noData: 'When was this part last replaced? Its wear is counted from that date.',
-    setDate: 'Set the date',
     step: 'Path',
     counter: 'Counter',
     historyRow: 'History row',
@@ -298,6 +326,16 @@ export const en = {
     gone: 'No longer here',
     year: { name: 'Year', all: 'All years' },
     thing: { name: 'Item', all: 'All items' },
+    coefficients: { water: 'Hard water', people: 'Four people' },
+    product: 'Foamed polypropylene 5 µm',
+    cardStates: {
+      loading: 'Card: loading',
+      failed: 'Card: not loaded',
+      gone: 'Card: no longer here',
+      waiting: 'Card: waiting',
+      refused: 'Card: refused',
+      unsaved: 'Card: not saved',
+    },
     periods: { year: 'By year', month: 'By month' },
     people: { olia: 'Olia', taras: 'Taras' },
     items: {
@@ -390,7 +428,30 @@ export const uk: Dict = {
     wornOver: (percent, days) => `${percent} зношено, прострочено на ${ukDays(days)}`,
   },
   path: { name: 'Шлях', all: (levels) => `Усі ${ukLevels(levels)}` },
-  history: { replaced: 'Замінено' },
+  history: {
+    replaced: 'Замінено',
+    name: 'Історія',
+    all: (replacements) => `Усі ${ukReplacements(replacements)}`,
+  },
+  item: {
+    name: 'Річ',
+    due: 'До',
+    toFit: 'Що ставити',
+    spares: 'Запас',
+    spareCount: (count) => `${count} шт.`,
+    noSpare: 'Немає',
+    shop: 'Де купити',
+    interval: 'Строк',
+    base: 'Базовий строк',
+    days: ukDays,
+    noData: 'Коли цю частину міняли востаннє? Від цієї дати рахується знос.',
+    setDate: 'Вказати дату',
+    edit: 'Редагувати',
+    replaced: 'Замінено',
+    replacedToday: 'Замінено сьогодні',
+    change: 'Змінити',
+  },
+  newTab: 'відкриється в новій вкладці',
   close: 'Закрити',
   // A typed name stands after a colon: before the verb it would ask for another case.
   undo: {
@@ -590,7 +651,6 @@ export const uk: Dict = {
       deep: 'Не вміщається',
     },
     button: 'Кнопка',
-    replaced: 'Замінено',
     cancel: 'Скасувати',
     delete: 'Видалити',
     link: 'Посилання',
@@ -603,7 +663,6 @@ export const uk: Dict = {
     row: 'Рядок речі',
     list: 'Список',
     sheets: 'Список, річ, форма й повернення',
-    edit: 'Редагувати',
     editReplacement: 'Змінити заміну',
     fields: { date: 'Дата', fitted: 'Що поставили', note: 'Нотатка' },
     save: 'Зберегти',
@@ -613,8 +672,6 @@ export const uk: Dict = {
     empty: 'Порожньо',
     search: 'осмас',
     item: 'Знос у речі',
-    noData: 'Коли цю частину міняли востаннє? Від цієї дати рахується знос.',
-    setDate: 'Вказати дату',
     step: 'Шлях',
     counter: 'Лічильник',
     historyRow: 'Рядок історії',
@@ -633,6 +690,16 @@ export const uk: Dict = {
     gone: 'Уже немає',
     year: { name: 'Рік', all: 'Усі роки' },
     thing: { name: 'Річ', all: 'Усі речі' },
+    coefficients: { water: 'Жорстка вода', people: 'Четверо людей' },
+    product: 'Вспінений поліпропілен 5 мкм',
+    cardStates: {
+      loading: 'Картка: завантаження',
+      failed: 'Картка: не завантажено',
+      gone: 'Картка: речі вже немає',
+      waiting: 'Картка: чекає',
+      refused: 'Картка: скасовано',
+      unsaved: 'Картка: не збережено',
+    },
     periods: { year: 'За роками', month: 'За місяцями' },
     people: { olia: 'Оля', taras: 'Тарас' },
     items: {

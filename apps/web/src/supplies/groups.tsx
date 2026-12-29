@@ -1,6 +1,6 @@
 import { type Supply, type WearStatus, toFit } from '@renuix/core';
 import { useLinkProps } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import { useChangeNotes } from '../home/change-notes';
 import type { useMyHome } from '../home/use-home';
 import { useT } from '../i18n/use-t';
@@ -14,8 +14,10 @@ import { type ListAddress, toItem } from './open-item';
 export interface ListProps {
   readonly home: ReturnType<typeof useMyHome>;
   readonly address: ListAddress;
-  /** The id of the item that is open. */
+  /** The id of the item that is open, when it is one of the list's. */
   readonly open?: string;
+  /** Whether a card is, of whichever item. */
+  readonly isCardOpen: boolean;
 }
 
 /** The groups of a list, 20 apart. The gap under each is its own, and closes with it. */
@@ -82,11 +84,14 @@ function SupplyRow({
   home,
   address,
   open,
+  isCardOpen,
 }: { supply: Supply; named: readonly string[] } & ListProps) {
   const { state } = home;
   const { id, name } = consumable;
-  const link = useLinkProps(toItem(address, id, open));
+  const link = useLinkProps(toItem(address, id, isCardOpen));
   const noteOn = useChangeNotes(home);
+  // It goes through every replacement of the home, and an opened card draws every row anew.
+  const { partNumber } = useMemo(() => toFit(state, id), [state, id]);
   // A held one may have been moved from under its heading.
   const isUnder = named.every((level, i) => path[i] === level);
   return (
@@ -95,7 +100,7 @@ function SupplyRow({
       data-item={id}
       name={name}
       path={path.slice(isUnder ? named.length : 0).map((level) => state.nodes[level]!.value.name)}
-      partNumber={toFit(state, id).partNumber}
+      partNumber={partNumber}
       wear={wear}
       open={open === id}
       note={noteOn(id)}

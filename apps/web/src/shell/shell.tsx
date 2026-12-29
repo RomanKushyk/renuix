@@ -10,6 +10,8 @@ import { Icon } from '../parts/icon';
 import { Lockup } from '../parts/lockup';
 import { OverdueCount } from '../parts/overdue-count';
 import { useLate } from '../parts/states';
+import { useOldPlace } from './old-place';
+import { WithUndo } from './undo';
 import { DESTINATIONS, type Destination, levelsAt } from './way';
 
 const LOOKS: Record<Destination, { icon: LucideIcon; name: (t: Dict) => string }> = {
@@ -32,6 +34,7 @@ export function Shell({ children }: { children: ReactNode }) {
   // Without the history or the coefficients every wear would be a guess, so nothing is counted.
   const isWearKnown = nodes.known && replacements.known && coefficients.known;
   const day = useToday();
+  useOldPlace();
   const overdue = isWearKnown
     ? supplies(state, state.homeId, day).filter(({ wear }) => wear.status === 'overdue').length
     : undefined;
@@ -40,45 +43,49 @@ export function Shell({ children }: { children: ReactNode }) {
   const rooms = childrenOf(state, state.homeId).filter(({ kind }) => kind === 'room');
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-widest flex-col wide:flex-row wide:gap-20 wide:px-[max(16px,env(safe-area-inset-left),env(safe-area-inset-right))]">
-      <Sidebar>
-        <ul>
-          {DESTINATIONS.map((to) => (
-            <DestinationRow
-              key={to}
-              to={to}
-              current={levels ? undefined : currentAt(pathname, to)}
-            />
-          ))}
-        </ul>
-        {rooms.length > 0 && (
-          <RoomList count={rooms.length}>
-            {rooms.map((room) => (
-              <RoomRow
-                key={room.id}
-                room={room}
-                overdue={isWearKnown ? roomBadge(state, room.id, day).overdue : undefined}
-                current={levels?.[0] !== room.id ? undefined : levels.length > 1 ? 'true' : 'page'}
+    <WithUndo>
+      <div className="mx-auto flex min-h-dvh max-w-widest flex-col wide:flex-row wide:gap-20 wide:px-[max(16px,env(safe-area-inset-left),env(safe-area-inset-right))]">
+        <Sidebar>
+          <ul>
+            {DESTINATIONS.map((to) => (
+              <DestinationRow
+                key={to}
+                to={to}
+                current={levels ? undefined : currentAt(pathname, to)}
               />
             ))}
-          </RoomList>
-        )}
-        {!nodes.known && !nodes.error && !reads.homes.error && <RoomShapes />}
-      </Sidebar>
-      <main className="screen-part min-w-0 grow px-[max(16px,env(safe-area-inset-left),env(safe-area-inset-right))] py-16 wide:px-0">
-        {children}
-      </main>
-      <TabBar>
-        {DESTINATIONS.map((to) => (
-          <Tab
-            key={to}
-            to={to}
-            current={currentAt(pathname, to)}
-            overdue={to === '/supplies' ? overdue : undefined}
-          />
-        ))}
-      </TabBar>
-    </div>
+          </ul>
+          {rooms.length > 0 && (
+            <RoomList count={rooms.length}>
+              {rooms.map((room) => (
+                <RoomRow
+                  key={room.id}
+                  room={room}
+                  overdue={isWearKnown ? roomBadge(state, room.id, day).overdue : undefined}
+                  current={
+                    levels?.[0] !== room.id ? undefined : levels.length > 1 ? 'true' : 'page'
+                  }
+                />
+              ))}
+            </RoomList>
+          )}
+          {!nodes.known && !nodes.error && !reads.homes.error && <RoomShapes />}
+        </Sidebar>
+        <main className="screen-part min-w-0 grow px-[max(16px,env(safe-area-inset-left),env(safe-area-inset-right))] py-16 wide:px-0">
+          {children}
+        </main>
+        <TabBar>
+          {DESTINATIONS.map((to) => (
+            <Tab
+              key={to}
+              to={to}
+              current={currentAt(pathname, to)}
+              overdue={to === '/supplies' ? overdue : undefined}
+            />
+          ))}
+        </TabBar>
+      </div>
+    </WithUndo>
   );
 }
 

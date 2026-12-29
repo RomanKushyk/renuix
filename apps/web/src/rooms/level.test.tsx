@@ -215,7 +215,8 @@ async function open(address: string | string[], name: string, width = 1440) {
 const main = () => screen.getByRole('main', { hidden: true });
 const linkOf = (name: string) => within(main()).getByRole('link', { name, hidden: true });
 const rowOf = (name: string) => linkOf(name).closest('li')!;
-const pathNav = () => within(main()).getByRole('navigation', { name: 'Path', hidden: true });
+/** That of the level: a docked card after it has one of its own. */
+const pathNav = () => within(main()).getAllByRole('navigation', { name: 'Path', hidden: true })[0]!;
 const words = (text: string | null) => (text ?? '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 type Outline = [string, string[]][];
 /** The groups in sight, each with the rows under its heading; rows with no heading have an empty
@@ -663,7 +664,7 @@ describe('a level that is skipped', () => {
       expect(searchOf(app)).toEqual({ by: 'place', item: itemId });
       // The address is its own now, but what is open is the row under it.
       expect(headingLink(heading).hasAttribute('aria-current')).toBe(false);
-      expect(linkOf(name).getAttribute('aria-current')).toBe('true');
+      await waitFor(() => expect(linkOf(name).getAttribute('aria-current')).toBe('true'));
     },
   );
 
@@ -1046,9 +1047,10 @@ describe('an open item', () => {
     },
   );
 
-  it('that is not in the level opens no card over the list', async () => {
+  it('that is in another place opens its card, and no row of the list is the open one', async () => {
     await open(`/rooms/${DRESSER}?item=${MIST}`, 'Dresser');
-    expect(screen.queryByRole('region')).toBeNull();
+    await cardOf('Mist filter');
+    expect(main().querySelector('[aria-current]')).toBeNull();
     expect(names()).toEqual(['Sachet', 'Moth balls', 'Silica gel']);
   });
 });

@@ -1,9 +1,13 @@
-import type { Supply } from '@renuix/core';
+import { type Supply, isLive } from '@renuix/core';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
-import { isReadable } from '../home/not-read';
+import { useToday } from '../format';
+import { useChangeNotes } from '../home/change-notes';
+import { errorOf, isReadable, isRefused, useReadAgain } from '../home/not-read';
 import type { useMyHome } from '../home/use-home';
-import { Sheet } from '../parts/sheet';
+import { ItemCard, type Shown } from '../item/item-card';
+import { useReplaced } from '../item/use-replaced';
+import { ChangeError, useLate } from '../parts/states';
 import type { LevelSearch } from '../rooms/level';
 import { type Group, type Hold, holdOf, successorOf } from './arrange';
 import type { SuppliesSearch } from './supplies';
@@ -24,27 +28,49 @@ export type ListAddress = (
   | { to: '/supplies'; search: SuppliesSearch }
   | { to: '/rooms/$nodeId'; params: { nodeId: string }; search: LevelSearch };
 
-/** A link that opens an item over its list. Another item takes the entry of the open one, so one Back
+/** A link that opens an item over its list. Another item takes the entry of the open card, so one Back
  *  closes either [Web stack]. */
-export const toItem = (address: ListAddress, itemId: string, open: string | undefined) => ({
+export const toItem = (address: ListAddress, itemId: string, isCardOpen: boolean) => ({
   ...address(itemId),
-  state: open ? (true as const) : { opened: true as const },
-  replace: open !== undefined,
+  state: isCardOpen ? (true as const) : { opened: true as const },
+  replace: isCardOpen,
   resetScroll: false,
 });
 
+/** What the card has to show; undefined when there is to be none [Item card, States]. */
+function shownOf(
+  { state, reads, offline }: ReturnType<typeof useMyHome>,
+  itemId: string,
+  isLate: boolean,
+): Shown | undefined {
+  if (isRefused(reads)) return undefined;
+  if (isReadable(reads)) {
+    const isThere = state.nodes[itemId]?.value.kind === 'consumable' && isLive(state, itemId);
+    return isThere ? { kind: 'item', state } : { kind: 'gone' };
+  }
+  const error = errorOf(reads);
+  // Without a connection there is no answer to expect, and the list says so.
+  if (offline && (!error || error === 'api.unavailable')) return undefined;
+  if (error) return { kind: 'failed', error };
+  return isLate ? { kind: 'loading' } : undefined;
+}
+const isSame = (a: Shown | undefined, b: Shown | undefined) =>
+  a?.kind === b?.kind &&
+  (a?.kind !== 'item' || b?.kind !== 'item' || a.state === b.state) &&
+  (a?.kind !== 'failed' || b?.kind !== 'failed' || a.error === b.error);
+
 /** The item in the address: its card, and its row, which keeps its place until the card is closed. */
 export function useOpenItem({
-  reads,
+  home,
   all,
   item,
   list,
   arranged,
   address,
 }: {
-  reads: ReturnType<typeof useMyHome>['reads'];
+  home: ReturnType<typeof useMyHome>;
   all: readonly Supply[];
-  /** The one the address names, which may not be in the list. */
+  /** The one the address names. It may stand elsewhere in the home, and be in no row. */
   item: string | undefined;
   /** What the list is narrowed to and grouped by: in another one no row is held. */
   list: string;
@@ -53,6 +79,7 @@ export function useOpenItem({
 }) {
   const router = useRouter();
   const navigate = useNavigate();
+  const { reads } = home;
   const open = all.find(({ consumable }) => consumable.id === item)?.consumable;
 
   const [held, setHeld] = useState<{ item?: string; list?: string; hold?: Hold }>({});
@@ -73,14 +100,22 @@ export function useOpenItem({
   }
 
   // Closed, the card is still drawn with what it held, or it has no way to leave [Shared parts].
-  const [last, setLast] = useState(open);
-  if (open && open !== last) setLast(open);
+  const isLate = useLate();
+  const shown = item === undefined ? undefined : shownOf(home, item, isLate);
+  const [last, setLast] = useState<{ item: string; shown: Shown }>();
+  if (item !== undefined && shown && (last?.item !== item || !isSame(last.shown, shown)))
+    setLast({ item, shown });
+
+  const today = useToday();
+  const noteOn = useChangeNotes(home);
+  const againAfter = useReadAgain(home);
+  const { replace, failed } = useReplaced(home);
 
   // Back takes a moment, and a second press meanwhile would go back once more.
   const isClosing = useRef(false);
   useEffect(() => {
     isClosing.current = false;
-  }, [open?.id]);
+  }, [item]);
   function close() {
     if (!router.state.location.state.opened)
       return void navigate({ ...address(), replace: true, resetScroll: false });
@@ -93,20 +128,27 @@ export function useOpenItem({
     open: open?.id,
     groups: leaving ? arranged(leaving.hold, leaving.row) : arranged(held.hold),
     leaving: leaving && { row: leaving.row, onGone: () => setLeaving(undefined) },
-    // What it holds comes with the item card (#85).
+    isShown: shown !== undefined,
     card: last && (
-      <Sheet
-        key={last.id}
-        holds="item"
-        open={open !== undefined}
-        title={last.name}
+      <ItemCard
+        key={last.item}
+        itemId={last.item}
+        shown={last.shown}
+        open={shown !== undefined}
+        today={today}
+        note={
+          noteOn(last.item) ??
+          (failed?.itemId === last.item && (
+            <ChangeError change={failed.change} error={failed.error} onStep={failed.again} />
+          ))
+        }
+        onReplaced={(name, onUndone) => replace(last.item, name, onUndone)}
+        onAgain={last.shown.kind === 'failed' ? againAfter(last.shown.error) : undefined}
         onClose={close}
         returnTo={() =>
           document.querySelector<HTMLElement>(`main [data-item="${successor}"]`) ?? title()
         }
-      >
-        {null}
-      </Sheet>
+      />
     ),
   };
 }

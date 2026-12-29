@@ -1,6 +1,6 @@
 import type { Price } from '@renuix/core';
 import { describe, expect, it } from 'vitest';
-import { date, percent, price, sums } from './format';
+import { date, factor, percent, price, shopName, sums } from './format';
 import type { Language } from './i18n/messages';
 
 /** `Intl` parts its groups and signs with no-break spaces. */
@@ -109,5 +109,39 @@ describe('sums', () => {
   it('writes a currency alone by its short sign', () => {
     expect(written('en', paid(12_000, 'USD'))).toEqual(['$120']);
     expect(written('uk', paid(12_000, 'USD'))).toEqual(['120 $']);
+  });
+});
+
+describe('factor', () => {
+  it('writes a coefficient after the sign ×, with the language’s own decimal mark', () => {
+    expect(plain(factor('en', 0.7))).toBe('× 0.7');
+    expect(plain(factor('uk', 0.7))).toBe('× 0,7');
+  });
+
+  it('keeps every decimal it was given', () => {
+    expect(plain(factor('uk', 0.8333))).toBe('× 0,8333');
+    expect(plain(factor('en', 0.8333))).toBe('× 0.8333');
+    expect(plain(factor('en', 1.25))).toBe('× 1.25');
+  });
+
+  it('writes a whole factor with no decimals', () => {
+    expect(plain(factor('en', 2))).toBe('× 2');
+    expect(plain(factor('uk', 2))).toBe('× 2');
+    expect(plain(factor('en', 10))).toBe('× 10');
+  });
+});
+
+describe('shopName', () => {
+  it.each([
+    ['https://www.aquafilter.example/shop?id=1', 'aquafilter.example'],
+    ['HTTP://Shop.Example:8080/', 'shop.example'],
+    ['https://me@www.shop.example', 'shop.example'],
+    // The browser alone would name them xn--…
+    ['https://www.розетка.укр/item', 'розетка.укр'],
+    ['https://Розетка.укр', 'розетка.укр'],
+    // What does not read back as the same address is named as the browser has it.
+    ['https://%D1%83%D0%BA%D1%80.укр', 'xn--j1amh.xn--j1amh'],
+  ])('names %s as %s', (link, name) => {
+    expect(shopName(link)).toBe(name);
   });
 });

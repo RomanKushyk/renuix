@@ -1,8 +1,8 @@
-import { type HomeState, children, drillDown, supplies } from '@renuix/core';
+import { type HomeState, type Supply, children, drillDown, supplies } from '@renuix/core';
 import { layout } from '@renuix/theme';
-import { createLink, useLinkProps, useNavigate } from '@tanstack/react-router';
+import { useLinkProps, useNavigate } from '@tanstack/react-router';
 import { CornerLeftUp } from 'lucide-react';
-import { type ReactNode, useMemo } from 'react';
+import { useMemo } from 'react';
 import { useToday } from '../format';
 import { useChangeNotes } from '../home/change-notes';
 import { WhenRead, isReadable, isRefused } from '../home/not-read';
@@ -11,7 +11,6 @@ import { useT } from '../i18n/use-t';
 import { GroupHeading } from '../parts/group-heading';
 import { Grouping } from '../parts/grouping';
 import { Icon } from '../parts/icon';
-import { Path, PathStep } from '../parts/path';
 import { Empty, Gone, MessageCard, RowShapes } from '../parts/states';
 import { useWindowFrom } from '../parts/window';
 import { ItemPlace } from '../shell/item-place';
@@ -20,6 +19,7 @@ import { levelsAt } from '../shell/way';
 import { type Group, HERE, type LevelBy, arrangeLevel } from '../supplies/arrange';
 import { GroupOfRows, Groups, type ListProps, StatusHeading, countOf } from '../supplies/groups';
 import { type ListAddress, toItem, useOpenItem } from '../supplies/open-item';
+import { PathTo, RouteStep } from './path-to';
 
 /** What the address says; what is not written is the default [Web stack]. */
 export interface LevelSearch {
@@ -28,7 +28,6 @@ export interface LevelSearch {
 }
 
 const BYS: readonly LevelBy[] = ['status', 'place', 'none'];
-const RouteStep = createLink(PathStep);
 
 /** A room, or a place, a device or a part in it, with everything inside [Supplies and rooms]. */
 export function Level({ nodeId, search }: { nodeId: string; search: LevelSearch }) {
@@ -36,14 +35,39 @@ export function Level({ nodeId, search }: { nodeId: string; search: LevelSearch 
   const home = useMyHome();
   const { state, reads, offline } = home;
   const levels = isRefused(reads) ? null : levelsAt(state, `/rooms/${nodeId}`);
-  if (levels) return <Inside home={home} levels={levels} search={search} />;
+  const isThere = levels !== null;
+  const today = useToday();
+  const isRead = isReadable(reads) && isThere;
+  const all = useMemo(
+    () => (isRead ? supplies(state, nodeId, today) : []),
+    [isRead, state, nodeId, today],
+  );
+
+  // With no items there is no status to group by, and the places could not be reached.
+  const by = all.length === 0 ? 'place' : (search.by ?? 'status');
+  const address: ListAddress = (item) => ({
+    to: '/rooms/$nodeId',
+    params: { nodeId },
+    search: { ...search, item },
+  });
+  const { card, isShown, ...rows } = useOpenItem({
+    home,
+    all,
+    item: search.item,
+    list: by,
+    arranged: (hold, row) => arrangeLevel(state, nodeId, all, by, hold, row),
+    address,
+  });
 
   // Its name is on its way, and there is no title until then.
   const isAwaited =
     !reads.nodes.known && !offline && Object.values(reads).every(({ error }) => !error);
+  // One place for the card, so it stays while the level behind it arrives.
   return (
-    <ItemPlace card={null} isOpen={false} hasItems={false}>
-      {isAwaited ? (
+    <ItemPlace card={card} isOpen={isShown} item={search.item} list={by} hasItems={all.length > 0}>
+      {levels ? (
+        <Inside {...{ home, levels, search, all, by, address, ...rows }} isCardOpen={isShown} />
+      ) : isAwaited ? (
         <>
           <title>{t.name}</title>
           <ToRooms />
@@ -67,40 +91,27 @@ function Inside({
   home,
   levels,
   search,
-}: {
-  home: ListProps['home'];
-  levels: readonly string[];
-  search: LevelSearch;
-}) {
+  all,
+  by,
+  address,
+  open,
+  isCardOpen,
+  groups,
+  leaving,
+}: ListProps &
+  Pick<ReturnType<typeof useOpenItem>, 'groups' | 'leaving'> & {
+    levels: readonly string[];
+    search: LevelSearch;
+    all: readonly Supply[];
+    by: LevelBy;
+  }) {
   const t = useT();
-  const { state, reads } = home;
-  const today = useToday();
+  const { state } = home;
   const navigate = useNavigate();
   const noteOn = useChangeNotes(home);
   const nodeId = levels.at(-1)!;
-  const isRead = isReadable(reads);
-  const all = useMemo(
-    () => (isRead ? supplies(state, nodeId, today) : []),
-    [isRead, state, nodeId, today],
-  );
   const places = children(state, nodeId).filter(({ kind }) => kind !== 'consumable');
-
-  // With no items there is no status to group by, and the places could not be reached.
-  const by = all.length === 0 ? 'place' : (search.by ?? 'status');
-  const address: ListAddress = (item) => ({
-    to: '/rooms/$nodeId',
-    params: { nodeId },
-    search: { ...search, item },
-  });
-  const { open, groups, leaving, card } = useOpenItem({
-    reads,
-    all,
-    item: search.item,
-    list: by,
-    arranged: (hold, row) => arrangeLevel(state, nodeId, all, by, hold, row),
-    address,
-  });
-  const list = { home, address, open };
+  const list = { home, address, open, isCardOpen };
 
   const headingOf = (group: Group) => {
     if (by === 'none') return undefined;
@@ -111,58 +122,54 @@ function Inside({
   };
   const ownNote = noteOn(nodeId);
   return (
-    <ItemPlace card={card} isOpen={open !== undefined} hasItems={all.length > 0}>
-      <Screen
-        name={state.nodes[nodeId]!.value.name}
-        above={levels.length === 1 ? <ToRooms /> : <PathTo levels={levels} state={state} />}
-      >
-        <WhenRead home={home}>
-          <div className="flex flex-col gap-12">
-            {ownNote && <MessageCard>{ownNote}</MessageCard>}
-            {/* With no heading to stand under. */}
-            {by !== 'place' &&
-              places.map(({ id }) => <PlaceNotes key={id} home={home} placeId={id} named />)}
-            {all.length > 0 && (
-              <div className="flex justify-end">
-                <Grouping
-                  value={by}
-                  options={BYS.map((value) => ({ value, label: t.supplies.by[value] }))}
-                  onChange={(next) =>
-                    // The button is at the top of what it changes, and the page is not to jump.
-                    void navigate({
-                      to: '/rooms/$nodeId',
-                      params: { nodeId },
-                      search: { ...search, by: next === 'status' ? undefined : next },
-                      resetScroll: false,
-                    })
-                  }
+    <Screen
+      name={state.nodes[nodeId]!.value.name}
+      above={levels.length === 1 ? <ToRooms /> : <PathTo levels={levels} state={state} />}
+    >
+      <WhenRead home={home}>
+        <div className="flex flex-col gap-12">
+          {ownNote && <MessageCard>{ownNote}</MessageCard>}
+          {/* With no heading to stand under. */}
+          {by !== 'place' &&
+            places.map(({ id }) => <PlaceNotes key={id} home={home} placeId={id} named />)}
+          {all.length > 0 && (
+            <div className="flex justify-end">
+              <Grouping
+                value={by}
+                options={BYS.map((value) => ({ value, label: t.supplies.by[value] }))}
+                onChange={(next) =>
+                  // The button is at the top of what it changes, and the page is not to jump.
+                  void navigate({
+                    to: '/rooms/$nodeId',
+                    params: { nodeId },
+                    search: { ...search, by: next === 'status' ? undefined : next },
+                    resetScroll: false,
+                  })
+                }
+              />
+            </div>
+          )}
+          {groups.length > 0 ? (
+            <Groups>
+              {groups.map((group) => (
+                <GroupOfRows
+                  key={group.key}
+                  group={group}
+                  heading={headingOf(group)}
+                  named={by === 'place' && group.key !== HERE ? wayTo(state, group.key).named : []}
+                  isKept={by === 'place' && group.key !== HERE}
+                  leaving={leaving}
+                  {...list}
                 />
-              </div>
-            )}
-            {groups.length > 0 ? (
-              <Groups>
-                {groups.map((group) => (
-                  <GroupOfRows
-                    key={group.key}
-                    group={group}
-                    heading={headingOf(group)}
-                    named={
-                      by === 'place' && group.key !== HERE ? wayTo(state, group.key).named : []
-                    }
-                    isKept={by === 'place' && group.key !== HERE}
-                    leaving={leaving}
-                    {...list}
-                  />
-                ))}
-              </Groups>
-            ) : (
-              // Its button comes with the form of an item (#89).
-              <Empty title={t.level.empty} text={t.empty.nothingYet.text} />
-            )}
-          </div>
-        </WhenRead>
-      </Screen>
-    </ItemPlace>
+              ))}
+            </Groups>
+          ) : (
+            // Its button comes with the form of an item (#89).
+            <Empty title={t.level.empty} text={t.empty.nothingYet.text} />
+          )}
+        </div>
+      </WhenRead>
+    </Screen>
   );
 }
 
@@ -175,13 +182,13 @@ function wayTo(state: HomeState, placeId: string) {
     : { levels: [...skipped, levelId], named: [...skipped, levelId] };
 }
 
-function PlaceHeading({ group, home, address, open }: { group: Group } & ListProps) {
+function PlaceHeading({ group, home, address, isCardOpen }: { group: Group } & ListProps) {
   const { state } = home;
   const { itemId, named } = wayTo(state, group.key);
   const names = named.map((id) => state.nodes[id]!.value.name);
   const link = useLinkProps(
     itemId
-      ? toItem(address, itemId, open)
+      ? toItem(address, itemId, isCardOpen)
       : { to: '/rooms/$nodeId', params: { nodeId: named.at(-1)! } },
   );
   // The row of the open item is what is current, not the heading over it.
@@ -240,20 +247,6 @@ function ToRooms() {
     </div>
   );
 }
-
-/** The levels over the open one, each opening as it is (R-TREE-3). */
-const PathTo = ({ levels, state }: { levels: readonly string[]; state: HomeState }) => (
-  <Path
-    levels={levels
-      .slice(0, -1)
-      .map((id) => ({ id, name: state.nodes[id]!.value.name, href: `/rooms/${id}` }))}
-    step={({ id }, children: ReactNode) => (
-      <RouteStep to="/rooms/$nodeId" params={{ nodeId: id }}>
-        {children}
-      </RouteStep>
-    )}
-  />
-);
 
 const NoPlace = () => (
   <Gone what="place" {...useLinkProps({ to: '/rooms', activeOptions: { exact: true } })} />

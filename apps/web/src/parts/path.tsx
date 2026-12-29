@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { useT } from '../i18n/use-t';
 import { Icon } from './icon';
 
@@ -62,9 +63,12 @@ export interface Level {
  *  cannot hold them. */
 export function Path<Of extends Level>({
   levels,
+  under,
   step = ({ href }, children) => <PathStep href={href}>{children}</PathStep>,
 }: {
   levels: readonly Of[];
+  /** Where the levels open when the line itself is pinned: they are content, and scroll. */
+  under?: HTMLElement | null;
   /** Draws the link to a level: the app's own go through the router, or each would load the page. */
   step?: (level: Of, children: ReactNode) => ReactNode;
 }) {
@@ -91,6 +95,21 @@ export function Path<Of extends Level>({
   }, [levels.length]);
 
   const parent = levels.at(-1)!;
+  const opened = open && (
+    <ol id={id} className="fade-part text-small">
+      {levels.map((level, i) => (
+        <li key={level.href} className={LINE} style={{ paddingLeft: i * 16 }}>
+          {step(
+            level,
+            <>
+              {i > 0 && <Icon of={CornerDownRight} size={16} />}
+              {level.name}
+            </>,
+          )}
+        </li>
+      ))}
+    </ol>
+  );
   return (
     <nav ref={nav} aria-label={t.path.name} className="relative text-small">
       {/* Both one-line forms, out of sight, for their widths alone. */}
@@ -148,21 +167,7 @@ export function Path<Of extends Level>({
               />
             </span>
           </div>
-          {open && (
-            <ol id={id} className="fade-part">
-              {levels.map((level, i) => (
-                <li key={level.href} className={LINE} style={{ paddingLeft: i * 16 }}>
-                  {step(
-                    level,
-                    <>
-                      {i > 0 && <Icon of={CornerDownRight} size={16} />}
-                      {level.name}
-                    </>,
-                  )}
-                </li>
-              ))}
-            </ol>
-          )}
+          {under ? createPortal(opened, under) : opened}
         </>
       )}
     </nav>

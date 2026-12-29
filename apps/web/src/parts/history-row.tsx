@@ -1,14 +1,15 @@
 import type { Replacement } from '@renuix/core';
-import { useId } from 'react';
+import { type Ref, useId } from 'react';
 import { date, price } from '../format';
 import { useLanguage, useT } from '../i18n/use-t';
-import { LINE, ROW, ROW_CONTROL } from './rows';
+import { LINE, ROW, ROW_CONTROL, ROW_LEAD, ROW_STILL } from './rows';
 
 /** One replacement: in an item the product that was fitted leads, in the History tab the item does. */
 export function HistoryRow({
   replacement: { date: on, product, price: paid, note },
   person,
   item,
+  ref,
   onOpen,
   'data-show': show,
 }: {
@@ -16,14 +17,20 @@ export function HistoryRow({
   person?: string;
   /** The item's name, in the History tab. */
   item?: string;
-  onOpen: () => void;
+  /** The row takes focus itself when it is no button. */
+  ref?: Ref<HTMLLIElement>;
+  /** Opens its form; with none the row is no button. */
+  onOpen?: () => void;
   'data-show'?: 'hover' | 'active' | 'focus-visible';
 }) {
   const t = useT();
   const language = useLanguage();
   const id = useId();
 
-  const named = [product.brand, product.productName].filter(Boolean).join(' ');
+  // The part number says which product it is, so its name would only be longer [Item card].
+  const named = [product.brand, !product.partNumber && product.productName]
+    .filter(Boolean)
+    .join(' ');
   const fitted = (named || product.partNumber) && (
     <>
       {named}
@@ -34,20 +41,30 @@ export function HistoryRow({
     </>
   );
   const under = item ? fitted : undefined;
+  const lead = item ?? (fitted || t.history.replaced);
 
   return (
-    <li className={ROW} data-show={show}>
+    <li
+      ref={ref}
+      tabIndex={onOpen ? undefined : -1}
+      className={onOpen ? ROW : ROW_STILL}
+      data-show={show}
+    >
       <div className={LINE}>
-        <button
-          type="button"
-          id={id}
-          aria-labelledby={`${id} ${id}-date`}
-          className={ROW_CONTROL}
-          data-show={show}
-          onClick={onOpen}
-        >
-          {item ?? (fitted || t.history.replaced)}
-        </button>
+        {onOpen ? (
+          <button
+            type="button"
+            id={id}
+            aria-labelledby={`${id} ${id}-date`}
+            className={ROW_CONTROL}
+            data-show={show}
+            onClick={onOpen}
+          >
+            {lead}
+          </button>
+        ) : (
+          <span className={ROW_LEAD}>{lead}</span>
+        )}
         <span id={`${id}-date`} className="font-data text-body text-muted">
           {date(on)}
         </span>

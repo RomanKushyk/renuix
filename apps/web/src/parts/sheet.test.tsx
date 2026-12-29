@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Sheet } from './sheet';
 import { type Undoable, UndoMessage } from './undo-message';
@@ -361,5 +361,137 @@ describe('a sheet opened by a press that takes no focus', () => {
     await tick();
     expect(screen.queryByRole(role)).toBeNull();
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe('the lines of an item that stay in sight', () => {
+  /** What the browser would say of the sizes: jsdom has none. */
+  let sized: (() => void)[] = [];
+  const box = (top: number, bottom: number) => ({ top, bottom }) as DOMRect;
+  const scroller = () => document.querySelector<HTMLElement>('[data-scrolls]')!;
+  /** The content is 1000 tall in a box of 400, and its name ends 30 under its top. */
+  function scrollTo(top: number) {
+    const at = scroller();
+    at.scrollTop = top;
+    at.getBoundingClientRect = () => box(100, 500);
+    at.firstElementChild!.getBoundingClientRect = () => box(100 - top, 1100 - top);
+    heading('Cartridge').getBoundingClientRect = () => box(100 - top, 130 - top);
+    fireEvent.scroll(at);
+  }
+  const line = (name: 'head' | 'foot') => document.querySelector<HTMLElement>(`[data-${name}]`)!;
+  const isParted = (name: 'head' | 'foot') => line(name).hasAttribute('data-parted');
+  const copy = () => line('head').querySelector<HTMLElement>('p[aria-hidden]')!;
+
+  const card = (open = true) => (
+    <Sheet
+      holds="item"
+      open={open}
+      title="Cartridge"
+      above={() => <a href="#kitchen">Kitchen</a>}
+      foot={<button>Replaced</button>}
+      onClose={() => {}}
+    >
+      <p>facts</p>
+    </Sheet>
+  );
+
+  beforeEach(() => {
+    sized = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(changed: () => void) {
+          sized.push(changed);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+  });
+
+  describe.each([
+    ['dialog', false],
+    ['docked panel', true],
+  ])('in a %s', (_, docked) => {
+    beforeEach(() => {
+      wide.matches = docked;
+    });
+
+    it('are outside of what scrolls, so nothing that has focus is under them', async () => {
+      render(card());
+      await tick();
+      const [first, last] = ['Close', 'Replaced'].map((name) =>
+        screen.getByRole('button', { name }),
+      );
+      expect(scroller().contains(screen.getByText('facts'))).toBe(true);
+      expect(scroller().contains(heading('Cartridge'))).toBe(true);
+      expect([first, last].some((button) => scroller().contains(button!))).toBe(false);
+      expect(scroller().contains(screen.getByRole('link', { name: 'Kitchen' }))).toBe(false);
+    });
+
+    it('are parted from the content only while something is scrolled behind them', async () => {
+      render(card());
+      await tick();
+      scrollTo(0);
+      expect([isParted('head'), isParted('foot')]).toEqual([false, true]);
+      scrollTo(20);
+      expect([isParted('head'), isParted('foot')]).toEqual([true, true]);
+      scrollTo(600);
+      expect([isParted('head'), isParted('foot')]).toEqual([true, false]);
+    });
+
+    it('have the name in the place of the path once it has scrolled away', async () => {
+      render(card());
+      await tick();
+      scrollTo(29);
+      expect(line('head').hasAttribute('data-named')).toBe(false);
+      scrollTo(30);
+      expect(line('head').hasAttribute('data-named')).toBe(true);
+      expect(copy().textContent).toBe('Cartridge');
+      // The path is still there for the keys.
+      expect(screen.getByRole('link', { name: 'Kitchen' })).toBeTruthy();
+      scrollTo(0);
+      expect(line('head').hasAttribute('data-named')).toBe(false);
+    });
+  });
+
+  it('say how tall the foot is, for the undo message to stand over it', async () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(81);
+    render(card());
+    await tick();
+    act(() => sized.forEach((changed) => changed()));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.style.getPropertyValue('--foot')).toBe('81px');
+    expect(within(dialog).getByRole('status')).toBeTruthy();
+  });
+
+  it('keep the focus on the name when it moves between them and the content', async () => {
+    const page = (above?: () => ReactNode) => (
+      <Sheet holds="item" open title="Item" above={above} onClose={() => {}}>
+        {null}
+      </Sheet>
+    );
+    const { rerender } = render(page(() => <span>path</span>));
+    await tick();
+    expect(document.activeElement).toBe(heading('Item'));
+    rerender(page());
+    expect(document.activeElement).toBe(heading('Item'));
+  });
+
+  it.each([
+    ['dialog', false],
+    ['docked panel', true],
+  ])('give the name the focus of what goes from a %s', async (_, docked) => {
+    wide.matches = docked;
+    const page = (link: ReactNode) => (
+      <Sheet holds="item" open title="Item" onClose={() => {}}>
+        {link}
+      </Sheet>
+    );
+    const { rerender } = render(page(<button>Try again</button>));
+    await tick();
+    act(() => screen.getByRole('button', { name: 'Try again' }).focus());
+    rerender(page(null));
+    expect(document.activeElement).toBe(heading('Item'));
   });
 });

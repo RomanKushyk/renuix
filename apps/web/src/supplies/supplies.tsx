@@ -46,19 +46,21 @@ export function Supplies({ search }: { search: SuppliesSearch }) {
 
   const rooms = children(state, state.homeId);
   // One that is deleted, or never was, narrows nothing.
-  const room = rooms.find(({ id }) => id === search.room);
+  const roomId = rooms.some(({ id }) => id === search.room) ? search.room : undefined;
+  const room = rooms.find(({ id }) => id === roomId);
   const narrowed: Narrowed = {
     show: search.show ?? 'all',
     room: room?.id,
     by: search.by ?? 'status',
   };
   const { show, by } = narrowed;
+  const listName = [show, room?.id, by].join(' ');
   const address: ListAddress = (item) => ({ to: '/supplies', search: { ...search, item } });
-  const { open, groups, leaving, card } = useOpenItem({
-    reads,
+  const { open, groups, leaving, card, isShown } = useOpenItem({
+    home,
     all,
     item: search.item,
-    list: [show, room?.id, by].join(' '),
+    list: listName,
     arranged: (hold, row) => arrange(state, all, narrowed, today, hold, row),
     address,
   });
@@ -78,7 +80,8 @@ export function Supplies({ search }: { search: SuppliesSearch }) {
   };
   const setShow = (next: Show) => narrow({ show: next === 'all' ? undefined : next });
   const setRoom = (next: string) => narrow({ room: next === ALL ? undefined : next });
-  const counts = countsOf(state, all, room?.id, today);
+  // An opened card draws the list anew, and none of them.
+  const counts = useMemo(() => countsOf(state, all, roomId, today), [state, all, roomId, today]);
 
   const headingOf = (group: Group) => {
     if (by === 'none') return undefined;
@@ -99,6 +102,7 @@ export function Supplies({ search }: { search: SuppliesSearch }) {
             home={home}
             address={address}
             open={open}
+            isCardOpen={isShown}
           />
         ))}
       </Groups>
@@ -128,7 +132,13 @@ export function Supplies({ search }: { search: SuppliesSearch }) {
     );
 
   return (
-    <ItemPlace card={card} isOpen={open !== undefined} hasItems={groups.length > 0}>
+    <ItemPlace
+      card={card}
+      isOpen={isShown}
+      item={search.item}
+      list={listName}
+      hasItems={groups.length > 0}
+    >
       <Screen name={t.nav.supplies}>
         <HomeUnchanged />
         <WhenRead home={home}>

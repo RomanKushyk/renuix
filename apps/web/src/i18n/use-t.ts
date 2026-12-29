@@ -16,9 +16,11 @@ export function useLanguage(): Language {
 /** The whole dictionary rather than a lookup by key, so a mistyped key does not compile. */
 export function useT(): Dict {
   const language = useLanguage();
-  // A screen reader picks its voice by this (WCAG 2.2, 3.1.1).
+  // A screen reader picks its voice by this (WCAG 2.2, 3.1.1). Written again with what it holds, it has
+  // the whole page styled anew, and every part that is drawn comes here.
   useEffect(() => {
-    document.documentElement.lang = language;
+    const root = document.documentElement;
+    if (root.lang !== language) root.lang = language;
   }, [language]);
   return dictionaries[language];
 }

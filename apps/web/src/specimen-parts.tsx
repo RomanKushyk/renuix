@@ -14,7 +14,7 @@ import { Rows } from './parts/rows';
 import { StatusLabel } from './parts/status-label';
 import { WearBar } from './parts/wear-bar';
 
-const TODAY = '2026-12-19';
+export const TODAY = '2026-12-19';
 
 /** What core says of a part with this interval in days, last replaced on `since`. */
 function worn(interval: number, since?: string) {
@@ -102,7 +102,7 @@ export function SpecimenParts() {
       <Section title={s.button}>
         {(['filled', 'secondary', 'plain'] as const).map((variant) => {
           const look = {
-            filled: { label: s.replaced, icon: Check },
+            filled: { label: t.item.replaced, icon: Check },
             secondary: { label: s.cancel },
             plain: { label: s.delete, icon: Trash2 },
           }[variant];
@@ -282,8 +282,8 @@ export function SpecimenParts() {
             <p className="text-head">{s.items.humidifier}</p>
             <div className="mt-12 flex flex-col gap-12">
               <StatusLabel wear={HUMIDIFIER.wear} />
-              <p>{s.noData}</p>
-              <Button variant="secondary" label={s.setDate} />
+              <p>{t.item.noData}</p>
+              <Button variant="secondary" label={t.item.setDate} />
             </div>
           </Card>
         </div>

@@ -138,6 +138,25 @@ describe('a history row', () => {
     expect(screen.getByText(/Olia/).textContent).toBe('Aquafilter PP-10-5M · Olia');
   });
 
+  it('has the name of the product only when there is no part number', () => {
+    const named = { brand: 'Aquafilter', productName: 'Foamed' };
+    show(undefined, { ...named, partNumber: 'PP-10-5M' });
+    expect(lead().textContent).toBe('Aquafilter PP-10-5M');
+    cleanup();
+    show(undefined, named as never);
+    expect(lead().textContent).toBe('Aquafilter Foamed');
+  });
+
+  it('is no button while there is no form for it to open', () => {
+    render(
+      <ul>
+        <HistoryRow replacement={{ date: '2026-06-02', product: { brand: 'Aquafilter' } }} />
+      </ul>,
+    );
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByRole('listitem').textContent).toBe('Aquafilter02.06.2026');
+  });
+
   it('with no product says it was replaced', () => {
     show(undefined, {} as never);
     expect(lead().textContent).toBe('Replaced');

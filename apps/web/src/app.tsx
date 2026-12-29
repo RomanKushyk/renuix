@@ -51,6 +51,13 @@ export function createApp(history?: RouterHistory) {
     },
   });
 
+  // Back or Forward, for which the router scrolls. After a press it does not, and asking the page where
+  // it is would have it laid out once more before the card is drawn.
+  let isTraversed = false;
+  router.history.subscribe(({ action: { type } }) => {
+    isTraversed = type !== 'PUSH' && type !== 'REPLACE';
+  });
+
   let isFirst = true;
   // A place has its title only once the home is read.
   const forTitle = new MutationObserver(() => {
@@ -73,7 +80,8 @@ export function createApp(history?: RouterHistory) {
     if (!pathChanged) {
       // So is the list an item stands beside or over: Back would take it to where it was when the
       // item was opened.
-      if (isSameList(fromLocation.href, toLocation.href)) window.scrollTo({ top: listScrolled });
+      if (isTraversed && isSameList(fromLocation.href, toLocation.href))
+        window.scrollTo({ top: listScrolled });
       return;
     }
 

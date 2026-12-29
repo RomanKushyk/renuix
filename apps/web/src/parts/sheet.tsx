@@ -1,7 +1,18 @@
 import { layout } from '@renuix/theme';
 import { X } from 'lucide-react';
 import { Dialog } from 'radix-ui';
-import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type FocusEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useT } from '../i18n/use-t';
 import { IconButton } from './button';
 import { addModal, useOpenModals } from './open-modals';
@@ -30,12 +41,23 @@ const SHAPES = {
   form: 'wide:inset-0 wide:m-auto wide:h-fit wide:max-h-[calc(100dvh-32px)] wide:w-[30rem] wide:rounded-sheet wide:rise',
 };
 
+/** A line that is pinned is parted from the content only while something is behind it. */
+const EDGE =
+  'shrink-0 border-transparent transition-colors duration-part-in ease-fade data-parted:border-hairline';
+/** What is scrolled behind them, and whether the name is. */
+const NOTHING = { head: false, foot: false, name: false };
+
 interface SheetProps {
   holds: 'item' | 'form';
   open: boolean;
   title: string;
-  /** What stands on the first line over the title, such as an item's path. */
-  above?: ReactNode;
+  /** Drawn in the title's place while there is no name yet; a screen reader still has the title. */
+  shape?: ReactNode;
+  /** What stands on the first line over the title, such as an item's path. What it opens goes into
+   *  `under`, which scrolls. */
+  above?: (under: HTMLElement | null) => ReactNode;
+  /** What is pinned to the bottom, such as Replaced. */
+  foot?: ReactNode;
   onClose: () => void;
   /** What takes focus once it is closed, when that is not what opened it. */
   returnTo?: () => HTMLElement | null;
@@ -48,7 +70,17 @@ interface SheetProps {
  * closed one is still rendered, with what it held, or it has no way to leave; another item is
  * another `key`.
  */
-export function Sheet({ holds, open, title, above, onClose, returnTo, children }: SheetProps) {
+export function Sheet({
+  holds,
+  open,
+  title,
+  shape,
+  above,
+  foot,
+  onClose,
+  returnTo,
+  children,
+}: SheetProps) {
   const t = useT();
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -94,30 +126,159 @@ export function Sheet({ holds, open, title, above, onClose, returnTo, children }
     if (docks && !open) onUndocked();
   }, [docks, open]);
 
+  // The first line of an item is pinned, and so is what is at its foot: outside of what scrolls, so
+  // they never cover what has focus [Item card].
+  const pins = holds === 'item';
+  const [under, setUnder] = useState<HTMLElement | null>(null);
+  const [behind, setBehind] = useState(NOTHING);
+  const watchScroll = useCallback((node: HTMLDivElement) => {
+    const inner = node.firstElementChild!;
+    const look = () => {
+      const box = node.getBoundingClientRect();
+      const name = heading.current;
+      const isScrolled = node.scrollTop > 0;
+      const next = {
+        head: isScrolled,
+        foot: inner.getBoundingClientRect().bottom > box.bottom + 1,
+        name: isScrolled && node.contains(name) && name!.getBoundingClientRect().bottom <= box.top,
+      };
+      setBehind((was) =>
+        was.head === next.head && was.foot === next.foot && was.name === next.name ? was : next,
+      );
+    };
+    // It looks once by itself, when the page is laid out anyway.
+    const sizes = new ResizeObserver(look);
+    sizes.observe(node);
+    sizes.observe(inner);
+    node.addEventListener('scroll', look, { passive: true });
+    return () => {
+      sizes.disconnect();
+      node.removeEventListener('scroll', look);
+    };
+  }, []);
+  const [footHeight, setFootHeight] = useState(0);
+  const watchFoot = useCallback((node: HTMLDivElement) => {
+    const size = new ResizeObserver(() => setFootHeight(node.offsetHeight));
+    size.observe(node);
+    return () => {
+      size.disconnect();
+      setFootHeight(0);
+    };
+  }, []);
+
+  // What had the focus may be gone, such as "Try again", or the name, which is drawn anew when a path
+  // comes over it. The name takes it, or the next Tab would start from the top of the page.
+  const isHeld = useRef(false);
+  useLayoutEffect(() => {
+    if (pins && open && isHeld.current && document.activeElement === document.body)
+      heading.current?.focus({ preventScroll: true });
+  });
+  const holding = {
+    onFocus: (event: FocusEvent) => {
+      // A form opened from here is its child to React, though not in the page.
+      isHeld.current = event.currentTarget.contains(event.target);
+    },
+    onBlur: () => {
+      isHeld.current = false;
+    },
+  };
+
   const close = (
     <span className="-mr-12 flex shrink-0">
       <IconButton icon={X} label={t.close} onClick={onClose} />
     </span>
   );
-  const inside = (name: ReactNode) => (
+  const words = shape ? (
     <>
+      <span className="sr-only">{title}</span>
+      {shape}
+    </>
+  ) : (
+    title
+  );
+  const inside = (name: ReactNode) => {
+    const line = (
       <div className="flex items-start justify-between gap-12">
-        <div className="flex min-h-[44px] min-w-0 grow flex-col justify-center">
-          {above ?? name}
+        <div className="relative flex min-h-[44px] min-w-0 grow flex-col justify-center">
+          {above ? (
+            // One over the other. The path keeps its height under the name, or the line would get lower,
+            // the content would fit, and what was scrolled would come back.
+            <div className="grid *:[grid-area:1/1]">
+              {/* Out of sight it is still there for the keys, and comes back while they are on it. */}
+              <div
+                className={`transition-opacity duration-part-in ease-fade ${behind.name ? 'peer pointer-events-none opacity-0 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100' : ''}`}
+              >
+                {above(under)}
+              </div>
+              <p
+                aria-hidden
+                className={`pointer-events-none flex min-h-[44px] items-center self-start text-row wrap-anywhere transition-opacity duration-part-in ease-fade ${behind.name ? 'peer-has-[:focus-visible]:opacity-0' : 'absolute inset-x-0 top-0 opacity-0'}`}
+              >
+                {!shape && title}
+              </p>
+            </div>
+          ) : (
+            name
+          )}
         </div>
         {close}
       </div>
-      {above && name}
-      {children}
-    </>
-  );
+    );
+    return (
+      <>
+        {pins && (
+          <div
+            data-head
+            data-parted={behind.head || undefined}
+            data-named={behind.name || undefined}
+            className={`${EDGE} border-b px-20 pt-8`}
+          >
+            {line}
+          </div>
+        )}
+        {/* The outline of the name is over its top edge, so there is room for it until it is scrolled. */}
+        <div
+          ref={pins ? watchScroll : undefined}
+          data-scrolls
+          className={`min-h-0 overflow-y-auto [scrollbar-color:var(--color-muted)_transparent] [scrollbar-width:thin] max-wide:scroll-pb-(--undo-room) ${docks ? '' : 'grow overscroll-contain'} ${pins && !behind.head ? '-mt-4 pt-4' : ''}`}
+        >
+          <div
+            className={`relative px-20 ${pins ? '' : 'pt-8'} ${foot ? 'pb-12' : 'pb-[max(20px,env(safe-area-inset-bottom))]'}`}
+          >
+            {!pins && line}
+            {above && (
+              <>
+                <div ref={setUnder} />
+                {name}
+              </>
+            )}
+            {children}
+            {/* Room to scroll the last button out from under the undo message. It adds no height, or
+                the sheet would move under the finger. */}
+            <div className="absolute top-full h-(--undo-room) w-px wide:hidden" />
+          </div>
+        </div>
+        {foot && (
+          <div
+            ref={watchFoot}
+            data-foot
+            data-parted={behind.foot || undefined}
+            className={`${EDGE} border-t px-20 pt-12 pb-[max(20px,env(safe-area-inset-bottom))]`}
+          >
+            {foot}
+          </div>
+        )}
+      </>
+    );
+  };
 
   if (docks)
     return (
       open && (
         <section
+          {...holding}
           aria-labelledby={id}
-          className="fade-part rounded-card border border-hairline bg-card px-20 pt-8 pb-20"
+          className="fade-part flex max-h-[calc(100dvh-32px)] flex-col overflow-hidden rounded-card border border-hairline bg-card"
           onKeyDown={(event) => {
             // A form opened from here is its child to React, though not in the page: its keys are its own.
             if (event.key === 'Escape' && event.currentTarget.contains(event.target as Node))
@@ -126,7 +287,7 @@ export function Sheet({ holds, open, title, above, onClose, returnTo, children }
         >
           {inside(
             <h2 id={id} ref={heading} tabIndex={-1} className={TITLE}>
-              {title}
+              {words}
             </h2>,
           )}
         </section>
@@ -149,7 +310,7 @@ export function Sheet({ holds, open, title, above, onClose, returnTo, children }
           aria-modal
           aria-describedby={undefined}
           className="fixed inset-0 z-20 outline-none data-[state=closed]:stay"
-          style={{ pointerEvents: 'none' }}
+          style={{ pointerEvents: 'none', '--foot': `${footHeight}px` } as CSSProperties}
           onPointerDownOutside={(event) => {
             // The scrim of a form that is leaving is not this one's.
             if (event.target !== scrim.current) event.preventDefault();
@@ -172,20 +333,16 @@ export function Sheet({ holds, open, title, above, onClose, returnTo, children }
         >
           {/* Inert while it leaves, or a second press would save or delete once more. */}
           <div
+            {...holding}
             inert={!open}
             data-state={open ? 'open' : 'closed'}
-            className={`pointer-events-auto absolute inset-x-0 bottom-0 max-h-[calc(100dvh-48px)] overflow-y-auto overscroll-contain max-wide:scroll-pb-(--undo-room) rounded-t-sheet border border-hairline bg-floating px-20 pt-8 pb-[max(20px,env(safe-area-inset-bottom))] text-ink shadow-floating travel [--away:0_100%] [--in:var(--transition-duration-sheet-in)] [--out:var(--transition-duration-sheet-out)] ${SHAPES[holds]}`}
+            className={`pointer-events-auto absolute inset-x-0 bottom-0 flex max-h-[calc(100dvh-48px)] flex-col overflow-hidden rounded-t-sheet border border-hairline bg-floating text-ink shadow-floating travel [--away:0_100%] [--in:var(--transition-duration-sheet-in)] [--out:var(--transition-duration-sheet-out)] ${SHAPES[holds]}`}
           >
-            <div className="relative">
-              {inside(
-                <Dialog.Title ref={heading} tabIndex={-1} className={TITLE}>
-                  {title}
-                </Dialog.Title>,
-              )}
-              {/* Room to scroll the last button out from under the undo message. It adds no height, or
-                  the sheet would move under the finger. */}
-              <div className="absolute top-full h-(--undo-room) w-px wide:hidden" />
-            </div>
+            {inside(
+              <Dialog.Title ref={heading} tabIndex={-1} className={TITLE}>
+                {words}
+              </Dialog.Title>,
+            )}
           </div>
           <div ref={setSlot} role="status" aria-live="polite" />
         </Dialog.Content>

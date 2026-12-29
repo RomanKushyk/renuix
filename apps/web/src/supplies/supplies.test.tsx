@@ -191,11 +191,12 @@ type Outline = [string, string[]][];
 /** The groups in sight, each with the rows under its heading; rows with no heading have an empty name. */
 function outline() {
   const groups: Outline = [];
+  // What a docked card holds is no group and no row.
+  const card = screen.queryByRole('region');
   for (const element of main().querySelectorAll('h2, li')) {
+    if (card?.contains(element)) continue;
     if (element.matches('h2')) {
-      // The heading of a docked card names its region, and is no group.
-      const isCard = element.id && document.querySelector(`[aria-labelledby~="${element.id}"]`);
-      if (!isCard) groups.push([element.textContent ?? '', []]);
+      groups.push([element.textContent ?? '', []]);
       continue;
     }
     const link = element.querySelector('a');
@@ -635,9 +636,9 @@ describe('an open item', () => {
     expect(scrollTo.mock.lastCall?.[0].top ?? 700).toBe(700);
   });
 
-  it('that is not in the home opens no card over the list', async () => {
+  it('that is not in the home leaves the list as it is, and its card says so', async () => {
     await open('/supplies?item=nobody', 1440);
-    expect(screen.queryByRole('region')).toBeNull();
+    expect((await cardOf('Item')).textContent).toContain('This item is no longer here.');
     expect(outline()).toEqual(BY_STATUS);
   });
 
@@ -831,7 +832,7 @@ describe('a row after a change', () => {
     replaceNow(app, FILTER);
     // Nothing in the kitchen is overdue now, so its link has no circle in its name.
     await waitFor(() =>
-      expect(within(main()).getByRole('link', { name: 'Kitchen', hidden: true })).toBeTruthy(),
+      expect(within(main()).getByRole('heading', { level: 2, name: 'Kitchen' })).toBeTruthy(),
     );
     expect(outline()[0]).toEqual(['Kitchen', ['Filter', 'Salt', 'Towel']]);
     closeCard();

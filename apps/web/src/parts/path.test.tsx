@@ -53,6 +53,17 @@ describe('a path in an item', () => {
     expect(links()).toEqual(['Cassette']);
   });
 
+  it('opens its levels where it is told to, when the line it stands on is pinned', () => {
+    widths(300, 301, 200);
+    const under = document.body.appendChild(document.createElement('div'));
+    render(<Path levels={levels(5)} under={under} />);
+    const all = screen.getByRole('button', { name: 'All 5 levels' });
+    fireEvent.click(all);
+    expect([...under.querySelectorAll('a')].map((link) => link.textContent)).toEqual(NAMES);
+    expect(under.querySelector('ol')!.id).toBe(all.getAttribute('aria-controls'));
+    under.remove();
+  });
+
   it('of two levels is shortened only when that takes one line', () => {
     widths(300, 400, 200);
     const { unmount } = render(<Path levels={levels(2)} />);

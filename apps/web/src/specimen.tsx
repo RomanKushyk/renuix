@@ -1,6 +1,7 @@
 import { formatItemPath } from '@renuix/core';
 import { colors, radius, text } from '@renuix/theme';
 import { useT } from './i18n/use-t';
+import { SpecimenCard } from './specimen-card';
 import { SpecimenLists } from './specimen-lists';
 import { SpecimenParts } from './specimen-parts';
 import { SpecimenSheets } from './specimen-sheets';
@@ -58,6 +59,7 @@ export function Specimen() {
 
       <SpecimenParts />
       <SpecimenLists />
+      <SpecimenCard />
       <SpecimenSheets />
 
       <section className="flex flex-col gap-12">
