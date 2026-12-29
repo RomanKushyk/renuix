@@ -1,5 +1,6 @@
 import {
   apply,
+  isLive,
   type Coefficient,
   type Entry,
   type Home,
@@ -16,10 +17,12 @@ import {
   type QueryClient,
   type UseQueryResult,
 } from '@tanstack/react-query';
-import { useMemo, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
 import { SILENT_RETRIES, mutate, read, type ApiError } from './api';
 import {
   createOutbox,
+  isOver,
+  isUnsent,
   partOf,
   tick,
   type Box,
@@ -238,7 +241,7 @@ export function useHome(homeId: string) {
   const replacements = useQuery<Read<Replacement>, ApiError>(part<Replacement>('replacements'));
   const coefficients = useQuery<Read<Coefficient>, ApiError>(part<Coefficient>('coefficients'));
 
-  const { shown, isNeeded } = useMemo(
+  const views = useMemo(
     () =>
       viewsOf(
         homeId,
@@ -252,6 +255,11 @@ export function useHome(homeId: string) {
       ),
     [homeId, homes.data, nodes.data, replacements.data, coefficients.data, box],
   );
+  const { shown, isNeeded } = views;
+  // Before it is drawn, so what is lost does not go first and say so after.
+  useLayoutEffect(() => outbox.seen(views), [outbox, views]);
+
+  const refusals = box.refused.filter((one) => !isOver(shown, one));
 
   // Not asked for, so not refused: the API would answer with this key, for a home of nobody too.
   const isMadeHere = box.changes.some(
@@ -279,7 +287,7 @@ export function useHome(homeId: string) {
      *  `kinds` are the only ones a screen has to say, or one it leaves out would hide them. */
     said(about: string, kinds?: readonly Op['op'][]): Unsaved | { op: Op; waiting: true } | null {
       const isSaid = (op: Op) => !kinds || kinds.includes(op.op);
-      const refused = box.refused.find((other) => other.about === about && isSaid(other.op));
+      const refused = refusals.find((other) => other.about === about && isSaid(other.op));
       if (refused) return refused;
       // A home in the list is stored, though the answer that said so was lost.
       const unsent = box.changes.find(
@@ -294,6 +302,23 @@ export function useHome(homeId: string) {
       if (box.trouble && !(offline && box.trouble === 'api.unavailable'))
         return { op, about, error: box.trouble };
       return offline ? { op, waiting: true } : null;
+    },
+
+    /** The things whose add or move failed and that stand nowhere, so no row can say it. */
+    get astray(): { about: string; name: string }[] {
+      const failed = [
+        ...refusals,
+        // Held for a fast clock, an add is taken back from view too.
+        ...(box.trouble === 'op.stampAhead' ? box.changes.filter(isUnsent) : []),
+      ];
+      const found = failed.flatMap(({ op, about }) => {
+        if (isLive(shown, about)) return [];
+        if (op.op !== 'node.create' && op.op !== 'node.move') return [];
+        const typed = op.op === 'node.create' ? op.node.name : undefined;
+        const name = shown.nodes[about]?.value.name ?? typed;
+        return name === undefined ? [] : [{ about, name }];
+      });
+      return found.filter(({ about }, i) => found.findIndex((one) => one.about === about) === i);
     },
 
     /** A refusal's step has been taken, so its words go. */

@@ -34,17 +34,16 @@ export function Screen({
     <>
       <title>{`${name} · ${t.name}`}</title>
       {above}
-      {actions ? (
-        <div className="flex items-start justify-between gap-12">
-          {title}
-          {/* As tall as that line, so the taller buttons on it do not push the page down. */}
+      {/* One box with and without them, or the title is drawn anew and loses the focus. */}
+      <div className={actions ? 'flex items-start justify-between gap-12' : undefined}>
+        {title}
+        {actions && (
+          // As tall as that line, so the taller buttons on it do not push the page down.
           <div className="flex h-(--text-title--line-height) shrink-0 items-center max-wide:-mr-12 wide:gap-8">
             {actions}
           </div>
-        </div>
-      ) : (
-        title
-      )}
+        )}
+      </div>
       {of && <p className="mb-16 text-small wrap-anywhere text-muted">{of}</p>}
       {lead && <p className="mb-24 text-body text-muted">{lead}</p>}
       {children}

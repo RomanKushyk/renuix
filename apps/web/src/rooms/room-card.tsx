@@ -10,6 +10,7 @@ import { useLanguage, useT } from '../i18n/use-t';
 import { Icon } from '../parts/icon';
 import { OverdueCount } from '../parts/overdue-count';
 import { ROW, ROW_CONTROL } from '../parts/rows';
+import { useMark } from '../shell/landing';
 
 /** As tall as the two lines beside it, so it grows with the text. */
 const SQUARE =
@@ -22,19 +23,22 @@ export function RoomCard({ room, home }: { room: TreeNode; home: ReturnType<type
   const digits = new Intl.NumberFormat(useLanguage());
   const link = useLinkProps({ to: '/rooms/$nodeId', params: { nodeId: room.id } });
   const note = useChangeNotes(home)(room.id);
+  const mark = useMark([room.id]);
   const { items, ...worn } = roomBadge(home.state, room.id, useToday());
   // Without the history no wear is known, but what is in the room is.
   const { overdue, dueSoon } = isReadable(home.reads) ? worn : { overdue: 0, dueSoon: 0 };
   return (
     <li className={CARD}>
       {/* The veil lies on the card's colour, not in its place. */}
-      <div className={`${ROW} h-full rounded-[15px]`}>
+      <div {...mark.row} className={`${ROW} h-full rounded-[15px]`}>
+        {mark.veil}
         <div className="flex gap-12">
           <FloorPlan />
           <div className="min-w-0 grow">
             <div className="flex justify-between gap-x-12">
               <a
                 {...link}
+                {...mark.link}
                 aria-label={overdue ? t.nav.overdue(room.name, overdue) : undefined}
                 className={ROW_CONTROL}
               >

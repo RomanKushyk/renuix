@@ -3,6 +3,7 @@
 // Google, which leaves the page, carries them over (src/session.ts).
 import {
   apply,
+  isLive,
   parseOp,
   receive,
   restamp,
@@ -124,7 +125,20 @@ function aboutOf(op: Op, state: HomeState): string {
   }
 }
 
-const isUnsent = ({ storedAt }: Change) => storedAt === undefined;
+export const isUnsent = ({ storedAt }: Change) => storedAt === undefined;
+
+/** Whether a refused change is one that was stored and lost. What it is about may be alive again, with
+ *  what it stands in, or deleted by somebody, and then there is nothing to say. */
+export const isOver = (state: HomeState, { about, error }: Unsaved) =>
+  error.startsWith('lost.') && (isLive(state, about) || state.nodes[about]?.deleted === true);
+
+/** Core takes what is put into a deleted place, and it is dead with it (Op model and merge): nobody
+ *  would see where it went. What was itself deleted is not lost. */
+function lostIn(state: HomeState, { op, about }: Change): Unsaved[] {
+  if (op.op !== 'node.create' && op.op !== 'node.move') return [];
+  if (state.nodes[about]?.deleted !== false || isLive(state, about)) return [];
+  return [{ op, about, error: op.op === 'node.create' ? 'lost.added' : 'lost.moved' }];
+}
 
 /** `sendAll` answers with the error of each op. `onAnswer` hears the parts that were written, or null when
  *  an op was refused: the page is out of date. */
@@ -255,11 +269,32 @@ export function createOutbox(
       clock = sent.clock;
       const about = aboutOf(op, result.state);
       set({
-        changes: [...box.changes.filter(isNeeded), { op, about }],
+        // Those of the nodes are left to `seen`, or one that was lost would go without a word.
+        changes: [
+          ...box.changes.filter((other) => isNeeded(other) || partOf(other.op) === 'nodes'),
+          { op, about },
+        ],
         refused: box.refused.filter((other) => other.about !== about),
       });
       void flush();
       return { ok: true };
+    },
+
+    /** The nodes were read. The first read that shows a change says whether it was lost: a place that
+     *  is deleted later takes what is in it, as any delete does. */
+    seen({ shown, isNeeded }: Views) {
+      const read = box.changes.filter(
+        (change) => partOf(change.op) === 'nodes' && !isNeeded(change),
+      );
+      if (read.length === 0) return;
+      // The last of those about one thing says where it is.
+      const lost = new Map(
+        read.flatMap((change) => lostIn(shown, change)).map((each) => [each.about, each]),
+      );
+      set({
+        changes: box.changes.filter((change) => !read.includes(change)),
+        refused: [...box.refused.filter(({ about }) => !lost.has(about)), ...lost.values()],
+      });
     },
 
     /** What was refused about a thing has been dealt with. */

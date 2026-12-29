@@ -28,8 +28,9 @@ function placesIn({ places }: Dict['specimen']): Place[] {
 }
 
 const KINDS = ['item', 'place', 'device', 'part'] as const;
-const hintOf = ({ kinds }: Dict['specimen']['forms'], kind: (typeof KINDS)[number]) =>
-  kind === 'item' ? undefined : kinds[kind].hint;
+const kindsOf = (t: Dict) => ({ ...t.thing.kinds, ...t.specimen.forms.kinds });
+const hintOf = (t: Dict, kind: (typeof KINDS)[number]) =>
+  kind === 'item' ? undefined : t.thing.kinds[kind].hint;
 const COEFFICIENTS = [
   ['water', 0.7],
   ['people', 0.8],
@@ -70,9 +71,9 @@ function LiveForm({ start, say }: { start?: Partial<typeof EMPTY>; say: (said: M
   return (
     <FormSheet
       form={form}
-      title={start ? f.change : f.kinds[kind].title}
+      title={start ? f.change : kindsOf(t)[kind].title}
       name={name}
-      save={start ? t.save : f.add}
+      save={start ? t.save : t.add}
       onSave={(saved) => say({ kind: start ? 'moved' : 'added', name: saved.name, show: nothing })}
       onDelete={start && (() => say({ kind: 'deleted', name, undo: nothing }))}
     >
@@ -83,22 +84,22 @@ function LiveForm({ start, say }: { start?: Partial<typeof EMPTY>; say: (said: M
           render={({ field }) => (
             <Choices
               form
-              name={f.whatToAdd}
+              name={t.thing.whatToAdd}
               value={field.value}
               onChange={field.onChange}
-              options={KINDS.map((value) => ({ value, label: f.kinds[value].name }))}
-              hint={hintOf(f, kind)}
+              options={KINDS.map((value) => ({ value, label: kindsOf(t)[value].name }))}
+              hint={hintOf(t, kind)}
             />
           )}
         />
       )}
-      <Field label={f.name} {...register('name')} error={mistake('name')} />
+      <Field label={t.thing.name} {...register('name')} error={mistake('name')} />
       <Controller
         control={control}
         name="place"
         render={({ field }) => (
           <PlaceField
-            label={f.where}
+            label={t.thing.where}
             value={field.value}
             onChange={field.onChange}
             places={placesIn(s)}
@@ -238,7 +239,7 @@ export function SpecimenForms() {
   };
   const change = (values: string[], i: number, to: string) =>
     values.map((value, at) => (at === i ? to : value));
-  const kinds = KINDS.map((value) => ({ value, label: f.kinds[value].name }));
+  const kinds = KINDS.map((value) => ({ value, label: kindsOf(t)[value].name }));
 
   return (
     <WithForms say={say}>
@@ -254,11 +255,11 @@ export function SpecimenForms() {
               <Shown key={state} as={s.states[state]}>
                 <Choices
                   form
-                  name={f.whatToAdd}
+                  name={t.thing.whatToAdd}
                   value={kind}
                   options={kinds}
                   onChange={setKind}
-                  hint={hintOf(f, kind)}
+                  hint={hintOf(t, kind)}
                   data-show={show}
                 />
               </Shown>
@@ -282,7 +283,7 @@ export function SpecimenForms() {
       <Section title={f.placeField}>
         <Card>
           <Wide>
-            <PlaceField label={f.where} value={place} onChange={setPlace} places={places} />
+            <PlaceField label={t.thing.where} value={place} onChange={setPlace} places={places} />
             <PlaceField
               label={s.states.invalid}
               value=""
@@ -362,12 +363,12 @@ export function SpecimenForms() {
           <Wide>
             <div>
               <More>
-                <Field label={f.name} />
+                <Field label={t.thing.name} />
               </More>
             </div>
             <div>
               <More hasMistake>
-                <Field label={f.name} error={mistake.name} />
+                <Field label={t.thing.name} error={mistake.name} />
               </More>
             </div>
           </Wide>

@@ -3,6 +3,7 @@ import { type ReactNode, createContext, useContext, useState } from 'react';
 import { useMyHome } from '../home/use-home';
 import { type Message, UndoMessage, follows } from '../parts/undo-message';
 import { WithForms } from './forms';
+import { WithLanding } from './landing';
 
 /** Whether what a message says was done is so in the home. */
 type Holds = (state: HomeState) => boolean;
@@ -29,7 +30,9 @@ export function WithUndo({ children }: { children: ReactNode }) {
   const isSo = last?.holds?.(state) ?? true;
   return (
     <Place value={place}>
-      <WithForms say={place.show}>{children}</WithForms>
+      <WithLanding show={place.show} changed={place.changed}>
+        <WithForms say={place.show}>{children}</WithForms>
+      </WithLanding>
       <UndoMessage message={isSo ? last?.message : undefined} onClose={() => setLast(undefined)} />
     </Place>
   );

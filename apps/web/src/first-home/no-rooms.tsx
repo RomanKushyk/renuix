@@ -1,20 +1,27 @@
 import { children } from '@renuix/core';
 import { useNavigate } from '@tanstack/react-router';
+import { Plus } from 'lucide-react';
 import { useNextStep } from '../home/next-step';
 import { useMyHome } from '../home/use-home';
 import { useT } from '../i18n/use-t';
+import { Button } from '../parts/button';
 import { ChangeError, Empty, MessageCard } from '../parts/states';
+import { AddNode } from '../rooms/node-form';
+import { useOpenForm } from '../shell/forms';
 
-/** What to do first. Its button comes with the form of a room (#89). */
+/** What to do first. */
 export function NoRooms({ of }: { of: 'supplies' | 'rooms' }) {
-  const { empty } = useT();
+  const { empty, thing } = useT();
+  const openForm = useOpenForm();
   const { state, reads } = useMyHome();
   if (!reads.nodes.known || children(state, state.homeId).length > 0) return null;
   return (
     <Empty
       title={of === 'rooms' ? empty.noRooms.title : empty.nothingYet.title}
       text={empty.noRooms.text}
-    />
+    >
+      <Button icon={Plus} label={thing.addRoom} onClick={() => openForm(<AddNode />)} />
+    </Empty>
   );
 }
 

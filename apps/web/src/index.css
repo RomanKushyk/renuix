@@ -299,6 +299,21 @@ body:has(> [data-scrim]) > #root {
   }
 }
 
+/* A row a thing has just landed in: the veil waits until the sheet is gone, then fades. With reduced
+   motion it is there and then it is not. */
+@utility mark-part {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: color-mix(in srgb, var(--color-ink) 7%, transparent);
+  pointer-events: none;
+  animation: fade-out 1s var(--ease-fade) calc(var(--transition-duration-sheet-out) + 400ms) both;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-timing-function: step-end;
+  }
+}
+
 /* The scrim fades with the sheet on it. */
 @utility scrim-part {
   animation: fade-in var(--transition-duration-sheet-in) var(--ease-fade);

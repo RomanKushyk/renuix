@@ -1,8 +1,9 @@
 import { type TreeNode, children as childrenOf, roomBadge, supplies } from '@renuix/core';
 import { useLinkProps, useLocation } from '@tanstack/react-router';
-import { DoorOpen, History, House, type LucideIcon, Package } from 'lucide-react';
+import { DoorOpen, History, House, type LucideIcon, Package, Plus } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { useToday } from '../format';
+import { isRefused } from '../home/not-read';
 import { useMyHome } from '../home/use-home';
 import type { Dict } from '../i18n/messages';
 import { useT } from '../i18n/use-t';
@@ -10,7 +11,10 @@ import { Icon } from '../parts/icon';
 import { Lockup } from '../parts/lockup';
 import { OverdueCount } from '../parts/overdue-count';
 import { useLate } from '../parts/states';
+import { AddNode } from '../rooms/node-form';
 import { usePersonId } from '../session';
+import { useOpenForm } from './forms';
+import { useMark } from './landing';
 import { useOldPlace } from './old-place';
 import { WithUndo } from './undo';
 import { DESTINATIONS, type Destination, levelsAt } from './way';
@@ -71,6 +75,7 @@ export function Shell({ children }: { children: ReactNode }) {
               ))}
             </RoomList>
           )}
+          {rooms.length === 0 && nodes.known && !isRefused(reads) && <FirstRoom />}
           {!nodes.known && !nodes.error && !reads.homes.error && <RoomShapes />}
         </Sidebar>
         <main className="screen-part min-w-0 grow px-[max(16px,env(safe-area-inset-left),env(safe-area-inset-right))] py-16 wide:px-0">
@@ -140,8 +145,10 @@ function RoomRow({
 }) {
   const t = useT();
   const link = useLinkProps({ to: '/rooms/$nodeId', params: { nodeId: id } });
+  const mark = useMark([id], true);
   return (
-    <li>
+    <li {...mark.row} className="relative rounded-[11px]">
+      {mark.veil}
       <Row
         {...link}
         current={current}
@@ -151,6 +158,27 @@ function RoomRow({
         <OverdueCount count={overdue} />
       </Row>
     </li>
+  );
+}
+
+/** In the rooms' place while there are none. */
+function FirstRoom() {
+  const { addRoom } = useT().thing;
+  const openForm = useOpenForm();
+  return (
+    <>
+      <div className={LINE} />
+      <button
+        type="button"
+        onClick={() => openForm(<AddNode />)}
+        className={`${ROW} ${look(undefined)} w-full text-left`}
+      >
+        <span className="flex h-(--text-body--line-height) items-center">
+          <Icon of={Plus} size={18} />
+        </span>
+        {addRoom}
+      </button>
+    </>
   );
 }
 

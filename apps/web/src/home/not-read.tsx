@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { refusalOf } from '../parts/refusals';
-import { Loading, NotLoaded, Offline } from '../parts/states';
+import { Loading, MessageCard, NotLoaded, Offline } from '../parts/states';
 import { useSignInAgain } from '../session';
+import { useChangeNotes } from './change-notes';
 import type { useMyHome } from './use-home';
 
 type MyHome = ReturnType<typeof useMyHome>;
@@ -25,9 +26,20 @@ export function useReadAgain({ retry }: Pick<MyHome, 'retry'>) {
 export const errorOf = (reads: MyHome['reads']) =>
   Object.values(reads).find((read) => read.error)?.error;
 
+/** What was not added, or went into a place that is gone, on whichever screen is open: it has no row to
+ *  say it on [Forms and organising, After Save]. */
+function Astray({ home }: { home: MyHome }) {
+  const noteOn = useChangeNotes(home);
+  return home.astray.map(({ about, name }) => (
+    <div key={about} className="mb-12">
+      <MessageCard name={name}>{noteOn(about)}</MessageCard>
+    </div>
+  ));
+}
+
 /** What a screen says of its reads: over it when it has arrived, and in its place until then. */
 export function WhenRead({
-  home: { reads, offline, retry },
+  home,
   needs = 'history',
   shapes,
   children,
@@ -39,6 +51,7 @@ export function WhenRead({
   shapes?: ReactNode;
   children: ReactNode;
 }) {
+  const { reads, offline, retry } = home;
   const againAfter = useReadAgain({ retry });
   if (isRefused(reads)) return <NotLoaded error="api.notAMember" older={false} onStep={retry} />;
   const error = errorOf(reads);
@@ -56,6 +69,7 @@ export function WhenRead({
           <NotLoaded error={error} older={isWhole} onStep={againAfter(error)} />
         </div>
       )}
+      {reads.nodes.known && <Astray home={home} />}
       {isKnown ? children : !error && !offline && <Loading>{shapes}</Loading>}
     </>
   );

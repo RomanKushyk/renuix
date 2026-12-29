@@ -11,7 +11,7 @@ type Home = ReturnType<typeof useMyHome>;
 export type Over = ComponentProps<typeof ReplacementForm>['item'];
 
 /** A text the server could never store is refused at once, and the op says in which field it is. */
-function write(home: Home, make: Parameters<Home['change']>[0]): Answer {
+export function write(home: Home, make: Parameters<Home['change']>[0]): Answer {
   let op: Op | undefined;
   const done = home.change((base, state) => (op = make(base, state)));
   if (done.ok || !op) return done;
@@ -33,7 +33,8 @@ export function rowLeft(rows: readonly string[], id: string) {
 export const nameBehind = () =>
   document.querySelector<HTMLElement>('[data-head] + [data-scrolls] h2') ??
   document.querySelector<HTMLElement>('main h1');
-const orName = (opener: HTMLElement | null) => opener ?? nameBehind();
+/** What opened a form, while it is there. */
+export const orName = (opener: HTMLElement | null) => opener ?? nameBehind();
 
 /** The form of a replacement, over the home it is in. */
 export function ChangeReplacement({

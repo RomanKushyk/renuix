@@ -48,11 +48,12 @@ export function ChangeError({
   onStep: () => void;
 }) {
   const { refusal } = useT();
-  const { why, step, unsaved } = refusalOf(error);
+  const { why, step, unsaved, alone } = refusalOf(error);
+  const undone = unsaved ? refusal.unsaved : refusal.undone[change];
   return (
     <ErrorLine
-      lead={unsaved ? refusal.unsaved : refusal.undone[change]}
-      rest={refusal.why[why]}
+      lead={alone ? refusal.why[why] : undone}
+      rest={!alone && refusal.why[why]}
       step={refusal.step[step]}
       onStep={onStep}
     />

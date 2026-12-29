@@ -1,24 +1,29 @@
 import { type HomeState, type Supply, children, drillDown, supplies } from '@renuix/core';
 import { layout } from '@renuix/theme';
 import { useLinkProps, useNavigate } from '@tanstack/react-router';
-import { CornerLeftUp } from 'lucide-react';
+import { CornerLeftUp, Pencil, Plus } from 'lucide-react';
 import { useMemo } from 'react';
 import { useToday } from '../format';
 import { useChangeNotes } from '../home/change-notes';
 import { WhenRead, isReadable, isRefused } from '../home/not-read';
 import { useMyHome } from '../home/use-home';
 import { useT } from '../i18n/use-t';
+import { Button } from '../parts/button';
 import { GroupHeading } from '../parts/group-heading';
 import { Grouping } from '../parts/grouping';
 import { Icon } from '../parts/icon';
 import { Empty, Gone, MessageCard, RowShapes } from '../parts/states';
+import { TitleAction } from '../parts/title-action';
 import { useWindowFrom } from '../parts/window';
+import { useOpenForm } from '../shell/forms';
 import { ItemPlace } from '../shell/item-place';
+import { useMark } from '../shell/landing';
 import { Screen } from '../shell/screen';
 import { levelsAt } from '../shell/way';
 import { type Group, HERE, type LevelBy, arrangeLevel } from '../supplies/arrange';
 import { GroupOfRows, Groups, type ListProps, StatusHeading, countOf } from '../supplies/groups';
 import { type ListAddress, toItem, useOpenItem } from '../supplies/open-item';
+import { AddNode, ChangeNode } from './node-form';
 import { PathTo, RouteStep } from './path-to';
 
 /** What the address says; what is not written is the default [Web stack]. */
@@ -121,10 +126,28 @@ function Inside({
     return <GroupHeading name={name} overdue={group.overdue} {...countOf(group)} />;
   };
   const ownNote = noteOn(nodeId);
+  const openForm = useOpenForm();
+  const node = state.nodes[nodeId]!.value;
+  const add = {
+    icon: Plus,
+    label: t.add,
+    onClick: () => openForm(<AddNode place={nodeId} />),
+  };
+  const isEmpty = isReadable(home.reads) && groups.length === 0;
   return (
     <Screen
-      name={state.nodes[nodeId]!.value.name}
+      name={node.name}
       above={levels.length === 1 ? <ToRooms /> : <PathTo levels={levels} state={state} />}
+      actions={
+        <>
+          <TitleAction
+            icon={Pencil}
+            label={t.item.edit}
+            onClick={() => openForm(<ChangeNode node={node} />)}
+          />
+          {!isEmpty && <TitleAction {...add} />}
+        </>
+      }
     >
       <WhenRead home={home}>
         <div className="flex flex-col gap-12">
@@ -164,8 +187,9 @@ function Inside({
               ))}
             </Groups>
           ) : (
-            // Its button comes with the form of an item (#89).
-            <Empty title={t.level.empty} text={t.empty.nothingYet.text} />
+            <Empty title={t.level.empty} text={t.empty.nothingYet.text}>
+              <Button {...add} />
+            </Empty>
           )}
         </div>
       </WhenRead>
@@ -192,16 +216,21 @@ function PlaceHeading({ group, home, address, isCardOpen }: { group: Group } & L
       : { to: '/rooms/$nodeId', params: { nodeId: named.at(-1)! } },
   );
   // The row of the open item is what is current, not the heading over it.
-  const quiet = { ...link, 'aria-current': undefined };
+  const mark = useMark(named);
+  const quiet = { ...link, ...mark.link, 'aria-current': undefined };
   return (
     <>
-      <GroupHeading
-        name={names.at(-1)!}
-        way={names.slice(0, -1)}
-        link={quiet}
-        overdue={group.overdue}
-        {...countOf(group)}
-      />
+      {/* The veil is a little taller than the line. */}
+      <div {...mark.row} className="relative -my-4 rounded-[11px] py-4">
+        {mark.veil}
+        <GroupHeading
+          name={names.at(-1)!}
+          way={names.slice(0, -1)}
+          link={quiet}
+          overdue={group.overdue}
+          {...countOf(group)}
+        />
+      </div>
       <PlaceNotes home={home} placeId={group.key} />
     </>
   );

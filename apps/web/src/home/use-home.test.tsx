@@ -16,6 +16,7 @@ import {
   fakeServer,
   furnished,
 } from './fake-server';
+import { type Views, createOutbox } from './outbox';
 import { setPerson } from './person';
 import { useHome } from './use-home';
 
@@ -418,6 +419,159 @@ describe('a change the server refuses', () => {
     await pass();
     expect(page.home.said(FILTER)).toMatchObject({ error: 'api.notAMember' });
     expect(page.home.state.replacements[LOG]?.deleted).toBe(false);
+  });
+});
+
+describe('what has no row to say it on', () => {
+  const deleted =
+    (nodeId: string): Write =>
+    (base) => ({ ...base, op: 'node.delete', nodeId });
+  const elsewhere = (write: Write) => server.writes((base) => write(base, server.state));
+
+  it('is an add that was refused, by the name that was typed', async () => {
+    const page = await open();
+    server.before = (request) =>
+      isChange(request) ? refusedWith(400, 'op.parentNotFound') : undefined;
+    page.change(addPlace);
+    page.change(rename(PLACE, 'Top drawer'));
+    await pass();
+    expect(page.home.astray).toEqual([{ about: PLACE, name: 'Drawer' }]);
+  });
+
+  it('is an add that a fast clock holds, until the person tries again', async () => {
+    const page = await open();
+    vi.setSystemTime(T + 60 * 60_000);
+    page.change(addPlace);
+    await pass();
+    expect(page.home.astray).toEqual([{ about: PLACE, name: 'Drawer' }]);
+    vi.setSystemTime(T + 60_000);
+    server.now = T + 60_000;
+    page.retry();
+    await pass();
+    expect(page.home.astray).toEqual([]);
+  });
+
+  it('is an add into a place that was deleted elsewhere, though it was stored', async () => {
+    const page = await open();
+    elsewhere(deleted(KITCHEN));
+    page.change(addPlace);
+    await pass();
+    expect(server.state.nodes[PLACE]).toBeDefined();
+    expect(page.home.said(PLACE)).toMatchObject({
+      error: 'lost.added',
+      op: { op: 'node.create' },
+    });
+    expect(page.home.astray).toEqual([{ about: PLACE, name: 'Drawer' }]);
+  });
+
+  it('is a move into such a place, and stays said while other things change', async () => {
+    const page = await open();
+    elsewhere(deleted(SHELF));
+    page.change(move(BOX, SHELF));
+    await pass();
+    expect(page.home.said(BOX)).toMatchObject({ error: 'lost.moved', op: { op: 'node.move' } });
+    page.change(rename(KITCHEN, 'Cookhouse'));
+    await pass();
+    look();
+    await pass();
+    expect(page.home.astray).toEqual([{ about: BOX, name: 'Box' }]);
+
+    page.change(move(BOX, KITCHEN));
+    expect(page.home.astray).toEqual([]);
+    await pass();
+    expect(page.home.said(BOX)).toBeNull();
+    expect(page.home.state.nodes[BOX]?.value.parentId).toBe(KITCHEN);
+  });
+
+  it('is over for what was inside once the thing it stands in is moved out', async () => {
+    const page = await open();
+    elsewhere(deleted(SHELF));
+    connection('offline');
+    page.change(move(BOX, SHELF));
+    page.change((base) => ({
+      ...base,
+      op: 'node.create',
+      node: { id: PLACE, kind: 'place', parentId: BOX, name: 'Drawer' },
+    }));
+    connection('online');
+    await pass();
+    expect(page.home.astray.map(({ about }) => about)).toEqual([BOX, PLACE]);
+
+    page.change(move(BOX, KITCHEN));
+    await pass();
+    expect(page.home.state.nodes[PLACE]?.value.parentId).toBe(BOX);
+    expect(page.home.said(PLACE)).toBeNull();
+    expect(page.home.astray).toEqual([]);
+  });
+
+  it('is over once somebody deletes the thing itself', async () => {
+    const page = await open();
+    elsewhere(deleted(KITCHEN));
+    page.change(addPlace);
+    await pass();
+    // Later than the add, as its stamp has to say.
+    server.now = T + 1000;
+    elsewhere(deleted(PLACE));
+    look();
+    await pass();
+    expect(page.home.astray).toEqual([]);
+  });
+
+  it('is named as it was last stored', async () => {
+    const page = await open();
+    elsewhere(deleted(KITCHEN));
+    connection('offline');
+    page.change(addPlace);
+    page.change(rename(PLACE, 'Top drawer'));
+    connection('online');
+    await pass();
+    expect(page.home.astray).toEqual([{ about: PLACE, name: 'Top drawer' }]);
+  });
+
+  it('is found though another change is made before that read is drawn', async () => {
+    const outbox = createOutbox(
+      async (ops) => ops.map(() => null),
+      () => {},
+    );
+    const before = server.state;
+    outbox.change({ shown: before, stored: before, isNeeded: () => true }, addPlace);
+    await vi.advanceTimersByTimeAsync(0);
+    server.writes((base) => addPlace(base, before));
+    elsewhere(deleted(KITCHEN));
+    const read: Views = {
+      shown: server.state,
+      stored: server.state,
+      isNeeded: ({ storedAt }) => storedAt === undefined,
+    };
+    outbox.change(read, rename(FILTER, 'Sieve'));
+    outbox.seen(read);
+    expect(outbox.get().refused).toMatchObject([{ about: PLACE, error: 'lost.added' }]);
+  });
+
+  it('is told once: dismissed, it is not found again by the next read', async () => {
+    const page = await open();
+    elsewhere(deleted(KITCHEN));
+    page.change(addPlace);
+    await pass();
+    expect(page.home.said(PLACE)).not.toBeNull();
+    page.dismiss(PLACE);
+    look();
+    await pass();
+    expect(page.home.said(PLACE)).toBeNull();
+  });
+
+  it('is not what a read had shown before its place was deleted, nor what was itself deleted', async () => {
+    const page = await open();
+    page.change(addPlace);
+    page.change(move(BOX, SHELF));
+    await pass();
+    elsewhere(deleted(SHELF));
+    elsewhere(deleted(PLACE));
+    look();
+    await pass();
+    expect(page.home.state.nodes[SHELF]?.deleted).toBe(true);
+    expect(page.home.astray).toEqual([]);
+    expect(page.home.said(BOX)).toBeNull();
   });
 });
 
