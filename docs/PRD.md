@@ -444,8 +444,8 @@ Freemium with a low annual plan, sold worldwide with regional prices; income is 
 
 | Tier | Price | Includes |
 | --- | --- | --- |
-| **Free** | $0 | 1 home, up to 25 consumables, all rooms, local reminders, barcode scan and lookup |
-| **Plus** | $1.99/mo or $14.99/yr; about 79 UAH/mo or 499 UAH/yr in Ukraine | Unlimited consumables, photos, usage units, shopping list, export |
+| **Free** | $0 | 1 home, up to 25 consumables, all rooms, coefficients of one's own, local reminders, barcode scan and lookup |
+| **Plus** | $1.99/mo or $14.99/yr; about 79 UAH/mo or 499 UAH/yr in Ukraine | Unlimited consumables, recommended coefficients, photos, usage units, shopping list, export |
 | **Family** (later) | $24.99/yr | Plus for up to 5 people, roles, several homes, push for shared reminders |
 | Lifetime (optional) | about $39 once | Plus forever, for subscription-averse users |
 
@@ -453,12 +453,13 @@ Freemium with a low annual plan, sold worldwide with regional prices; income is 
 
 - The plan is enforced on the server; the client only reflects it (R-PLAT-5).
 - Barcode lookup and the pictures it brings are never paid for: Icecat's licence forbids a fee for access to its data (`docs/DECISIONS.md`, *Barcode lookup*).
+- Coefficients are free: making, changing and applying them. The list of recommended ones, which we put together, comes with a paid plan only.
 - Over the free limit, existing data stays readable and replaceable; only adding is blocked. Reminders never stop because of a plan.
 - Mobile purchases use App Store and Google Play billing; store server notifications go to a Lambda that sets the plan in the database; the web reads that plan. Web checkout is an open question.
 - Store fees: 15% on both stores under the small-business rates.
 - Annual is the default selection on the paywall; a 14-day Plus trial is offered once the free limit is near.
 
-**Pricing changes from the research proposal (proposed, needs Roman's sign-off):** sync and the web dashboard move into Free, because the data lives on the server anyway and the web is the differentiator; wear coefficients also move into Free, because they are the headline feature and paywalling them hides the product's point.
+**Pricing changes from the research proposal (proposed, needs Roman's sign-off):** sync and the web dashboard move into Free, because the data lives on the server anyway and the web is the differentiator.
 
 ## Non-functional requirements
 
@@ -536,7 +537,7 @@ A small, privacy-respecting event set answers the metrics above; no personal con
 
 Each needs Roman's decision before the phase named; the recommendation is the default if work must start first.
 
-- [ ] **Free tier contents** (before paywall build): move sync, the web dashboard and wear coefficients into Free, as proposed under Monetization? *Recommend yes.*
+- [ ] **Free tier contents** (before paywall build): move sync and the web dashboard into Free, as proposed under Monetization? *Recommend yes.*
 - [ ] **Free limit** (before paywall build): 25 consumables, or 30 to cover a typical flat? *Recommend 25, revisit with data.*
 - [ ] **Web checkout** (before web launch to the public): store billing only, or also a merchant of record such as Paddle for web-only users? *Recommend store-only in v1.*
 - [ ] **Lifetime unlock** at about $39: offer it at launch? *Recommend after 3 months of data.*
