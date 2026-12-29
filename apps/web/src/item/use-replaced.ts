@@ -54,7 +54,7 @@ export function useReplaced(home: ReturnType<typeof useMyHome>) {
         });
         return log;
       });
-      if (done.ok) showUndo(log!, { kind: 'replaced', name, undo: () => undo(log, onUndone) });
+      if (done.ok) showUndo({ kind: 'replaced', name, undo: () => undo(log, onUndone) }, log!);
       return done;
     });
   // Logged on another device meanwhile, it would be logged twice.

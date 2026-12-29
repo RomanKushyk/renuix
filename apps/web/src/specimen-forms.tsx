@@ -1,0 +1,378 @@
+import { Plus } from 'lucide-react';
+import { useState } from 'react';
+import { Controller, useWatch } from 'react-hook-form';
+import * as z from 'zod';
+import { factor } from './format';
+import type { Dict } from './i18n/messages';
+import { useLanguage, useT } from './i18n/use-t';
+import { Button } from './parts/button';
+import { CheckRow } from './parts/check-row';
+import { Choices } from './parts/choices';
+import { DateField } from './parts/date-field';
+import { Field } from './parts/field';
+import { FormSheet, useMistakes, useTypedForm } from './parts/form';
+import { More } from './parts/more';
+import { type Place, PlaceField, type Places } from './parts/place-field';
+import { Stepper } from './parts/stepper';
+import { type Message, UndoMessage, follows } from './parts/undo-message';
+import { WithForms, useOpenForm } from './shell/forms';
+import { Card, HELD, Section, Shown, Wide } from './specimen-parts';
+import { optional, typedCount, typedDate, typedFactor, typedName, typedPrice } from './typed';
+
+/** Every level the items of the specimen stand in, each once. */
+function placesIn({ places }: Dict['specimen']): Place[] {
+  const all = Object.values(places).flatMap((path) =>
+    path.map((name, i) => ({ id: path.slice(0, i + 1).join('/'), name, way: path.slice(0, i) })),
+  );
+  return all.filter(({ id }, i) => all.findIndex((other) => other.id === id) === i);
+}
+
+const KINDS = ['item', 'place', 'device', 'part'] as const;
+const hintOf = ({ kinds }: Dict['specimen']['forms'], kind: (typeof KINDS)[number]) =>
+  kind === 'item' ? undefined : kinds[kind].hint;
+const COEFFICIENTS = [
+  ['water', 0.7],
+  ['people', 0.8],
+] as const;
+
+const schema = z.object({
+  kind: z.enum(KINDS),
+  name: typedName,
+  place: z.string().min(1, 'place'),
+  coefficients: z.array(z.string()),
+  date: optional(typedDate),
+  price: optional(typedPrice('UAH')),
+  factor: optional(typedFactor),
+  spares: optional(typedCount),
+});
+const EMPTY: z.input<typeof schema> = {
+  kind: 'item',
+  name: '',
+  place: '',
+  coefficients: [],
+  date: '',
+  price: '',
+  factor: '',
+  spares: '',
+};
+
+/** A form with every part there is. A real one has its own fields. */
+function LiveForm({ start, say }: { start?: Partial<typeof EMPTY>; say: (said: Message) => void }) {
+  const t = useT();
+  const language = useLanguage();
+  const s = t.specimen;
+  const f = s.forms;
+  const form = useTypedForm(schema, { ...EMPTY, ...start });
+  const { control, register } = form;
+  const mistake = useMistakes(form);
+  const [kind, name] = useWatch({ control, name: ['kind', 'name'] });
+  const nothing = () => {};
+  return (
+    <FormSheet
+      form={form}
+      title={start ? f.change : f.kinds[kind].title}
+      name={name}
+      save={start ? s.save : f.add}
+      onSave={(saved) => say({ kind: start ? 'moved' : 'added', name: saved.name, show: nothing })}
+      onDelete={start && (() => say({ kind: 'deleted', name, undo: nothing }))}
+    >
+      {!start && (
+        <Controller
+          control={control}
+          name="kind"
+          render={({ field }) => (
+            <Choices
+              form
+              name={f.whatToAdd}
+              value={field.value}
+              onChange={field.onChange}
+              options={KINDS.map((value) => ({ value, label: f.kinds[value].name }))}
+              hint={hintOf(f, kind)}
+            />
+          )}
+        />
+      )}
+      <Field label={f.name} {...register('name')} error={mistake('name')} />
+      <Controller
+        control={control}
+        name="place"
+        render={({ field }) => (
+          <PlaceField
+            label={f.where}
+            value={field.value}
+            onChange={field.onChange}
+            places={placesIn(s)}
+            error={mistake('place')}
+          />
+        )}
+      />
+      {kind === 'item' && (
+        <>
+          <div>
+            <p className="text-small text-muted">{t.coefficients}</p>
+            {COEFFICIENTS.map(([of, by]) => (
+              <CheckRow
+                key={of}
+                {...register('coefficients')}
+                value={of}
+                label={s.coefficients[of]}
+                after={factor(language, by)}
+              />
+            ))}
+          </div>
+          <More
+            hasMistake={(['date', 'price', 'factor', 'spares'] as const).some(
+              (field) => mistake(field) !== undefined,
+            )}
+          >
+            <h3 className="-mb-8 text-row">{t.item.toFit}</h3>
+            <Controller
+              control={control}
+              name="date"
+              render={({ field }) => (
+                <DateField
+                  label={f.lastReplaced}
+                  value={field.value}
+                  onChange={field.onChange}
+                  error={mistake('date')}
+                />
+              )}
+            />
+            <Field
+              label={f.price}
+              inputMode="decimal"
+              {...register('price')}
+              error={mistake('price')}
+            />
+            <Field
+              label={f.factor}
+              inputMode="decimal"
+              hint={f.factorHint}
+              {...register('factor')}
+              error={mistake('factor')}
+            />
+            <Controller
+              control={control}
+              name="spares"
+              render={({ field }) => (
+                <Stepper
+                  label={f.spares}
+                  value={field.value}
+                  onChange={field.onChange}
+                  error={mistake('spares')}
+                />
+              )}
+            />
+          </More>
+        </>
+      )}
+    </FormSheet>
+  );
+}
+
+function Openers({ say }: { say: (said: Message) => void }) {
+  const t = useT();
+  const s = t.specimen;
+  const f = s.forms;
+  const open = useOpenForm();
+  const nothing = () => {};
+  const name = s.items.osmosis;
+  return (
+    <div className="flex flex-wrap gap-12">
+      <Button icon={Plus} label={f.kinds.item.title} onClick={() => open(<LiveForm say={say} />)} />
+      <Button
+        variant="secondary"
+        label={f.change}
+        onClick={() =>
+          open(
+            <LiveForm
+              say={say}
+              start={{ name, place: s.places.osmosis.join('/'), coefficients: ['water'] }}
+            />,
+          )
+        }
+      />
+      {(['added', 'moved'] as const).map((kind) => (
+        <Button
+          key={kind}
+          variant="secondary"
+          label={t.undo[kind](s.items.bag)}
+          onClick={() => say({ kind, name: s.items.bag, show: nothing })}
+        />
+      ))}
+      {(['deleted', 'unsaved'] as const).map((kind) => (
+        <Button
+          key={kind}
+          variant="secondary"
+          label={t.undo[kind](s.items.bag)}
+          onClick={() => say({ kind, name: s.items.bag, undo: nothing })}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** The parts the forms share, in every state, and a form made of them [Forms and organising]. */
+export function SpecimenForms() {
+  const t = useT();
+  const language = useLanguage();
+  const s = t.specimen;
+  const f = s.forms;
+  const { mistake, refusal } = t;
+  const places = placesIn(s);
+
+  const [message, setMessage] = useState<Message>();
+  const say = (next: Message) => setMessage((was) => follows(was, next));
+  const [kind, setKind] = useState<(typeof KINDS)[number]>('place');
+  const [scope, setScope] = useState<'home' | 'item'>('item');
+  const [place, setPlace] = useState(s.places.osmosis.join('/'));
+  const [spares, setSpares] = useState(['', '2', '1,5']);
+  const [dates, setDates] = useState(['', '22.12.2026', '22/12/2026', '31.02.2026', '01.01.2100']);
+  const [asked, setAsked] = useState<Places>();
+  const failed: Places = {
+    error: 'api.unavailable',
+    onAgain: () => {
+      setAsked('loading');
+      setTimeout(() => setAsked(places), 2000);
+    },
+  };
+  const change = (values: string[], i: number, to: string) =>
+    values.map((value, at) => (at === i ? to : value));
+  const kinds = KINDS.map((value) => ({ value, label: f.kinds[value].name }));
+
+  return (
+    <WithForms say={say}>
+      <Section title={f.form}>
+        <Openers say={say} />
+        <UndoMessage message={message} onClose={() => setMessage(undefined)} />
+      </Section>
+
+      <Section title={f.switch}>
+        <Card>
+          <Wide>
+            {HELD.map(([state, show]) => (
+              <Shown key={state} as={s.states[state]}>
+                <Choices
+                  form
+                  name={f.whatToAdd}
+                  value={kind}
+                  options={kinds}
+                  onChange={setKind}
+                  hint={hintOf(f, kind)}
+                  data-show={show}
+                />
+              </Shown>
+            ))}
+            <Choices
+              form
+              labelled
+              name={f.whatFor}
+              value={scope}
+              options={[
+                { value: 'home', label: f.wholeHome },
+                { value: 'item', label: f.singleItems },
+              ]}
+              onChange={setScope}
+              hint={f.appliesTo}
+            />
+          </Wide>
+        </Card>
+      </Section>
+
+      <Section title={f.placeField}>
+        <Card>
+          <Wide>
+            <PlaceField label={f.where} value={place} onChange={setPlace} places={places} />
+            <PlaceField
+              label={s.states.invalid}
+              value=""
+              onChange={setPlace}
+              places={places}
+              error={mistake.place}
+            />
+            <PlaceField label={t.loading} value="" onChange={setPlace} places="loading" />
+            <PlaceField
+              label={f.failed}
+              value={place}
+              onChange={setPlace}
+              places={asked ?? failed}
+            />
+          </Wide>
+        </Card>
+      </Section>
+
+      <Section title={f.dateAndNumbers}>
+        <Card>
+          <Wide>
+            {dates.map((value, i) => (
+              <DateField
+                key={i}
+                label={f.lastReplaced}
+                value={value}
+                onChange={(to) => setDates(change(dates, i, to))}
+                error={
+                  [undefined, undefined, mistake.date, refusal.why.noDate, refusal.why.dayToCome][i]
+                }
+              />
+            ))}
+            <Field
+              label={f.price}
+              inputMode="decimal"
+              defaultValue={f.badPrice}
+              error={mistake.price}
+            />
+            <Field label={f.factor} inputMode="decimal" hint={f.factorHint} />
+            <Field
+              label={f.factor}
+              inputMode="decimal"
+              defaultValue="11"
+              hint={f.factorHint}
+              error={mistake.factor}
+            />
+            {spares.map((value, i) => (
+              <Stepper
+                key={i}
+                label={f.spares}
+                value={value}
+                onChange={(to) => setSpares(change(spares, i, to))}
+                error={i === 2 ? mistake.count : undefined}
+              />
+            ))}
+          </Wide>
+        </Card>
+      </Section>
+
+      <Section title={f.checkRow}>
+        <Card>
+          <Wide>
+            <div>
+              <CheckRow label={s.coefficients.water} after={factor(language, 0.7)} defaultChecked />
+              <CheckRow label={s.longTitle} after={factor(language, 0.125)} />
+            </div>
+            <div>
+              <CheckRow label={s.states.focus} defaultChecked data-show="focus-visible" />
+              <CheckRow label={s.states.rest} />
+            </div>
+          </Wide>
+        </Card>
+      </Section>
+
+      <Section title={f.more}>
+        <Card>
+          <Wide>
+            <div>
+              <More>
+                <Field label={f.name} />
+              </More>
+            </div>
+            <div>
+              <More hasMistake>
+                <Field label={f.name} error={mistake.name} />
+              </More>
+            </div>
+          </Wide>
+        </Card>
+      </Section>
+    </WithForms>
+  );
+}

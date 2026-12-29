@@ -10,6 +10,7 @@ import { Icon } from '../parts/icon';
 import { Lockup } from '../parts/lockup';
 import { OverdueCount } from '../parts/overdue-count';
 import { useLate } from '../parts/states';
+import { usePersonId } from '../session';
 import { useOldPlace } from './old-place';
 import { WithUndo } from './undo';
 import { DESTINATIONS, type Destination, levelsAt } from './way';
@@ -43,7 +44,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const rooms = childrenOf(state, state.homeId).filter(({ kind }) => kind === 'room');
 
   return (
-    <WithUndo>
+    // What is said and typed here is nobody else's.
+    <WithUndo key={usePersonId()}>
       <div className="mx-auto flex min-h-dvh max-w-widest flex-col wide:flex-row wide:gap-20 wide:px-[max(16px,env(safe-area-inset-left),env(safe-area-inset-right))]">
         <Sidebar>
           <ul>

@@ -7,22 +7,37 @@ import { Icon } from './icon';
 import { LinkButton } from './link';
 import { useOpenModals } from './open-modals';
 
-/** How long Replaced can be undone here; its row in history undoes it later (R-REPL-2). */
+/** How long Replaced can be undone here; its row in history undoes it later (R-REPL-2). What was added
+ *  or moved out of sight is shown for as long. */
 const STAYS = 5000;
 
 export interface Undoable {
-  readonly kind: 'replaced' | 'deleted';
+  /** `unsaved` is the text of a form that was closed. */
+  readonly kind: 'replaced' | 'deleted' | 'unsaved';
   /** As the person typed it. */
   readonly name: string;
   readonly undo: () => void;
 }
+
+/** Something that landed out of sight [Forms and organising, After Save]. */
+export interface Showable {
+  readonly kind: 'added' | 'moved';
+  readonly name: string;
+  readonly show: () => void;
+}
+
+export type Message = Undoable | Showable;
+
+/** Closing a form is no change, so its text never takes the place of a delete's way back. */
+export const follows = (was: Message | undefined, next: Message): Message =>
+  was?.kind === 'deleted' && next.kind === 'unsaved' ? was : next;
 
 /**
  * The last change and its way back. `message` is one object for as long as it is one change: a new
  * object takes the old one's place. Radix's toast is not used: beside an open dialog it takes Escape
  * from it, and its button cannot be focused [Web stack].
  */
-export function UndoMessage({ message, onClose }: { message?: Undoable; onClose: () => void }) {
+export function UndoMessage({ message, onClose }: { message?: Message; onClose: () => void }) {
   const [page, setPage] = useState<HTMLElement | null>(null);
   // Kept while it leaves; `turn` tells two changes apart, so the next one enters anew.
   const [shown, setShown] = useState({ message, turn: 0 });
@@ -52,14 +67,14 @@ export function UndoMessage({ message, onClose }: { message?: Undoable; onClose:
 
 /** Its timer lives here, above the portal, so it runs on when the bar moves to another host. */
 function Bar({
-  message: { kind, name, undo },
+  message,
   open,
   beside,
   host,
   onClose,
   onGone,
 }: {
-  message: Undoable;
+  message: Message;
   open: boolean;
   /** Whether an item's panel lies over the page, which the bar never covers. */
   beside: boolean;
@@ -68,6 +83,8 @@ function Bar({
   onGone: () => void;
 }) {
   const t = useT();
+  const { kind, name } = message;
+  const waits = kind === 'deleted' || kind === 'unsaved';
   const bar = useRef<HTMLDivElement | null>(null);
   const before = useRef<HTMLElement | null>(null);
   const left = useRef(STAYS);
@@ -77,7 +94,7 @@ function Bar({
   const [hidden, setHidden] = useState(() => document.hidden);
 
   const close = useEffectEvent(onClose);
-  const counting = open && kind === 'replaced' && !hovered && !focused && !hidden;
+  const counting = open && !waits && !hovered && !focused && !hidden;
   useEffect(() => {
     if (!counting) return;
     const since = performance.now();
@@ -154,13 +171,15 @@ function Bar({
         <LinkButton
           onClick={() => {
             if (!open) return;
-            undo();
+            // Closed first: what the press does may have a message of its own.
             onClose();
+            if ('undo' in message) message.undo();
+            else message.show();
           }}
         >
-          {t.undo.action}
+          {'undo' in message ? t.undo.action : t.undo.show}
         </LinkButton>
-        {kind === 'deleted' && (
+        {waits && (
           <span className="-mr-12 flex">
             <IconButton icon={X} label={t.close} onClick={onClose} />
           </span>

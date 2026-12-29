@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { type ReactNode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Choices } from './choices';
 import { Sheet } from './sheet';
 import { type Undoable, UndoMessage } from './undo-message';
 
@@ -79,6 +80,7 @@ beforeEach(() => {
     'ResizeObserver',
     class {
       observe() {}
+      unobserve() {}
       disconnect() {}
     },
   );
@@ -154,6 +156,63 @@ describe('a form over an item', () => {
     rerender(form(true));
     await tick();
     expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Room' }));
+  });
+
+  it('starts on the name, though the switch before it draws inputs of its own', async () => {
+    render(
+      <Sheet holds="form" open title="New item" onClose={() => {}}>
+        <form>
+          <Choices
+            name="What to add"
+            value="item"
+            options={[{ value: 'item', label: 'Item' }]}
+            onChange={() => {}}
+          />
+          <input aria-label="Name" />
+        </form>
+      </Sheet>,
+    );
+    await tick();
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Name' }));
+  });
+
+  it('opened again from a message that has gone, gives focus to what opened it first', async () => {
+    function Reopened() {
+      const [open, setOpen] = useState(false);
+      const [offered, setOffered] = useState(false);
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>add</button>
+          {offered && (
+            <button
+              onClick={() => {
+                setOpen(true);
+                setOffered(false);
+              }}
+            >
+              undo
+            </button>
+          )}
+          <Sheet
+            holds="form"
+            open={open}
+            title="New item"
+            onClose={() => {
+              setOpen(false);
+              setOffered(true);
+            }}
+          >
+            <input aria-label="Name" />
+          </Sheet>
+        </>
+      );
+    }
+    render(<Reopened />);
+    await press('add');
+    await escape();
+    await press('undo');
+    await escape();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'add' }));
   });
 
   it('takes no second press while it leaves, and the item does not take it either', async () => {
@@ -453,6 +512,20 @@ describe('the lines of an item that stay in sight', () => {
       scrollTo(0);
       expect(line('head').hasAttribute('data-named')).toBe(false);
     });
+  });
+
+  it('part the buttons of a form too, which has nothing pinned over it', async () => {
+    render(
+      <Sheet holds="form" open title="Cartridge" foot={<button>Save</button>} onClose={() => {}}>
+        <input aria-label="Name" />
+      </Sheet>,
+    );
+    await tick();
+    scrollTo(0);
+    expect(isParted('foot')).toBe(true);
+    scrollTo(600);
+    expect(isParted('foot')).toBe(false);
+    expect(document.querySelector('[data-head]')).toBeNull();
   });
 
   it('say how tall the foot is, for the undo message to stand over it', async () => {

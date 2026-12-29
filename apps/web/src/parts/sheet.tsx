@@ -108,9 +108,13 @@ export function Sheet({
   const remember = () => {
     opener.current ??= pressed ?? document.activeElement;
   };
+  // A form that is given back is opened by its message, which is gone by the time it is closed again.
+  const lastOpener = useRef<Element | null>(null);
   const giveBack = () => {
+    if (opener.current?.isConnected && opener.current !== document.body)
+      lastOpener.current = opener.current;
     // What has taken focus meanwhile keeps it.
-    const target = opener.current && (returnTo ? returnTo() : opener.current);
+    const target = opener.current && (returnTo ? returnTo() : lastOpener.current);
     if (document.activeElement === document.body && target instanceof HTMLElement)
       target.focus({ preventScroll: true });
     opener.current = null;
@@ -127,7 +131,7 @@ export function Sheet({
   }, [docks, open]);
 
   // The first line of an item is pinned, and so is what is at its foot: outside of what scrolls, so
-  // they never cover what has focus [Item card].
+  // they never cover what has focus [Item card]. A form has its buttons pinned alone.
   const pins = holds === 'item';
   const [under, setUnder] = useState<HTMLElement | null>(null);
   const [behind, setBehind] = useState(NOTHING);
@@ -238,7 +242,7 @@ export function Sheet({
         )}
         {/* The outline of the name is over its top edge, so there is room for it until it is scrolled. */}
         <div
-          ref={pins ? watchScroll : undefined}
+          ref={pins || foot ? watchScroll : undefined}
           data-scrolls
           className={`min-h-0 overflow-y-auto [scrollbar-color:var(--color-muted)_transparent] [scrollbar-width:thin] max-wide:scroll-pb-(--undo-room) ${docks ? '' : 'grow overscroll-contain'} ${pins && !behind.head ? '-mt-4 pt-4' : ''}`}
         >
@@ -315,13 +319,18 @@ export function Sheet({
             // The scrim of a form that is leaving is not this one's.
             if (event.target !== scrim.current) event.preventDefault();
           }}
+          onEscapeKeyDown={(event) => {
+            // Radix hears the key before the list that is searched does, and it closes the list alone.
+            if (document.activeElement?.closest('[data-search]')) event.preventDefault();
+          }}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             remember();
             const field =
               holds === 'form' &&
+              // Radix gives each choice of a switch an input of its own, hidden.
               content.current?.querySelector<HTMLElement>(
-                'input, select, textarea, [role="combobox"]',
+                ':is(input, select, textarea, [role="combobox"]):not([aria-hidden="true"])',
               );
             (field || heading.current)?.focus({ preventScroll: true });
           }}

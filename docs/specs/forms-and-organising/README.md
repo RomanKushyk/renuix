@@ -51,7 +51,7 @@ An item is changed from its card's "Редагувати" (*Item card*), in "З�
 
 ### The item form
 
-From the top: the switch, then three fields, the coefficients, and "Більше" / "More", which opens the rest in place under it and stays open until the form closes.
+From the top: the switch, then three fields, the coefficients, and "Більше" / "More", which opens the rest in place under it and, pressed again, folds it back. While a field in it is wrong it stays open.
 
 | Field | Ukrainian | English | |
 | --- | --- | --- | --- |
@@ -70,7 +70,7 @@ From the top: the switch, then three fields, the coefficients, and "Більше
 
 - **Only the first three are asked for.** Nothing is marked optional: what stands behind More is optional by being there.
 - **More** is a text button in body and 600 with `chevron-down` of 16, which turns to `chevron-up` when open, as "All 12 replacements" on an item's card.
-- **The last replacement** is the date field of a replacement's form: `dd.MM.yyyy` typed, `calendar-days` inside at the right. It begins empty. Filled, it is logged as the item's first replacement (R-REPL-5); left empty, the item is in the card's "no data" state, which asks for the date.
+- **The last replacement** is the date field of a replacement's form: `dd.MM.yyyy` typed, with dots alone, the zeros of a day and a month optional; `calendar-days` inside at the right, "Відкрити календар" / "Open the calendar". It begins empty. Filled, it is logged as the item's first replacement (R-REPL-5); left empty, the item is in the card's "no data" state, which asks for the date.
 - **In "Змінити річ"** spares shows what is left now, as the card counts it, and a changed number is a new count from today. The last replacement stands only while the item has no replacement; after that its history is changed on the card (*Item card*).
 - **Spares** is a field with `minus` and `plus` inside its right edge, each a target of 44: "Одну менше" / "One fewer", "Одну більше" / "One more". Empty means spares are not counted.
 - **What to fit.** The brand, the product, the part number and the barcode are what to fit from now on: the card shows them at once, and the next Replaced logs them, until something else is fitted after that (*Item card*). The form opens with what to fit now, and a change to one of its fields saves them all, so two products are never mixed.
@@ -128,7 +128,7 @@ From the form of the thing, at once, as an item is (*Item card*). The form close
 
 ### Closing with typed text
 
-A form left by its close button, Escape, the scrim or a swipe closes at once, whatever is in it. When something was typed or changed, the message offers it back: "Не збережено: Картридж глечика" / "Pitcher cartridge not saved", with "Повернути" / "Undo", which reopens the form as it was, and the close button. It stays until it is closed or the next change takes its place. Nothing typed, nothing is said. Closing is not a change: while a delete's message stands, it keeps its place, and the typed text is not offered back.
+A form left by its close button, Escape, the scrim, a swipe or the browser's Back closes at once, whatever is in it; Back closes the form alone, and the page under it stays. When something was typed or changed, the message offers it back: "Не збережено: Картридж глечика" / "Pitcher cartridge not saved", with "Повернути" / "Undo", which reopens the form as it was, and the close button. With no name typed, the form's title stands in its place: "Не збережено: Нова річ" / "New item not saved". It stays until it is closed or the next change takes its place. Nothing typed, nothing is said. Closing is not a change: while a delete's message stands, it keeps its place, and the typed text is not offered back.
 
 ### The coefficient library
 

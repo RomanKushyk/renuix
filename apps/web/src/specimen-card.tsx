@@ -254,7 +254,7 @@ export function SpecimenCard() {
           <Button
             variant="plain"
             icon={Trash2}
-            label={s.delete}
+            label={t.delete}
             onClick={() => {
               setMessage({ kind: 'deleted', name: s.items.osmosis, undo: nothing });
               setEditing(false);

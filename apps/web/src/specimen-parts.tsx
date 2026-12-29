@@ -104,7 +104,7 @@ export function SpecimenParts() {
           const look = {
             filled: { label: t.item.replaced, icon: Check },
             secondary: { label: s.cancel },
-            plain: { label: s.delete, icon: Trash2 },
+            plain: { label: t.delete, icon: Trash2 },
           }[variant];
           return (
             <Grid key={variant}>
