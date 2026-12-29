@@ -71,7 +71,7 @@ done
 
 **A database cluster and a user pool have no name to scope by**, so the policies reach them through the tag `env=dev`, which the template sets. The account's first cluster also creates the `AWSServiceRoleForAuroraDsql` service-linked role, and its first user pool that sends through SES creates `AWSServiceRoleForAmazonCognitoIdpEmailService`; the execution role may create these two.
 
-**The token goes only to a job that runs no dependency code.** Any step of a job holding `id-token: write` can mint it. So the install, the gates and the bundler run in `build`, which holds no token, and `deploy` gets what they made as an artifact. `scripts/deploy-workflows.test.ts` holds both workflows to it.
+**The token goes only to a job that runs no dependency code.** Any step of a job holding `id-token: write` can mint it. So the install and the bundler run in `build` and the gates in `gates`, which hold no token, and `deploy` gets what `build` made as an artifact. `scripts/deploy-workflows.test.ts` and `scripts/gates-workflow.test.ts` hold both workflows to it.
 
 ## 4. GitHub
 
@@ -90,7 +90,7 @@ The workflows derive the execution role and the buckets from the account they si
 
 ## 5. Deploying and verifying
 
-A push to `dev` deploys. `workflow_dispatch` on `dev` deploys again. After the stack update the run invokes `renuix-backend-dev-migrate`, which applies the pending migrations and reports how many statements it sent. The run fails if a migration fails, or unless `GET /health` on the stack's `ApiUrl` answers 200, and its last step lists the stack's resources.
+A push to `dev` deploys. `workflow_dispatch` on `dev` deploys again. The run first looks for a green `Gates` run of the same tree from the same UTC day: with one it skips the gates and links that run in its summary, without one it runs them, and `deploy` waits for them (`docs/DECISIONS.md`, *Review, gates, tests*). When the lookup job itself fails, nothing is deployed: re-run the failed jobs. After the stack update the run invokes `renuix-backend-dev-migrate`, which applies the pending migrations and reports how many statements it sent. The run fails if a migration fails, or unless `GET /health` on the stack's `ApiUrl` answers 200, and its last step lists the stack's resources.
 
 **A new migration**: edit `infra/src/schema.ts`, run `pnpm --filter @renuix/infra generate`, then move each new table's foreign keys from the `ALTER TABLE` lines into its `CREATE TABLE` (*Database schema*). A column's type cannot be altered, so write that as a drop and an add while the column is empty. Never edit, regenerate or remove a migration that has run: the next deploy fails on it and applies nothing. `pnpm test` applies and lints the result. No migration has an index yet: DSQL wants `CREATE INDEX ASYNC`, which the test's PGlite cannot parse, so the first one must also teach `infra/src/schema.test.ts` to send it without `ASYNC`.
 

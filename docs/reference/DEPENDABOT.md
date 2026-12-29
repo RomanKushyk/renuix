@@ -41,9 +41,12 @@ export GH_CONFIG_DIR="$HOME/.quirenote/gh-config"
 gh pr checkout <n>
 git fetch origin && git rebase origin/dev
 pnpm install --frozen-lockfile
-pnpm lint && pnpm typecheck && pnpm test && pnpm format:check
+git push --force-with-lease          # starts `Gates` on the rebased tip
+gh run list --workflow gates.yml --commit "$(git rev-parse HEAD)"   # empty at first: ask again
+gh run watch --exit-status <run-id>
 # /code-review <n>
-git checkout dev && git pull --ff-only
+git checkout dev && git pull --ff-only   # moved since the rebase: rebase, push and wait again
 git merge --squash - && git commit   # authored by the owner; body names the advisory, ends "Closes #<pr>"
 git push origin dev
+git push origin --delete "$(git rev-parse --abbrev-ref @{-1})" && git branch -D @{-1}
 ```

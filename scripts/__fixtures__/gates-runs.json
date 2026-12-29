@@ -1,0 +1,65 @@
+{
+  "total_count": 3,
+  "workflow_runs": [
+    {
+      "conclusion": "success",
+      "created_at": "2026-12-29T22:11:11Z",
+      "event": "push",
+      "head_branch": "dev",
+      "head_commit": {
+        "id": "8c14c1cec13e5143bbc7a1dd0841db78bcc49c3b",
+        "tree_id": "f2aae10a2ef6d97814975a5ae1201acdd0ebb0b7"
+      },
+      "head_repository": { "full_name": "RomanKushyk/renuix" },
+      "head_sha": "8c14c1cec13e5143bbc7a1dd0841db78bcc49c3b",
+      "html_url": "https://github.com/RomanKushyk/renuix/actions/runs/52624776248",
+      "id": 52624776248,
+      "name": "CI",
+      "path": ".github/workflows/ci.yml",
+      "repository": { "full_name": "RomanKushyk/renuix" },
+      "run_attempt": 1,
+      "run_started_at": "2026-12-29T22:11:11Z",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "created_at": "2026-12-29T22:05:11Z",
+      "event": "workflow_dispatch",
+      "head_branch": "test/web-main-flow",
+      "head_commit": {
+        "id": "dd839732f5b948adca7307e3cbada2ca91a51af5",
+        "tree_id": "adc1e5bc4103d940176c4e0b2650292599274981"
+      },
+      "head_repository": { "full_name": "RomanKushyk/renuix" },
+      "head_sha": "dd839732f5b948adca7307e3cbada2ca91a51af5",
+      "html_url": "https://github.com/RomanKushyk/renuix/actions/runs/52623758331",
+      "id": 52623758331,
+      "name": "CI",
+      "path": ".github/workflows/ci.yml",
+      "repository": { "full_name": "RomanKushyk/renuix" },
+      "run_attempt": 1,
+      "run_started_at": "2026-12-29T22:05:11Z",
+      "status": "completed"
+    },
+    {
+      "conclusion": "failure",
+      "created_at": "2026-12-29T21:56:14Z",
+      "event": "workflow_dispatch",
+      "head_branch": "test/web-main-flow",
+      "head_commit": {
+        "id": "a177d8b9e3845302349c1f782baca04f880cd634",
+        "tree_id": "ced814ca4efbd5a7e68506a1db4b567c3b2d4d84"
+      },
+      "head_repository": { "full_name": "RomanKushyk/renuix" },
+      "head_sha": "a177d8b9e3845302349c1f782baca04f880cd634",
+      "html_url": "https://github.com/RomanKushyk/renuix/actions/runs/52622275598",
+      "id": 52622275598,
+      "name": "CI",
+      "path": ".github/workflows/ci.yml",
+      "repository": { "full_name": "RomanKushyk/renuix" },
+      "run_attempt": 1,
+      "run_started_at": "2026-12-29T21:56:14Z",
+      "status": "completed"
+    }
+  ]
+}

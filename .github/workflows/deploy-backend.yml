@@ -24,7 +24,44 @@ permissions:
   contents: read
 
 jobs:
-  # Runs dependency code, so it holds no token: it hands `deploy` the bundle as an artifact.
+  # The branch's own run is the proof when it was green on this tree the same UTC day; the summary
+  # links it. A lookup that finds none, or cannot look, leaves `run` empty, and `gates` runs
+  # [Review, gates, tests].
+  proof:
+    name: Look for a green gates run of this tree
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.lookup.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - id: lookup
+        run: node scripts/gates-proof.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  gates:
+    needs: proof
+    # `!cancelled()`, so a lookup job that failed does not take the gates with it.
+    if: ${{ !cancelled() && needs.proof.outputs.run == '' }}
+    # Named, since a call that names none hands over the default token.
+    permissions:
+      contents: read
+    uses: ./.github/workflows/gates.yml
+
+  # Runs dependency code, so it holds no token: it hands `deploy` the bundle as an artifact. Beside the
+  # gates, not after them: `deploy` waits for both.
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -41,12 +78,6 @@ jobs:
         run: corepack enable # honors packageManager
 
       - run: pnpm install --frozen-lockfile
-
-      # CI runs these on the same push, but this run may finish first: what deploys must have passed.
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm format:check
 
       # esbuild, not `sam build`: SAM's builders copy CodeUri alone and lose the workspace links.
       - name: Bundle the handlers
@@ -87,7 +118,14 @@ jobs:
 
   # Holds the token and runs no dependency code: checkout, the bundle, SAM and the AWS CLI.
   deploy:
-    needs: build
+    needs: [proof, gates, build]
+    # A skipped job skips what needs it, so this names what may start it: a proof or green gates, and
+    # a green build. Never `always()`, which would pass a red gate.
+    if: >-
+      ${{ !cancelled() &&
+      needs.proof.result == 'success' &&
+      needs.build.result == 'success' &&
+      (needs.proof.outputs.run != '' || needs.gates.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: dev

@@ -1,0 +1,42 @@
+name: Gates
+
+# Once per tree: a branch push runs the gates, and that green run is what a merge needs. What runs on
+# `dev` or `main` takes it as its proof (`scripts/gates-proof.ts`) or calls this file
+# [Review, gates, tests].
+on:
+  push:
+    branches-ignore: [dev, main]
+  workflow_call:
+
+# A newer push to a branch cancels its older run. In a called run `github.workflow` is the caller's
+# name, and the group is that run's alone: sharing one, a push could lose its gates to the next.
+concurrency:
+  group: gates-${{ github.workflow == 'Gates' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The job runs dependency code and pushes nothing, so the checkout keeps no credential.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - name: Enable pnpm via corepack
+        run: corepack enable # honors packageManager
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm format:check

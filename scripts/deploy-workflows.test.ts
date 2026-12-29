@@ -6,8 +6,6 @@ import { parse } from 'yaml';
 
 type Step = { uses?: string; run?: string; with?: Record<string, unknown> };
 type Job = {
-  needs?: string;
-  if?: string;
   environment?: string;
   permissions?: Record<string, string> | 'write-all';
   steps: Step[];
@@ -22,7 +20,6 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 const workflow = (name: string) =>
   parse(readFileSync(join(REPO, '.github/workflows', name), 'utf8')) as Workflow;
 
-const GATES = ['pnpm lint', 'pnpm typecheck', 'pnpm test', 'pnpm format:check'];
 // Actions of GitHub and AWS. None installs or runs what the lockfile names.
 const TRUSTED = [
   'actions/checkout',
@@ -50,16 +47,6 @@ describe.each(['deploy-backend.yml', 'deploy-web.yml'])('%s', (name) => {
       if (uses) expect(TRUSTED).toContain(uses.split('@')[0]);
       expect(run ?? '').not.toMatch(/\b(pnpm|npm|npx|node|corepack|yarn|bun)\b/);
     }
-  });
-
-  it('deploys only what has passed the gates', () => {
-    const [deploy] = holders();
-    // A job that needs a failed one is skipped, unless its own `if` says otherwise.
-    expect(deploy.if).toBeUndefined();
-    const { steps } = workflow(name).jobs[deploy.needs!];
-    const handOver = steps.findIndex(({ uses }) => uses?.startsWith('actions/upload-artifact@'));
-    const before = steps.slice(0, handOver).map(({ run }) => run);
-    expect(before).toEqual(expect.arrayContaining(GATES));
   });
 });
 

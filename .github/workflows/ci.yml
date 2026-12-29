@@ -1,7 +1,7 @@
 name: CI
 
-# After the squash-merge, not on the pull request: the gates run locally before every merge
-# [Review, gates, tests], and this proves they hold on a clean checkout of what landed.
+# After the squash-merge: a branch's green gates run counts for what landed only when the tree is the
+# same, so a merge onto a moved `dev` runs them here [Review, gates, tests].
 on:
   push:
     branches: [dev, main]
@@ -17,16 +17,19 @@ permissions:
   contents: read
 
 jobs:
-  gates:
-    # Per branch, and a run that has started is never cancelled; of those waiting the newest is kept.
-    # Per job too, so the gates of one push do not wait for the end-to-end run of the last.
-    concurrency:
-      group: ci-gates-${{ github.ref_name }}
-      cancel-in-progress: false
+  # The branch's own run is the proof when it was green on this tree the same UTC day; the summary
+  # links it. A lookup that finds none, or cannot look, leaves `run` empty, and `gates` runs
+  # [Review, gates, tests].
+  proof:
+    name: Look for a green gates run of this tree
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.lookup.outputs.run }}
     steps:
-      # The job runs dependency code and pushes nothing, so the checkout keeps no credential.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -35,18 +38,24 @@ jobs:
         with:
           node-version: 26
 
-      - name: Enable pnpm via corepack
-        run: corepack enable # honors packageManager
+      - id: lookup
+        run: node scripts/gates-proof.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
 
-      - run: pnpm install --frozen-lockfile
-
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm format:check
+  gates:
+    needs: proof
+    # `!cancelled()`, so a lookup job that failed does not take the gates with it.
+    if: ${{ !cancelled() && needs.proof.outputs.run == '' }}
+    # Named, since a call that names none hands over the default token.
+    permissions:
+      contents: read
+    uses: ./.github/workflows/gates.yml
 
   # Beside the gates and not one of them: no merge and no deploy waits for it.
   e2e:
+    # Per branch: a run that has started is never cancelled; of those waiting the newest is kept.
     concurrency:
       group: ci-e2e-${{ github.ref_name }}
       cancel-in-progress: false

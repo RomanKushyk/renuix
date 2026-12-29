@@ -5,19 +5,19 @@ Tracks the consumables in a home: rooms, a nested path to every part (closet ›
 ## Commands
 - `pnpm mobile` — the Expo dev server, port 3481. The owner usually has one running: check the port and attach before starting another.
 - `pnpm web` — the web app's dev server, port 3482; a taken port is an error, so attach to the one running.
-- Gates, all four before any merge: `pnpm lint && pnpm typecheck && pnpm test && pnpm format:check`.
+- Gates, all four before any merge: `pnpm lint && pnpm typecheck && pnpm test && pnpm format:check`. The `Gates` workflow runs them on every branch push, and its green run on the pushed tip is what a merge needs; what runs on `dev` takes that run as its proof when the tree and the UTC day are the same. Locally they are for your own use.
 - Native packages go in with `pnpm --filter @renuix/mobile exec expo install <pkg>`, never a bare `pnpm add`, so versions match the Expo SDK. `apps/mobile/AGENTS.md` holds Expo's own rules: read it before touching an Expo or React Native API.
 
 ## Workflow
 1. Triage is its own run, the `triage-issue` skill, when the owner asks for it. Cards waiting in `Triage` block no work; nothing is coded against an untriaged issue, because only a `Ready` one is picked.
 2. Pick a `Ready` issue with no open blocker — from the lowest open version milestone, or an `observation` once the date in its title has come, whatever its milestone, and never before; the topmost such card on the board is the pick. Read it, explore and plan in plan mode; the plan's approval is the gate, and the move to `In progress` — that column must be empty before, or hold that issue as a resume — is the first write after it. One issue at a time. A multi-part ask that will not fit one issue goes through the `plan-epic` skill first and lands as an epic with `Ready` sub-issues to pick from.
 3. Branch `<type>/<kebab-title>` from `dev`. Always a branch, however small the diff; `dependabot/…` is the one naming exception.
-4. Failing test first, then the change, then the gates.
+4. Failing test first, then the change, then the push, which runs the gates.
 5. `/code-review` on the branch diff. One round is the norm. A second or third only when a fix changed behaviour in `packages/core/**`, `infra/**` or `.github/workflows/**`, or the review found a defect class. Three is the cap; a fourth wanted means the branch is wrong — write a root-cause comment on the issue, then split or redesign.
-6. Squash-merge into `dev` with `Closes #N` in the body; push `dev`. The `work-issue` skill is this list as a procedure; `work-issues` runs a batch of up to five.
+6. Rebase on `origin/dev`, push, and wait for green `Gates` on that tip; squash-merge into `dev` with `Closes #N` in the body; push `dev`; delete the branch, on `origin` too. The `work-issue` skill is this list as a procedure; `work-issues` runs a batch of up to five.
 
 ## Definition of Done
-Every acceptance criterion ticked · a behaviour change has a test, a bug fix started from a failing one · gates green · UI verified on the running app: the web app at 360, 768 and 1440, Expo web at 360 and 768, and an iOS or Android simulator when the change is native · a changed decision rewritten in `docs/DECISIONS.md` in the same branch · reviewed within the cap · squash-merged with `Closes #N`, `dev` pushed.
+Every acceptance criterion ticked · a behaviour change has a test, a bug fix started from a failing one · `Gates` green on the merged tip · UI verified on the running app: the web app at 360, 768 and 1440, Expo web at 360 and 768, and an iOS or Android simulator when the change is native · a changed decision rewritten in `docs/DECISIONS.md` in the same branch · reviewed within the cap · squash-merged with `Closes #N`, `dev` pushed.
 
 ## Git
 - `dev` integrates; `main` is production and moves only by fast-forward from `dev` when a version is cut. Never branch from `main`; never push to it directly.
