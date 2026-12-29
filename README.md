@@ -18,6 +18,7 @@ pnpm workspace:
 | `packages/core` | Pure domain layer shared by every app; no platform imports |
 | `packages/theme` | The signed colours, type, sizes and motion as plain values; a test holds them to `docs/specs/` |
 | `packages/lint` | The lint rules both apps share: no colour or text written in a component |
+| `e2e` | The web app's main flow in a browser, against the repo's own handlers |
 | `infra` | AWS backend: SAM template, Lambda handlers, deploy roles; setup in `docs/reference/DEPLOYMENT.md` |
 
 The backend and the web app deploy from GitHub Actions; a repair may be deployed by hand (`docs/reference/DEPLOYMENT.md`, §5 and §9).
@@ -35,7 +36,10 @@ pnpm lint
 pnpm typecheck
 pnpm test
 pnpm format:check
+pnpm e2e           # builds the web app and runs its main flow in Chromium, all on this machine
 ```
+
+Before the first `pnpm e2e`, and after an update of Playwright: `pnpm --filter @renuix/e2e exec playwright install --only-shell chromium`.
 
 Add native packages with `pnpm --filter @renuix/mobile exec expo install <pkg>` so versions match the Expo SDK.
 

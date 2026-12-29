@@ -1,0 +1,21 @@
+{
+  "name": "@renuix/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The web app's main flow in a browser, against the repo's own handlers",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@electric-sql/pglite": "^0.6.3",
+    "@playwright/test": "^1.66.1",
+    "@renuix/core": "workspace:*",
+    "@types/node": "^26.6.12",
+    "drizzle-orm": "^0.45.4",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.4"
+  }
+}

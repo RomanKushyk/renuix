@@ -13,16 +13,16 @@ on:
       - 'docs/specs/**/*.md'
   workflow_dispatch:
 
-# Per branch, and queued rather than cancelled, so a merge landing mid-run still gets a verdict.
-concurrency:
-  group: ci-${{ github.ref_name }}
-  cancel-in-progress: false
-
 permissions:
   contents: read
 
 jobs:
   gates:
+    # Per branch, and a run that has started is never cancelled; of those waiting the newest is kept.
+    # Per job too, so the gates of one push do not wait for the end-to-end run of the last.
+    concurrency:
+      group: ci-gates-${{ github.ref_name }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -44,3 +44,36 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm format:check
+
+  # Beside the gates and not one of them: no merge and no deploy waits for it.
+  e2e:
+    concurrency:
+      group: ci-e2e-${{ github.ref_name }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - name: Enable pnpm via corepack
+        run: corepack enable # honors packageManager
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm --filter @renuix/e2e exec playwright install --with-deps --only-shell chromium
+
+      - run: pnpm e2e
+
+      # Opens with `playwright show-trace`, or dropped on trace.playwright.dev.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: e2e-traces
+          path: e2e/test-results/
+          retention-days: 7

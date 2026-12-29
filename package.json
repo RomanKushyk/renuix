@@ -9,6 +9,7 @@
   "scripts": {
     "mobile": "pnpm --filter @renuix/mobile start",
     "web": "pnpm --filter @renuix/web dev",
+    "e2e": "pnpm --filter @renuix/web build && pnpm --filter @renuix/e2e e2e",
     "lint": "pnpm -r lint",
     "typecheck": "tsc --noEmit && pnpm -r typecheck",
     "test": "vitest run && pnpm -r test",

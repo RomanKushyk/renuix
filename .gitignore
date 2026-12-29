@@ -10,3 +10,4 @@ coverage/
 infra/dist/
 apps/web/dist/
 infra/.aws-sam/
+e2e/test-results/
