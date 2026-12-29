@@ -22,11 +22,11 @@ export function write(home: Home, make: Parameters<Home['change']>[0]): Answer {
 export const rowOf = (id: string | undefined) =>
   document.querySelector<HTMLElement>(`[data-replacement="${id}"]`);
 
-/** The row that takes the focus of one that was opened from `rows`: its own first, since a new date may
+/** The row that takes the focus of one that was opened from `rows`: its own first, since a change may
  *  have drawn it anew at another place, or the next one once it is gone, or the one before the last. */
-export function rowLeft(rows: readonly string[], id: string) {
+export function rowLeft(rows: readonly string[], id: string, find = rowOf) {
   const at = rows.indexOf(id);
-  return rowOf(id) ?? rowOf(rows[at + 1]) ?? rowOf(rows[at - 1]);
+  return find(id) ?? find(rows[at + 1]) ?? find(rows[at - 1]);
 }
 
 /** What takes focus when what opened a form is gone: the name in the card under it, or the screen's. */

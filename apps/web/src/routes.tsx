@@ -11,6 +11,7 @@ import {
 import type { QueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import * as z from 'zod';
+import { Library } from './coefficients/library';
 import { FirstHome } from './first-home/first-home';
 import { HistoryScreen } from './history/history';
 import { HomeScreen } from './home/home';
@@ -310,7 +311,7 @@ export const routeTree = root.addChildren([
     levelRoute,
     historyRoute,
     homeRoute,
-    behindHome('/home/coefficients', (t) => t.coefficients),
+    createRoute({ getParentRoute: () => shell, path: '/home/coefficients', component: Library }),
     behindHome('/home/settings', (t) => t.settings.name),
     behindHome('/home/settings/home', (t) => t.settings.home),
     behindHome('/home/settings/appearance', (t) => t.settings.appearance),

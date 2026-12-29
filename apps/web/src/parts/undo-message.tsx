@@ -17,6 +17,8 @@ export interface Undoable {
   readonly kind: 'replaced' | 'deleted' | 'unsaved';
   /** As the person typed it. */
   readonly name: string;
+  /** Said after the words, in brackets: what went with it. */
+  readonly more?: string;
   readonly undo: () => void;
   /** Why the undo was refused at once: said here, since what it is about may be on no screen. */
   readonly error?: string;
@@ -87,7 +89,7 @@ function Bar({
 }) {
   const t = useT();
   const { kind, name } = message;
-  const error = 'error' in message ? message.error : undefined;
+  const { error, more } = 'undo' in message ? message : {};
   const act = () => {
     if (!open) return;
     // Closed first: what the press does may have a message of its own.
@@ -179,7 +181,10 @@ function Bar({
         {error ? (
           <ChangeError change="undone" error={error} onStep={act} />
         ) : (
-          <span className="wrap-anywhere">{t.undo[kind](name)}</span>
+          <span className="wrap-anywhere">
+            {t.undo[kind](name)}
+            {more && ` ${more}`}
+          </span>
         )}
       </span>
       <span className="ml-auto flex min-h-[44px] items-center gap-12">

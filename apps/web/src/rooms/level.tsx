@@ -1,7 +1,6 @@
 import { type HomeState, type Supply, children, drillDown, supplies } from '@renuix/core';
-import { layout } from '@renuix/theme';
 import { useLinkProps, useNavigate } from '@tanstack/react-router';
-import { CornerLeftUp, Pencil, Plus } from 'lucide-react';
+import { Pencil, Plus } from 'lucide-react';
 import { useMemo } from 'react';
 import { useToday } from '../format';
 import { useChangeNotes } from '../home/change-notes';
@@ -11,10 +10,8 @@ import { useT } from '../i18n/use-t';
 import { Button } from '../parts/button';
 import { GroupHeading } from '../parts/group-heading';
 import { Grouping } from '../parts/grouping';
-import { Icon } from '../parts/icon';
 import { Empty, Gone, MessageCard, RowShapes } from '../parts/states';
 import { TitleAction } from '../parts/title-action';
-import { useWindowFrom } from '../parts/window';
 import { useOpenForm } from '../shell/forms';
 import { ItemPlace } from '../shell/item-place';
 import { useMark } from '../shell/landing';
@@ -24,7 +21,7 @@ import { type Group, HERE, type LevelBy, arrangeLevel } from '../supplies/arrang
 import { GroupOfRows, Groups, type ListProps, StatusHeading, countOf } from '../supplies/groups';
 import { type ListAddress, toItem, useOpenItem } from '../supplies/open-item';
 import { AddNode, ChangeNode } from './node-form';
-import { PathTo, RouteStep } from './path-to';
+import { PathTo, WayUp } from './path-to';
 
 /** What the address says; what is not written is the default [Web stack]. */
 export interface LevelSearch {
@@ -262,20 +259,7 @@ function PlaceNotes({
   });
 }
 
-/** On a phone, where no sidebar has it. "Rooms" is not the page that is open, so it is matched whole. */
-function ToRooms() {
-  const { rooms } = useT().nav;
-  // Not hidden by the stylesheet alone: Back would give focus to a link nobody sees.
-  if (useWindowFrom(layout.wideFrom)) return null;
-  return (
-    <div className="flex min-h-[44px] items-center text-small">
-      <RouteStep to="/rooms" activeOptions={{ exact: true }}>
-        <Icon of={CornerLeftUp} size={16} />
-        {rooms}
-      </RouteStep>
-    </div>
-  );
-}
+const ToRooms = () => <WayUp to="/rooms">{useT().nav.rooms}</WayUp>;
 
 const NoPlace = () => (
   <Gone what="place" {...useLinkProps({ to: '/rooms', activeOptions: { exact: true } })} />

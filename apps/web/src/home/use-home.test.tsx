@@ -575,6 +575,122 @@ describe('what has no row to say it on', () => {
   });
 });
 
+describe('what a coefficient has no row to say it on', () => {
+  const HEAT = '00000000-0000-4000-8000-000000000060';
+  const heat = { id: HEAT, name: 'Hot weather', factor: 0.7, scope: 'item' } as const;
+  const addHeat: Write = (base) => ({ ...base, op: 'coefficient.create', coefficient: heat });
+  const restoreHeat: Write = (base) => ({
+    ...base,
+    op: 'coefficient.restore',
+    coefficientId: HEAT,
+  });
+  const elsewhere = (write: Write) => server.writes((base) => write(base, server.state));
+  const refuseChanges = () => {
+    server.before = (request) =>
+      isChange(request) ? refusedWith(400, 'op.invalidEntity') : undefined;
+  };
+  /** The coefficient is there, deleted, before the page reads. */
+  const deleted = () => {
+    elsewhere(addHeat);
+    elsewhere((base) => ({ ...base, op: 'coefficient.delete', coefficientId: HEAT }));
+  };
+
+  it('is an add that was refused, by the name that was typed', async () => {
+    const page = await open();
+    refuseChanges();
+    page.change(addHeat);
+    await pass();
+    expect(page.home.state.coefficients[HEAT]).toBeUndefined();
+    expect(page.home.said(HEAT)).toMatchObject({
+      error: 'op.invalidEntity',
+      op: { op: 'coefficient.create' },
+    });
+    expect(page.home.astray).toEqual([{ about: HEAT, name: 'Hot weather' }]);
+  });
+
+  it('is an undo that was refused, while the coefficient is still deleted', async () => {
+    deleted();
+    const page = await open();
+    expect(page.home.state.coefficients[HEAT]?.deleted).toBe(true);
+    refuseChanges();
+    page.change(restoreHeat);
+    await pass();
+    expect(page.home.state.coefficients[HEAT]?.deleted).toBe(true);
+    expect(page.home.astray).toEqual([{ about: HEAT, name: 'Hot weather' }]);
+  });
+
+  it('is told once: dismissed, it is not found again by the next read', async () => {
+    deleted();
+    const page = await open();
+    refuseChanges();
+    page.change(restoreHeat);
+    await pass();
+    expect(page.home.astray).not.toEqual([]);
+    page.dismiss(HEAT);
+    look();
+    await pass();
+    expect(page.home.astray).toEqual([]);
+  });
+
+  it('is over once the same thing is done again, and taken in', async () => {
+    deleted();
+    const page = await open();
+    refuseChanges();
+    page.change(restoreHeat);
+    await pass();
+    expect(page.home.astray).not.toEqual([]);
+    server.before = () => undefined;
+    page.change(restoreHeat);
+    expect(page.home.astray).toEqual([]);
+    await pass();
+    expect(page.home.state.coefficients[HEAT]?.deleted).toBe(false);
+  });
+
+  it('is over once another device brings the coefficient back', async () => {
+    deleted();
+    const page = await open();
+    refuseChanges();
+    page.change(restoreHeat);
+    await pass();
+    expect(page.home.astray).not.toEqual([]);
+    elsewhere(restoreHeat);
+    look();
+    await pass();
+    expect(page.home.state.coefficients[HEAT]?.deleted).toBe(false);
+    expect(page.home.astray).toEqual([]);
+  });
+
+  it('is not a change that was refused, since the row is there to say it', async () => {
+    elsewhere(addHeat);
+    const page = await open();
+    refuseChanges();
+    page.change((base) => ({
+      ...base,
+      op: 'coefficient.update',
+      coefficientId: HEAT,
+      fields: { name: 'Heat wave' },
+    }));
+    await pass();
+    expect(page.home.state.coefficients[HEAT]?.value.name).toBe('Hot weather');
+    expect(page.home.said(HEAT)).toMatchObject({
+      error: 'op.invalidEntity',
+      op: { op: 'coefficient.update' },
+    });
+    expect(page.home.astray).toEqual([]);
+  });
+
+  it('is not a delete that was refused either', async () => {
+    elsewhere(addHeat);
+    const page = await open();
+    refuseChanges();
+    page.change((base) => ({ ...base, op: 'coefficient.delete', coefficientId: HEAT }));
+    await pass();
+    expect(page.home.state.coefficients[HEAT]?.deleted).toBe(false);
+    expect(page.home.said(HEAT)).not.toBeNull();
+    expect(page.home.astray).toEqual([]);
+  });
+});
+
 describe('a fast clock', () => {
   const HOUR = 60 * 60_000;
 

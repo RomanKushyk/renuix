@@ -35,6 +35,21 @@ export const en = {
   spentIn: (year: number) => `Spent in ${year}`,
   noPricesIn: (year: number) => `No prices in ${year}`,
   coefficients: 'Coefficients',
+  /** The library's own words [Forms and organising]. */
+  coefficient: {
+    add: 'Add a coefficient',
+    title: 'New coefficient',
+    change: 'Change the coefficient',
+    name: 'Name',
+    factor: 'Factor',
+    factorHint: 'Under 1: replace sooner. Over 1: later.',
+    whatFor: 'What it is for',
+    scopes: { home: 'The whole home', item: 'Single items' },
+    appliesTo: (items: number) => `Applies to ${enItems(items)}.`,
+    groups: { home: 'For the whole home', item: 'For single items' },
+    everyItem: 'Every item',
+    notApplied: 'Not applied',
+  },
   settings: {
     name: 'Settings',
     home: 'Home',
@@ -147,6 +162,8 @@ export const en = {
   undo: {
     replaced: (name: string) => `${name} replaced`,
     deleted: (name: string) => `${name} deleted`,
+    /** After the name of a coefficient that was deleted. */
+    appliedTo: (items: number) => `(applied to ${enItems(items)})`,
     added: (name: string) => `${name} added`,
     moved: (name: string) => `${name} moved`,
     unsaved: (name: string) => `${name} not saved`,
@@ -342,6 +359,10 @@ export const en = {
       title: 'Your replacements will be here',
       text: 'Press Replaced on an item, and it will show here.',
     },
+    noCoefficients: {
+      title: 'No coefficients yet',
+      text: 'A coefficient makes an interval shorter or longer: for hard water, for a large family.',
+    },
     /** The rest is said as of items. */
     noSuchReplacements: 'No such replacements',
     noMatch: {
@@ -450,15 +471,9 @@ export const en = {
       kinds: {
         item: { name: 'Item', title: 'New item' },
       },
-      whatFor: 'What it is for',
-      wholeHome: 'The whole home',
-      singleItems: 'Single items',
-      appliesTo: 'Applies to 3 items.',
       lastReplaced: 'Last replacement',
       price: 'Price, ₴',
       badPrice: 'about 189',
-      factor: 'Factor',
-      factorHint: 'Under 1: replace sooner. Over 1: later.',
       spares: 'Spares',
     },
     palette: 'Palette',
@@ -509,6 +524,20 @@ export const uk: Dict = {
   spentIn: (year) => `Витрачено за ${year}`,
   noPricesIn: (year) => `Немає цін за ${year}`,
   coefficients: 'Коефіцієнти',
+  coefficient: {
+    add: 'Додати коефіцієнт',
+    title: 'Новий коефіцієнт',
+    change: 'Змінити коефіцієнт',
+    name: 'Назва',
+    factor: 'Множник',
+    factorHint: 'Менше 1: міняти частіше. Більше 1: рідше.',
+    whatFor: 'Для чого',
+    scopes: { home: 'Весь дім', item: 'Окремі речі' },
+    appliesTo: (items) => `Діє на ${ukItems(items)}.`,
+    groups: { home: 'Для всього дому', item: 'Для окремих речей' },
+    everyItem: 'Усі речі',
+    notApplied: 'Не застосовано',
+  },
   settings: {
     name: 'Налаштування',
     home: 'Дім',
@@ -615,6 +644,7 @@ export const uk: Dict = {
   undo: {
     replaced: (name) => `Замінено: ${name}`,
     deleted: (name) => `Видалено: ${name}`,
+    appliedTo: (items) => `(діяв на ${ukItems(items)})`,
     added: (name) => `Додано: ${name}`,
     moved: (name) => `Переміщено: ${name}`,
     unsaved: (name) => `Не збережено: ${name}`,
@@ -803,6 +833,10 @@ export const uk: Dict = {
       title: 'Тут буде історія замін',
       text: "Натисніть «Замінено» на картці речі, і заміна з'явиться тут.",
     },
+    noCoefficients: {
+      title: 'Коефіцієнтів ще немає',
+      text: 'Коефіцієнт робить строк коротшим чи довшим: для жорсткої води, для великої сім’ї.',
+    },
     noSuchReplacements: 'Таких замін немає',
     noMatch: {
       title: 'Таких речей немає',
@@ -910,15 +944,9 @@ export const uk: Dict = {
       kinds: {
         item: { name: 'Річ', title: 'Нова річ' },
       },
-      whatFor: 'Для чого',
-      wholeHome: 'Весь дім',
-      singleItems: 'Окремі речі',
-      appliesTo: 'Діє на 3 речі.',
       lastReplaced: 'Остання заміна',
       price: 'Ціна, ₴',
       badPrice: 'десь 189',
-      factor: 'Множник',
-      factorHint: 'Менше 1: міняти частіше. Більше 1: рідше.',
       spares: 'Запас, шт.',
     },
     palette: 'Палітра',

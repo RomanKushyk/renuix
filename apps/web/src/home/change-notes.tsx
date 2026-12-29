@@ -1,5 +1,6 @@
 import type { Op } from '@renuix/core';
 import type { ReactNode } from 'react';
+import { coefficientFormFor } from '../coefficients/coefficient-form';
 import type { Dict } from '../i18n/messages';
 import { type Over, formFor } from '../item/change-replacement';
 import { ChangeError, Waiting } from '../parts/states';
@@ -45,7 +46,9 @@ export function useChangeNotes(home: ReturnType<typeof useMyHome>, kinds?: reado
         onStep={() =>
           takeStep(unsaved, () => {
             const form =
-              formFor(unsaved.op, home.state, item) ?? nodeFormFor(unsaved.op, home.state);
+              formFor(unsaved.op, home.state, item) ??
+              nodeFormFor(unsaved.op, home.state) ??
+              coefficientFormFor(unsaved.op, home.state);
             if (form) openForm(form);
           })
         }

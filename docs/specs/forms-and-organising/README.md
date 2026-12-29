@@ -114,6 +114,7 @@ From the form of the thing, at once, as an item is (*Item card*). The form close
 | items | "Видалено: Спальня (усередині 3 речі)" / "Bedroom deleted (3 items inside)" |
 | a coefficient | "Видалено: Спека (діяв на 3 речі)" / "Hot weather deleted (applied to 3 items)" |
 
+- **A coefficient that applied to nothing, or to the whole home,** has no brackets: "Видалено: Спека" / "Hot weather deleted".
 - **What is counted** is the items, at every depth under it. The count stands in brackets because a room's name has no gender to agree with: "з нею" or "в ньому" would.
 - **When anything inside has prices,** the question of *Item card* comes first, for all of it: "Видалити «Кухня»?" / "Delete “Kitchen”?", "Усередині 14 речей. Їхні заміни лишаться в історії закресленими." / "There are 14 items inside. Their replacements stay in history, crossed out.", the box "Також видалити з витрат 4 230 ₴" / "Also remove ₴4,230 from spending" with the sum of everything inside, then "Видалити" / "Delete", filled, and "Не видаляти" / "Keep it". One answer covers all of it (#59).
 - **Undo** brings everything back, with its rows and its sums (#54). A deleted coefficient applies again where it did (#26).
@@ -134,9 +135,10 @@ A form left by its close button, Escape, the scrim, a swipe or the browser's Bac
 ### The coefficient library
 
 - **The way to it** is a row on Home's card, over Settings, the same row: `sliders-horizontal` of 18, "Коефіцієнти" / "Coefficients", `chevron-right`. On a phone "Дім" / "Home" stands over the title as "Кімнати" does over a room; the sidebar marks Home.
-- **The screen** has the title and Add ("Додати коефіцієнт" / "Add a coefficient", `plus` alone below 768), then two headings, "Для всього дому" / "For the whole home" and "Для окремих речей" / "For single items", each over a card of rows.
+- **The screen** has the title and Add ("Додати коефіцієнт" / "Add a coefficient", `plus` alone below 768), then two headings, "Для всього дому" / "For the whole home" and "Для окремих речей" / "For single items", each over a card of rows. A heading with no rows is left out. Add is on the title only over rows that have arrived, as *Supplies and rooms*, *Add* has it: the picture draws it in the empty, loading and failed states too, and there the text holds.
+- **The order** is by name, in the reader's language. After Save the focus goes to the row where it now stands, and after a delete to the next one.
 - **A row** is the name in row type, under it in small and muted "Усі речі" / "Every item", or how many it applies to: "3 речі" / "3 items", or "Не застосовано" / "Not applied"; at the right the factor, "× 0,7", in the data font, never broken. The whole row opens its form.
-- **Its form**: "Новий коефіцієнт" / "New coefficient" or "Змінити коефіцієнт" / "Change the coefficient"; "Назва" / "Name"; "Множник" / "Factor" with `inputmode="decimal"` and under it "Менше 1: міняти частіше. Більше 1: рідше." / "Under 1: replace sooner. Over 1: later."; "Для чого" / "What it is for", a switch of "Весь дім" / "The whole home" and "Окремі речі" / "Single items"; once it exists, "Діє на 3 речі." / "Applies to 3 items."; Add, or Save with Delete under it.
+- **Its form**: "Новий коефіцієнт" / "New coefficient" or "Змінити коефіцієнт" / "Change the coefficient"; "Назва" / "Name"; "Множник" / "Factor" with `inputmode="decimal"` and under it "Менше 1: міняти частіше. Більше 1: рідше." / "Under 1: replace sooner. Over 1: later."; "Для чого" / "What it is for", a switch of "Весь дім" / "The whole home" and "Окремі речі" / "Single items"; once it exists, "Діє на 3 речі." / "Applies to 3 items.", counted for the choice in sight, so it changes with the switch before Save, and at none "Не застосовано." / "Not applied."; Add, or Save with Delete under it.
 
 ### Field errors
 

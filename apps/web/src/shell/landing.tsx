@@ -12,7 +12,8 @@ interface Landed {
   readonly kind: Showable['kind'];
   readonly id: string;
   readonly name: string;
-  readonly parentId: string;
+  /** None for a coefficient, which stands in the library. */
+  readonly parentId?: string;
 }
 
 interface Marked {
@@ -74,6 +75,8 @@ export function WithLanding({
 
   function goTo({ id, parentId }: Landed) {
     setMark({ id, isAside: false, isShown: true });
+    if (parentId === undefined)
+      return void navigate({ to: '/home/coefficients', resetScroll: false });
     void navigate(
       parentId === homeId
         ? { to: '/rooms', resetScroll: false }
@@ -96,9 +99,10 @@ export function WithLanding({
         const isAside = row.closest('main') === null;
         return setMark({ id, isAside, isShown: false, words: t.undo[kind](name) });
       }
-      show(
-        { kind, name, show: () => goTo(landed) },
-        (state) => isLive(state, id) && state.nodes[id]!.value.parentId === parentId,
+      show({ kind, name, show: () => goTo(landed) }, (state) =>
+        parentId === undefined
+          ? state.coefficients[id]?.deleted === false
+          : isLive(state, id) && state.nodes[id]!.value.parentId === parentId,
       );
     });
 
@@ -113,7 +117,7 @@ export function WithLanding({
   );
 }
 
-/** The mark of a row that stands for `ids`: what the row wears, its link, and the veil in it. */
+/** The mark of a row that stands for `ids`: what the row wears, its link or button, and the veil in it. */
 export function useMark(ids: readonly string[], isAside = false) {
   const mark = useContext(Mark);
   const veil = useRef<HTMLSpanElement>(null);
@@ -123,7 +127,7 @@ export function useMark(ids: readonly string[], isAside = false) {
     if (!isShown) return;
     const row = veil.current!.closest('[data-nodes]')!;
     row.scrollIntoView({ block: 'center' });
-    row.querySelector('a')?.focus({ preventScroll: true });
+    row.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true });
   }, [isShown]);
   return {
     row: { 'data-nodes': ids.join(' ') },

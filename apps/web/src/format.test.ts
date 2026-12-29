@@ -2,6 +2,7 @@ import type { Price } from '@renuix/core';
 import { describe, expect, it } from 'vitest';
 import {
   date,
+  decimal,
   factor,
   percent,
   price,
@@ -235,6 +236,29 @@ describe('factor', () => {
     expect(plain(factor('en', 2))).toBe('× 2');
     expect(plain(factor('uk', 2))).toBe('× 2');
     expect(plain(factor('en', 10))).toBe('× 10');
+  });
+});
+
+describe('decimal', () => {
+  it('writes a number with the language’s own decimal mark, as a field holds it', () => {
+    expect(decimal('uk', 0.7)).toBe('0,7');
+    expect(decimal('en', 0.7)).toBe('0.7');
+    expect(decimal('uk', 0.125)).toBe('0,125');
+  });
+
+  it('writes a whole number with no decimals', () => {
+    expect(decimal('en', 10)).toBe('10');
+    expect(decimal('uk', 10)).toBe('10');
+  });
+
+  it('keeps every decimal it was given, as factor does', () => {
+    expect(decimal('uk', 0.8333)).toBe('0,8333');
+    expect(decimal('en', 0.8333)).toBe('0.8333');
+  });
+
+  it('has no sign and no space, so that what it writes is typed back as it stands', () => {
+    expect(decimal('en', 0.7)).toBe(factor('en', 0.7).replace(/^×\s/, ''));
+    expect(decimal('uk', 1.25)).toBe(factor('uk', 1.25).replace(/^×\s/, ''));
   });
 });
 

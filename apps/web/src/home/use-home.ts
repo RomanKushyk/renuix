@@ -304,7 +304,8 @@ export function useHome(homeId: string) {
       return offline ? { op, waiting: true } : null;
     },
 
-    /** The things whose add or move failed and that stand nowhere, so no row can say it. */
+    /** The things whose add or move failed, or a coefficient's undo, and that stand nowhere, so no row
+     *  can say it. */
     get astray(): { about: string; name: string }[] {
       const failed = [
         ...refusals,
@@ -312,6 +313,11 @@ export function useHome(homeId: string) {
         ...(box.trouble === 'op.stampAhead' ? box.changes.filter(isUnsent) : []),
       ];
       const found = failed.flatMap(({ op, about }) => {
+        if (op.op === 'coefficient.create' || op.op === 'coefficient.restore') {
+          const kept = shown.coefficients[about];
+          const name = op.op === 'coefficient.create' ? op.coefficient.name : kept?.value.name;
+          return name === undefined || kept?.deleted === false ? [] : [{ about, name }];
+        }
         if (isLive(shown, about)) return [];
         if (op.op !== 'node.create' && op.op !== 'node.move') return [];
         const typed = op.op === 'node.create' ? op.node.name : undefined;

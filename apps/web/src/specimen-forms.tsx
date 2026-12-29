@@ -146,9 +146,9 @@ function LiveForm({ start, say }: { start?: Partial<typeof EMPTY>; say: (said: M
               error={mistake('price')}
             />
             <Field
-              label={f.factor}
+              label={t.coefficient.factor}
               inputMode="decimal"
-              hint={f.factorHint}
+              hint={t.coefficient.factorHint}
               {...register('factor')}
               error={mistake('factor')}
             />
@@ -267,14 +267,14 @@ export function SpecimenForms() {
             <Choices
               form
               labelled
-              name={f.whatFor}
+              name={t.coefficient.whatFor}
               value={scope}
               options={[
-                { value: 'home', label: f.wholeHome },
-                { value: 'item', label: f.singleItems },
+                { value: 'home', label: t.coefficient.scopes.home },
+                { value: 'item', label: t.coefficient.scopes.item },
               ]}
               onChange={setScope}
-              hint={f.appliesTo}
+              hint={t.coefficient.appliesTo(3)}
             />
           </Wide>
         </Card>
@@ -322,12 +322,16 @@ export function SpecimenForms() {
               defaultValue={f.badPrice}
               error={mistake.price}
             />
-            <Field label={f.factor} inputMode="decimal" hint={f.factorHint} />
             <Field
-              label={f.factor}
+              label={t.coefficient.factor}
+              inputMode="decimal"
+              hint={t.coefficient.factorHint}
+            />
+            <Field
+              label={t.coefficient.factor}
               inputMode="decimal"
               defaultValue="11"
-              hint={f.factorHint}
+              hint={t.coefficient.factorHint}
               error={mistake.factor}
             />
             {spares.map((value, i) => (

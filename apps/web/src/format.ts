@@ -11,8 +11,10 @@ export const percent = (language: Language, share: number) =>
   );
 
 /** What a coefficient multiplies the interval by, 0.7 as × 0,7: every decimal the person gave it. */
-export const factor = (language: Language, by: number) =>
-  `×\u00a0${new Intl.NumberFormat(language, { maximumFractionDigits: 20 }).format(by)}`;
+export const factor = (language: Language, by: number) => `×\u00a0${decimal(language, by)}`;
+/** The number alone, as it is typed into a field. */
+export const decimal = (language: Language, by: number) =>
+  new Intl.NumberFormat(language, { maximumFractionDigits: 20 }).format(by);
 
 /** A shop by its address without `www.`. The browser spells a Cyrillic one in Latin, xn--…, so that
  *  is read from the link as it was typed. */
