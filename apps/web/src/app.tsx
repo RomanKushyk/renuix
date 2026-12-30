@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { layout } from '@renuix/theme';
 import { type RouterHistory, RouterProvider, createRouter } from '@tanstack/react-router';
 import { myHomeNow } from './home/use-home';
+import { isWindowFrom } from './parts/window';
 import { routeTree } from './routes';
-import { wayOf } from './shell/way';
+import { isInSettings, wayOf } from './shell/way';
 import { PASSKEYS_HERE } from './sign-in/passkeys';
 
 /** Whether two addresses differ in the open item alone. */
@@ -14,6 +16,10 @@ function isSameList(...hrefs: [string, string]) {
   });
   return one === other;
 }
+
+/** From one tab of settings to another only what is under them changes [Sign-in and settings]. */
+const isTabChange = (from: string, to: string) =>
+  isInSettings(from, to) && isWindowFrom(layout.wideFrom);
 
 /** One for the life of the page: the changes not sent yet are kept by the query client. */
 export function createApp(history?: RouterHistory) {
@@ -44,6 +50,7 @@ export function createApp(history?: RouterHistory) {
       types({ fromLocation, toLocation, pathChanged }) {
         // The first page, a filter and an opened item change nothing around them.
         if (!fromLocation || !pathChanged) return false;
+        if (isTabChange(fromLocation.pathname, toLocation.pathname)) return false;
         scrolled = window.scrollY;
         const way = wayOf(myHomeNow(queryClient), fromLocation.pathname, toLocation.pathname);
         return way ? [way] : [];
@@ -93,6 +100,8 @@ export function createApp(history?: RouterHistory) {
     if (isFirst) return;
     const main = document.querySelector('main');
     if (!main) return;
+    if (isTabChange(fromLocation.pathname, toLocation.pathname))
+      return main.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
     const isBack = toLocation.state.__TSR_index < fromLocation.state.__TSR_index;
     const links = isBack ? [...main.querySelectorAll('a')] : [];
     const followed =

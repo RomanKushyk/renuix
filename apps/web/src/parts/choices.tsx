@@ -6,6 +6,8 @@ import { Under, describedBy } from './field';
 export interface Choice<Value extends string> {
   readonly value: Value;
   readonly label: string;
+  /** The label's own language, when that is not the page's. */
+  readonly lang?: string;
   /** What a press would show. Zero is shown as 0. */
   readonly count?: number;
 }
@@ -36,14 +38,16 @@ export function Choices<Value extends string>({
 }) {
   const id = useId();
   const digits = new Intl.NumberFormat(useLanguage());
-  // Two are halves; more share what is left once each has its word.
-  const cell = `grow justify-center px-8 text-center ${options.length === 2 ? 'basis-0' : ''}`;
-  const items = options.map(({ value, label, count }, i) => (
+  // Two are halves; more share what is left once each has its word. A word that does not fit beside
+  // the other choice takes a line of its own before it is broken.
+  const cell = `max-w-full grow justify-center px-8 text-center wrap-break-word ${options.length === 2 ? 'basis-0' : ''}`;
+  const items = options.map(({ value, label, lang, count }, i) => (
     <RadioGroup.Item
       key={value}
       value={value}
+      lang={lang}
       data-show={i === options.length - 1 ? show : undefined}
-      className={`flex min-h-[42px] items-center gap-8 rounded-[10px] py-8 text-body wrap-anywhere text-muted -outline-offset-5 outline-accent hover:bg-ink/4 focus-visible:outline-2 active:bg-ink/4 data-[state=checked]:bg-ink/13 data-[state=checked]:font-strong data-[state=checked]:text-ink ${form ? cell : 'px-16 text-left'}`}
+      className={`flex min-h-[42px] items-center gap-8 rounded-[10px] py-8 text-body text-muted -outline-offset-5 outline-accent hover:bg-ink/4 focus-visible:outline-2 active:bg-ink/4 data-[state=checked]:bg-ink/13 data-[state=checked]:font-strong data-[state=checked]:text-ink ${form ? cell : 'px-16 text-left wrap-anywhere'}`}
     >
       {label} {count !== undefined && <span className="font-data">{digits.format(count)}</span>}
     </RadioGroup.Item>

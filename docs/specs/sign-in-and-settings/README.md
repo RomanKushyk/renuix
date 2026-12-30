@@ -158,7 +158,13 @@ Two sections, "Електронна пошта" / "Email" and "Ключі дос
 
 A card: "Кімнати, речі та історія замін одним файлом JSON." / "Rooms, items and the history of replacements in one JSON file.", and "Завантажити дані" / "Download your data", secondary, with `download`. The button is busy while the file is made, and the browser saves it. If any part did not arrive no file is made.
 
-The file holds everything the home has: the home itself, rooms and items, replacements, coefficients and labels. The sentence names what a person would look for.
+The file holds everything the home has: the home itself, rooms and items, replacements and coefficients; the labels join them once the app reads them. The sentence names what a person would look for.
+
+- **Its name** is "Renuix", the home's name and the day, year first, so that files of one home stand in order: `Renuix Квартира на Липовій 2026-12-30.json`. What a file's name cannot hold the browser replaces.
+- **Its shape:** `app`, `formatVersion`, `exportedAt`, `home`, and three lists, `nodes` (rooms, places, devices, parts and items), `replacements` and `coefficients`. A record names another by its `id`: a node what it is in by `parentId`, a replacement its item by `consumableId`. The version is raised when a reader of the one before could no longer read the file.
+- **It says what the app shows.** `spareStock` is the spares on hand, and an item's brand, name, part number and barcode are what to fit. The nodes stand in the app's order. The clock's stamps and the keys of the order are left out.
+- **What was deleted is left out,** but for an item whose replacements History still shows. It is there with the places it was in, each with `deleted`, and with `removedFromSpending` where its prices are in no sum, so the sums made from the file are those of the app.
+- **Changes not sent yet are in it,** as they are on the screen.
 
 ### Refusals in their place
 

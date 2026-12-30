@@ -4,6 +4,7 @@ import { useT } from '../i18n/use-t';
 /** What every screen begins with. Focus goes to the title when the screen changes (src/app.tsx). */
 export function Screen({
   name,
+  within,
   above,
   lead,
   of,
@@ -11,6 +12,8 @@ export function Screen({
   children,
 }: {
   name: string;
+  /** The browser's own title, where it says more than the name. */
+  within?: string;
   /** The way up, over the title [Supplies and rooms, A room; A level]. */
   above?: ReactNode;
   /** A sentence under the title, on a screen outside the shell. */
@@ -32,7 +35,7 @@ export function Screen({
   );
   return (
     <>
-      <title>{`${name} · ${t.name}`}</title>
+      <title>{`${within ?? name} · ${t.name}`}</title>
       {above}
       {/* One box with and without them, or the title is drawn anew and loses the focus. */}
       <div className={actions ? 'flex items-start justify-between gap-12' : undefined}>

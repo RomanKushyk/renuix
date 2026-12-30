@@ -15,23 +15,17 @@ import { Library } from './coefficients/library';
 import { FirstHome } from './first-home/first-home';
 import { HistoryScreen } from './history/history';
 import { HomeScreen } from './home/home';
-import { useMyHome } from './home/use-home';
-import type { Dict } from './i18n/messages';
 import { useT } from './i18n/use-t';
 import { Link } from './parts/link';
 import { Empty, NotLoaded } from './parts/states';
 import { theme, useChosen } from './preferences';
 import { Level } from './rooms/level';
 import { Rooms } from './rooms/rooms';
-import {
-  arrived,
-  leftWayIn,
-  placeFor,
-  useArea,
-  usePersonId,
-  useSignInAgain,
-  useSignInAnew,
-} from './session';
+import { arrived, leftWayIn, placeFor, useArea, usePersonId, useSignInAnew } from './session';
+import { Appearance } from './settings/appearance';
+import { DataPage } from './settings/data';
+import { HomePage } from './settings/home-page';
+import { Ended, Settings, SettingsStart } from './settings/settings';
 import { Screen } from './shell/screen';
 import { Shell } from './shell/shell';
 import { areaOf } from './shell/way';
@@ -213,27 +207,6 @@ const start = createRoute({
   },
 });
 
-/** A session that ended, said where the home was read. A screen says it itself once it is built (#18). */
-function Ended() {
-  const { homes } = useMyHome().reads;
-  const signInAgain = useSignInAgain();
-  return (
-    homes.error === 'auth.sessionExpired' && (
-      <NotLoaded error={homes.error} older={homes.known} onStep={signInAgain} />
-    )
-  );
-}
-
-/** A screen that is its title alone until its own issue fills it in (#18). */
-const titled = (name: (t: Dict) => string) =>
-  function Titled() {
-    return (
-      <Screen name={name(useT())}>
-        <Ended />
-      </Screen>
-    );
-  };
-
 const suppliesRoute = createRoute({
   getParentRoute: () => shell,
   path: '/supplies',
@@ -286,8 +259,19 @@ const homeRoute = createRoute({
   component: HomeScreen,
 });
 
-const behindHome = <const Path extends string>(path: Path, name: (t: Dict) => string) =>
-  createRoute({ getParentRoute: () => shell, path, component: titled(name) });
+const settingsRoute = createRoute({
+  getParentRoute: () => shell,
+  path: '/home/settings',
+  component: Settings,
+});
+const settingsPages = [
+  createRoute({ getParentRoute: () => settingsRoute, path: '/', component: SettingsStart }),
+  createRoute({ getParentRoute: () => settingsRoute, path: '/home', component: HomePage }),
+  createRoute({ getParentRoute: () => settingsRoute, path: '/appearance', component: Appearance }),
+  // Its title alone until its own issue fills it in (#96).
+  createRoute({ getParentRoute: () => settingsRoute, path: '/account', component: Ended }),
+  createRoute({ getParentRoute: () => settingsRoute, path: '/data', component: DataPage }),
+] as const;
 
 /** The shared parts in every state. Its import stands in the condition, or a build would hold it. */
 const onDevServer = import.meta.env.DEV
@@ -312,11 +296,7 @@ export const routeTree = root.addChildren([
     historyRoute,
     homeRoute,
     createRoute({ getParentRoute: () => shell, path: '/home/coefficients', component: Library }),
-    behindHome('/home/settings', (t) => t.settings.name),
-    behindHome('/home/settings/home', (t) => t.settings.home),
-    behindHome('/home/settings/appearance', (t) => t.settings.appearance),
-    behindHome('/home/settings/account', (t) => t.settings.account),
-    behindHome('/home/settings/data', (t) => t.settings.data),
+    settingsRoute.addChildren(settingsPages),
   ]),
   ...onDevServer,
 ]);

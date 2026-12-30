@@ -9,11 +9,13 @@ export function CurrencyField({
   onChange,
   on,
   readOnly,
+  hint,
 }: {
   value: string;
   onChange: (code: string) => void;
   on?: On;
   readOnly?: boolean;
+  hint?: string;
 }) {
   const { currency: t } = useT();
   const language = useLanguage();
@@ -41,8 +43,9 @@ export function CurrencyField({
         </>
       )}
       none={t.none}
+      hint={hint}
       // The card in the middle of the window would jump.
-      over
+      over={on === 'outside'}
       on={on}
       readOnly={readOnly}
     />

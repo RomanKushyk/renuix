@@ -5,6 +5,7 @@ import type { Dict } from '../i18n/messages';
 import { type Over, formFor } from '../item/change-replacement';
 import { ChangeError, Waiting } from '../parts/states';
 import { nodeFormFor } from '../rooms/node-form';
+import { homeFormFor } from '../settings/home-form';
 import { useOpenForm } from '../shell/forms';
 import { useNextStep } from './next-step';
 import type { useMyHome } from './use-home';
@@ -48,7 +49,8 @@ export function useChangeNotes(home: ReturnType<typeof useMyHome>, kinds?: reado
             const form =
               formFor(unsaved.op, home.state, item) ??
               nodeFormFor(unsaved.op, home.undone(about), home.state) ??
-              coefficientFormFor(unsaved.op, home.state);
+              coefficientFormFor(unsaved.op, home.state) ??
+              homeFormFor(unsaved.op, home.undone(about), home.state);
             if (form) openForm(form);
           })
         }

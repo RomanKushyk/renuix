@@ -32,7 +32,7 @@ export const errorOf = (reads: Partial<MyHome['reads']>) =>
 
 /** What was not added, or went into a place that is gone, or whose delete or undo did not go through, on
  *  whichever screen is open: it has no row to say it on [Forms and organising, After Save]. */
-function Astray({ home }: { home: MyHome }) {
+export function Astray({ home }: { home: MyHome }) {
   const noteOn = useChangeNotes(home);
   return home.astray.map(({ about, name }) => (
     <div key={about} className="mb-12">

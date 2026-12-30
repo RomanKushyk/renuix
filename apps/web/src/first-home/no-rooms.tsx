@@ -1,11 +1,10 @@
 import { children } from '@renuix/core';
-import { useNavigate } from '@tanstack/react-router';
 import { Plus } from 'lucide-react';
-import { useNextStep } from '../home/next-step';
+import { useChangeNotes } from '../home/change-notes';
 import { useMyHome } from '../home/use-home';
 import { useT } from '../i18n/use-t';
 import { Button } from '../parts/button';
-import { ChangeError, Empty, MessageCard } from '../parts/states';
+import { Empty, MessageCard } from '../parts/states';
 import { AddNode } from '../rooms/node-form';
 import { useOpenForm } from '../shell/forms';
 
@@ -29,21 +28,15 @@ export function NoRooms({ of }: { of: 'supplies' | 'rooms' }) {
 export function HomeUnchanged() {
   const home = useMyHome();
   const { state, said } = home;
-  const takeStep = useNextStep(home);
-  const navigate = useNavigate();
+  const noteOn = useChangeNotes(home);
   const unsaved = said(state.homeId);
   if (!unsaved || !('error' in unsaved) || unsaved.op.op !== 'home.update') return null;
 
   const { fields } = unsaved.op;
-  const toForm = () => void navigate({ to: '/home/settings/home' });
   return (
     <div className="mb-12">
       <MessageCard name={typeof fields.name === 'string' ? fields.name : state.home?.value.name}>
-        <ChangeError
-          change="edited"
-          error={unsaved.error}
-          onStep={() => takeStep(unsaved, toForm)}
-        />
+        {noteOn(state.homeId)}
       </MessageCard>
     </div>
   );

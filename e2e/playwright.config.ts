@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 import { ORIGIN } from './server';
 
-const FLOWS = ['flow.spec.ts', 'offline.spec.ts', 'order.spec.ts'];
+const FLOWS = ['flow.spec.ts', 'offline.spec.ts', 'order.spec.ts', 'settings.spec.ts'];
 
 // What it covers and what it leaves out: docs/DECISIONS.md, Review, gates, tests.
 export default defineConfig({

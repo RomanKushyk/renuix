@@ -11,7 +11,13 @@ export const RouteStep = createLink(PathStep);
 
 /** Over a title on a phone, to the screen it is behind; a wide window has the sidebar. That screen is
  *  not the page that is open, so it is matched whole. */
-export function WayUp({ to, children }: { to: '/rooms' | '/home'; children: ReactNode }) {
+export function WayUp({
+  to,
+  children,
+}: {
+  to: '/rooms' | '/home' | '/home/settings';
+  children: ReactNode;
+}) {
   // Not hidden by the stylesheet alone: Back would give focus to a link nobody sees.
   if (useWindowFrom(layout.wideFrom)) return null;
   return (

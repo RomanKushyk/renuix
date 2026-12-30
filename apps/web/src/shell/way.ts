@@ -16,6 +16,10 @@ export function areaOf(pathname: string): Area {
 }
 const isOutside = (pathname: string) => areaOf(pathname) !== 'app';
 
+/** Whether both are pages of settings, which from 768 are tabs under one title. */
+export const isInSettings = (...pathnames: string[]) =>
+  pathnames.every((pathname) => `${pathname}/`.startsWith('/home/settings/'));
+
 /** What stands behind Home's own rows, in their order. */
 const BEHIND_HOME = [
   '/home/coefficients',

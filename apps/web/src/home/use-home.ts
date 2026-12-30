@@ -19,7 +19,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import { useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
-import { SILENT_RETRIES, mutate, read, type ApiError } from './api';
+import { ApiError, SILENT_RETRIES, mutate, read } from './api';
 import {
   createOutbox,
   isOver,
@@ -146,6 +146,40 @@ export const myHomeNow = (queryClient: QueryClient): HomeState =>
 /** The same for one home by its id, as this page made it: it may not be in the list yet. */
 export const homeNow = (queryClient: QueryClient, homeId: string): Home | undefined =>
   viewsNow(queryClient, homeId).shown.home?.value;
+
+/** The person's home with every part read afresh, for a file made of it: one that does not arrive
+ *  refuses them all. What a part names is in the ones read after it. */
+export async function readMyHome(queryClient: QueryClient): Promise<HomeState> {
+  const readPart = async <T>(path: string, name: Part, queryKey: string[]) => {
+    // One on its way began too early, and would be taken for this one.
+    await queryClient.cancelQueries({ queryKey, exact: true });
+    // Else what was read before a clock was set back still counts as fresh, and nothing is asked.
+    await queryClient.invalidateQueries({ queryKey, exact: true, refetchType: 'none' });
+    const read = await queryClient.query<Read<T>, ApiError>(reading<T>(path, name, queryKey));
+    const isLast = () => queryClient.getQueryData<Read<T>>(queryKey)?.begun === read.begun;
+    return { read, isLast };
+  };
+  const readAll = async (): Promise<HomeState> => {
+    const homes = await readPart<Home>('/homes', 'homes', HOMES);
+    const homeId = idIn(homes.read);
+    const parts = [homes];
+    for (const part of ['replacements', 'nodes', 'coefficients'] as const)
+      parts.push(await readPart(`/homes/${homeId}/${part}`, part, [...HOMES, homeId, part]));
+    // One the page read again meanwhile may name what those before it lack.
+    return parts.every(({ isLast }) => isLast()) ? viewsNow(queryClient, homeId).shown : readAll();
+  };
+  // A read would wait for the connection in silence.
+  if (!onlineManager.isOnline()) throw new ApiError('api.unavailable');
+  let stop = () => {};
+  const lost = new Promise<never>((_, reject) => {
+    stop = onlineManager.subscribe((online) => !online && reject(new ApiError('api.unavailable')));
+  });
+  try {
+    return await Promise.race([readAll(), lost]);
+  } finally {
+    stop();
+  }
+}
 
 /** A home stored just now is in the list before the list is read again, so it can be opened. With no
  *  list yet it makes one, or a first read begun before would arrive later and say there is no home. */
