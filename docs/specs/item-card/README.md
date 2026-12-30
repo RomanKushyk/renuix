@@ -59,7 +59,7 @@ A row each, parted by hairlines, padding 12: the label at the left, body and mut
 - **What to fit is what Replaced will log:** the product of the newest replacement, or the item's own while it has none, or once it was changed in the item's form after that replacement (R-REPL-1, R-ITEM-5). Correcting a replacement from before that change, or logging one late, alters the history alone; one dated the day before the change may still count, since a date has no time zone.
 - **A fact that was not entered has no row,** and spares that are not tracked have none either. The barcode is in the item's form, not here.
 - **No spare:** the count gives way to `package-x` of 14 and "Немає" / "None", in ink and 600. It takes no colour: that is kept for wear. Where to buy is the row under it.
-- **The interval is a button.** It opens a list under itself, small and muted, with 8 between the lines: "Базовий строк" / "Base interval" and its days, then each coefficient by its name with its factor, "× 0,7" / "× 0.7", in the data face. The arrow turns to `chevron-up`, and the button carries `aria-expanded`. With no coefficient there is nothing to open, so it is a plain row.
+- **The interval is a button.** It opens a list under itself, small and muted, with 8 between the lines: "Базовий строк" / "Base interval" and its days, then each coefficient by its name with its factor, "× 0,7" / "× 0.7", in the data face. The arrow turns to `chevron-up`, and the button carries `aria-expanded`. With no coefficient there is nothing to open, so it is a plain row. What stands beside each name, the order and the total are since settled in [*Forms and organising*](../forms-and-organising/README.md), *What a coefficient takes away*.
 
 ### The card by condition
 

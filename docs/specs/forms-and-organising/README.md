@@ -32,6 +32,17 @@ Reading a barcode with the camera, on the web:
 ![Text at 200%, 360 wide](renders/scan-text-200.png)
 ![A phone on its side](renders/scan-low.png)
 
+What a coefficient takes away:
+
+![The library, the item form, the item card, Appearance and a new coefficient at 360, light and dark](renders/takes-360.png)
+![The same at 768](renders/takes-768.png)
+![The same at 1440](renders/takes-1440.png)
+![All six readings in the library, the form and the card](renders/takes-readings.png)
+![Every way of typing a factor, one out of range, one opened again](renders/takes-typing.png)
+![One coefficient, factors over 1 and of 1, two that cancel out, the limits, the unusual mark](renders/takes-cases.png)
+![In English](renders/takes-english.png)
+![Text at 200%, 360 wide](renders/takes-text-200.png)
+
 ## Signed
 
 Sizes are px on the web and dp or pt on a phone. Words are given in Ukrainian and in English. Every form here is the sheet of *Shared parts*: a bottom sheet below 768, a dialog 480 wide from 768, with its close button, Escape and the scrim, and focus on its first field.
@@ -141,9 +152,9 @@ With no picture the words stand in its place, in a box of the same height, so th
 
 ### The coefficients in the form
 
-- **The heading** "Коефіцієнти" / "Coefficients" in small and muted; under it each coefficient of the whole home as a muted small line, "Для всього дому: Жорстка вода" / "For the whole home: Hard water", with its factor at the right, since it applies to every item and cannot be unticked here.
+- **The heading** "Коефіцієнти" / "Coefficients" in small and muted; under it each coefficient of the whole home as a muted small line, "Для всього дому: Жорстка вода" / "For the whole home: Hard water", with its factor at the right, since it applies to every item and cannot be unticked here. What stands at the right, here and in the rows below, is since settled in *What a coefficient takes away*.
 - **Each coefficient for single items** is a checkbox row: the box of *Item card*'s question, the name, the factor at the right in the data font and muted, "× 0,7" / "× 0.7". The whole row is the target, 44 tall. A new item begins with none ticked.
-- **Under them, once an interval is typed,** what it comes to, in body and 500: "З коефіцієнтами: 26 днів" / "With the coefficients: 26 days". It is the interval times every factor, counted as core counts the due date: rounded up to a whole day, never under 1 nor over 36 500.
+- **Under them, once an interval is typed,** what it comes to, in body and 500: "З коефіцієнтами: 26 днів" / "With the coefficients: 26 days". It is the interval times every factor, counted as core counts the due date: rounded up to a whole day, never under 1 nor over 36 500. It can also say how much was taken: *What a coefficient takes away*.
 - **The unusual mark.** Under 25% or over 200% of the interval, a line follows in small and muted with `info` of 16: "Незвично короткий строк: 11 з 60 днів. Перевірте коефіцієнти." / "An unusually short interval: 11 of 60 days. Check the coefficients.", and "Незвично довгий строк: 150 з 60 днів. …" / "An unusually long interval: 150 of 60 days. …". It is neither due-soon amber, which means wear, nor the error red: Add still adds (#56).
 - **With an empty library** only the home's lines stand, or nothing at all when there are none.
 
@@ -207,8 +218,72 @@ A form left by its close button, Escape, the scrim, a swipe or the browser's Bac
 - **The way to it** is a row on Home's card, over Settings, the same row: `sliders-horizontal` of 18, "Коефіцієнти" / "Coefficients", `chevron-right`. On a phone "Дім" / "Home" stands over the title as "Кімнати" does over a room; the sidebar marks Home.
 - **The screen** has the title and Add ("Додати коефіцієнт" / "Add a coefficient", `plus` alone below 768), then two headings, "Для всього дому" / "For the whole home" and "Для окремих речей" / "For single items", each over a card of rows. A heading with no rows is left out. Add is on the title only over rows that have arrived, as *Supplies and rooms*, *Add* has it: the picture draws it in the empty, loading and failed states too, and there the text holds.
 - **The order** is by name, in the reader's language. After Save the focus goes to the row where it now stands, and after a delete to the next one.
-- **A row** is the name in row type, under it in small and muted "Усі речі" / "Every item", or how many it applies to: "3 речі" / "3 items", or "Не застосовано" / "Not applied"; at the right the factor, "× 0,7", in the data font, never broken. The whole row opens its form.
-- **Its form**: "Новий коефіцієнт" / "New coefficient" or "Змінити коефіцієнт" / "Change the coefficient"; "Назва" / "Name"; "Множник" / "Factor" with `inputmode="decimal"` and under it "Менше 1: міняти частіше. Більше 1: рідше." / "Under 1: replace sooner. Over 1: later."; "Для чого" / "What it is for", a switch of "Весь дім" / "The whole home" and "Окремі речі" / "Single items"; once it exists, "Діє на 3 речі." / "Applies to 3 items.", counted for the choice in sight, so it changes with the switch before Save, and at none "Не застосовано." / "Not applied."; Add, or Save with Delete under it.
+- **A row** is the name in row type, under it in small and muted "Усі речі" / "Every item", or how many it applies to: "3 речі" / "3 items", or "Не застосовано" / "Not applied"; at the right the factor, "× 0,7", in the data font, never broken. The whole row opens its form. The figure can be written in other ways: *What a coefficient takes away*.
+- **Its form**: "Новий коефіцієнт" / "New coefficient" or "Змінити коефіцієнт" / "Change the coefficient"; "Назва" / "Name"; "Множник" / "Factor" with `inputmode="decimal"` and under it "Менше 1: міняти частіше. Більше 1: рідше." / "Under 1: replace sooner. Over 1: later."; "Для чого" / "What it is for", a switch of "Весь дім" / "The whole home" and "Окремі речі" / "Single items"; once it exists, "Діє на 3 речі." / "Applies to 3 items.", counted for the choice in sight, so it changes with the switch before Save, and at none "Не застосовано." / "Not applied."; Add, or Save with Delete under it. What "Множник" takes, its keyboard and the words under it are since settled in *What a coefficient takes away*.
+
+### What a coefficient takes away
+
+A coefficient can be read two ways: "× 0,7" is what it leaves of the interval, "−0,3" is what it takes. They mean the same, and the person chooses which one the app shows.
+
+**The two switches**
+
+- **What is shown:** "× 0,8" or "−0,2", what a coefficient leaves or what it takes. **How it is written:** "0,2", "20%" or "0,2 (20%)". Each choice is a short example in the data font and no words. Until one is pressed the app shows what a coefficient leaves, as a number: "× 0,7".
+- **They hold for the whole app:** the library, the item form and the item card follow them. They are the person's and kept on this device, as language and theme are (*Sign-in and settings*, *Language and theme*), and a press applies at once.
+- **They stand in Appearance,** under the card of language and theme: the heading "Коефіцієнти" / "Coefficients" in row type, and a card with both, one under the other below 768 and side by side from it. Under a hairline a sample changes with them: "Жорстка вода" / "Hard water" and its figure for × 0,7.
+- **From the library** an icon leads there: `settings-2` of 18 in a target of 44, before Add on the title's line, at every width, named "Як показувати коефіцієнти" / "How coefficients are shown". It is there when Add is on that line.
+
+**A coefficient's figure**
+
+| | "0,2" | "20%" | "0,2 (20%)" |
+| --- | --- | --- | --- |
+| "× 0,8" | × 0,7 | 70% | × 0,7 (70%) |
+| "−0,2" | −0,3 | −30% | −0,3 (−30%) |
+| "−0,2", a factor over 1 | +0,5 | +50% | +0,5 (+50%) |
+
+- It keeps every decimal the factor has: × 0,875 is −0,125 and −12,5%. × 1 takes 0 and 0%, with no sign. What is taken is worked out in decimals, with no tail of a binary fraction: × 0,7 is −0,3, and −90% typed is × 0,1.
+- **The minus is U+2212,** not the hyphen `Intl` writes in both languages, and "%" stands with no space before it.
+- It is never broken. A name beside it wraps between words; only when its longest word does not fit does the figure take the line under it, at the right. In the card's list it does so when the whole name does not fit.
+
+**On an item,** in the form and on the card, a coefficient that applies has its days first and its figure under them: the days in the data font and ink, the figure in small and muted. One that is not ticked has its figure alone, where the days would be, and so has every line until an interval is typed or while it is wrong.
+
+- **The days go in turn,** each line counted on what the line over it left. With "−0,2" a line has what it takes or adds: 60 days with × 0,7 and × 0,8 are "−18 днів" and "−8 днів". With "× 0,8" it has what is left after it: "42 дні" and "34 дні".
+- **The order is the same in both places:** the home's by name, then the item's by name, in the reader's language.
+- **A line's days are the difference of two shown intervals,** each counted as core counts the interval: the product so far to six places, held from 1 to 36 500, rounded up to a whole day. The next line goes on from the product so far, not from the rounded days. So the lines always add up to the total in sight.
+- **The total follows the switch.** With "−0,2" the form says "З коефіцієнтами: 34 дні, на 26 днів менше" / "With the coefficients: 34 days, 26 days fewer", or "на 48 днів більше" / "48 days more", or "без змін" / "no change"; the card closes its list with "Разом" / "In total" and "−26 днів", once two or more apply. With "× 0,8" nothing is added: the last line is already the interval.
+- **The unusual mark** stays under the total, as it is.
+
+**Typing one**
+
+- **"Множник" / "Factor" takes any of the ways:** "0,8", "× 0,8", "80%", "−0,2", "−20%", and "+0,5" or "+50%" for longer. A sign in front takes or adds; without one it is what is left, so "20%" is × 0,2. A comma or a point, a space after the sign or before "%", a hyphen for the minus, and "*", "x" or the Cyrillic "х" for "×" are all read.
+- **Under it,** while it is empty, cannot be read or is out of range: "Як зручно: 0,8, 80%, −0,2 або −20%." / "Any way you like: 0.8, 80%, −0.2 or −20%." Once it can, what it means, in the way it was typed:
+
+| Typed | Ukrainian | English |
+| --- | --- | --- |
+| 0,8 · 80% | Лишає 0,8 строку. · Лишає 80% строку. | Leaves 0.8 of the interval. · Leaves 80% of the interval. |
+| 1,5 · 150% | Збільшує до 1,5 строку. · Збільшує до 150% строку. | Extends to 1.5 of the interval. · Extends to 150% of the interval. |
+| −0,2 · −20% | Забирає 0,2 строку. · Забирає 20% строку. | Takes 0.2 of the interval. · Takes 20% of the interval. |
+| +0,5 · +50% | Додає 0,5 строку. · Додає 50% строку. | Adds 0.5 of the interval. · Adds 50% of the interval. |
+| 1 · 100% | Строк не змінюється. | No change. |
+
+A whole number has the noun's own form, here and for a screen reader: "Збільшує до 2 строків", "Додає 1 строк", "Додає 2 строки", "Додає 5 строків" / "Extends to 2 intervals", "Adds 1 interval", "Adds 2 intervals".
+
+- **The reading and Save use the same code,** so what is said is what is kept. What is stored is the factor alone.
+- **Opened again,** the field is written as the two switches say: with "0,2 (20%)" as the number, what is left with no "×", "0,8", as now, and the thousands not parted, "1000%". × 1 is always "1" or "100%", since "0" would be read as leaving nothing. Saved untouched, it changes nothing.
+- **The keyboard is the full one,** `inputmode="text"`, with no spelling check: the one for decimals has no "%" and may have no minus.
+- **Refused on Save,** empty, not readable or out of range: "Вкажіть від 0,1 до 10, тобто від −90% до +900%." / "Enter from 0.1 to 10, that is from −90% to +900%." The line under the field stays.
+
+**A screen reader** is given words in place of the signs, as visually hidden text and not as a name on a plain element, which ARIA forbids:
+
+| Seen | Ukrainian | English |
+| --- | --- | --- |
+| × 0,7 · 70% | лишає 0,7 строку · лишає 70% строку | leaves 0.7 of the interval · leaves 70% of the interval |
+| × 1,5 · 150% | збільшує до 1,5 строку · збільшує до 150% строку | extends to 1.5 of the interval · extends to 150% of the interval |
+| −0,3 · −30% | забирає 0,3 строку · на 30% коротше | takes 0.3 of the interval · 30% shorter |
+| +0,5 · +50% | додає 0,5 строку · на 50% довше | adds 0.5 of the interval · 50% longer |
+| × 1 · 100% · 0 · 0% | строк не змінюється | no change |
+| −18 днів · +17 днів | на 18 днів менше · на 17 днів більше | 18 days fewer · 17 days more |
+
+Of a figure written both ways only the percent is said. The switches are named "Що показувати" / "What to show" and "Як записати" / "Written as". A choice keeps what is seen in its name, for speech input, with the words after it: "× 0,8, лишає 0,8 строку", "−0,2, забирає 0,2 строку"; "0,2, числом", "20%, у відсотках", "0,2 (20%), числом і у відсотках"; in English "leaves 0.8 of the interval", "takes 0.2 of the interval", "as a number", "as a percent", "as a number and a percent". What the field makes of the text is its description, and is also said politely after a pause in typing.
 
 ### Field errors
 
@@ -226,7 +301,7 @@ Checked on Add or Save with core's own schemas, then again as the field is corre
 | last replacement | no such date (`date.yearZero`) | Такої дати не буває. Вкажіть іншу. | There is no such date. Enter another one. |
 | last replacement | a day to come (`date.inFuture`) | Ця дата ще не настала. Вкажіть сьогоднішню або ранішу. | That day hasn't come yet. Enter today or an earlier one. |
 | spares | not a whole number, 0 or more | Вкажіть ціле число, від 0. | Enter a whole number, 0 or more. |
-| factor | not from 0,1 to 10 | Вкажіть число від 0,1 до 10, як-от 0,8. | Enter a number from 0.1 to 10, such as 0.8. |
+| factor | not from 0,1 to 10; the words since settled in *What a coefficient takes away* | Вкажіть число від 0,1 до 10, як-от 0,8. | Enter a number from 0.1 to 10, such as 0.8. |
 | any text | too long (`op.tooLarge`) | Забагато тексту. Скоротіть його. | There is too much text. Make it shorter. |
 | any text | a character that cannot be kept (`op.unstorableText`) | У тексті є символ, який не можна зберегти. Наберіть текст заново. | The text has a character that can't be saved. Type it again. |
 
@@ -254,7 +329,7 @@ The keys in brackets keep the words *Shared parts* gave them, so a field says th
 
 ### Reduced motion and text at 200%
 
-*Foundations*' rules hold: the sheet and the menu fade in place, a dragged card does not lift, things are in their new places at once, and the mark of a new row is drawn and taken away without a fade. At 200% the switch takes two lines, a place's way wraps under its name, a factor stays whole beside a name that wraps, and the undo message's actions drop under its words.
+*Foundations*' rules hold: the sheet and the menu fade in place, a dragged card does not lift, things are in their new places at once, and the mark of a new row is drawn and taken away without a fade. At 200% the switch takes two lines, a place's way wraps under its name, a factor stays whole beside a name that wraps, or under it, the icon and Add take a line under a title that needs the whole width, and the undo message's actions drop under its words.
 
 ## Rejected
 
@@ -296,6 +371,17 @@ The keys in brackets keep the words *Shared parts* gave them, so a field says th
 - *Managed only from the item form:* changing a factor means starting to add an item.
 - *A section of Home:* Home grows with the library.
 
+**What a coefficient takes away**
+- *What a line says, the days of each coefficient alone:* −18 and −12 do not add up to 26, and need a note that says so. *The share on each line and the days once:* no line says what its coefficient does to this item. *The total split evenly between them:* nobody can check it by hand, and a tick changes the other lines.
+- *Both readings on every line, with no switch:* three figures a line, two of them the same thing.
+- *The switches over each list, or in a menu at each heading:* one choice in four places. *In the card of language and theme:* nothing shows what a press did. *Over the library's lists:* they look like a filter of that list.
+- *Words on the switches, "Лишає" and "Забирає":* longer, and an example says it. *A link in words under or over the library's lists:* below the fold, or a line on every visit for a choice made once.
+- *The days in the figure's bracket:* a name breaks inside a word at 360. *The days under the figure:* they begin a line lower than the name.
+- *The total's change said in both readings:* what is left and what was taken in one column. *A total built as a coefficient's line:* it says the interval twice on the card.
+- *A percent field, or a switch of units beside the field:* one way of typing for everyone, or a press before typing. *The two switches in the form, for a preview:* controls that save nothing among those that do.
+- *An example in days under the field, "замість 60 днів буде 48":* an interval that is nobody's. *The library's row as the preview:* it repeats the two fields over it.
+- *The field named "Як змінює строк":* a new name for a known field.
+
 **Reordering**
 - *A mode with arrows:* a press in and a press out, and the cards are not links while it is on.
 - *"Comes after" in the form:* a form opened for one step.
@@ -326,6 +412,10 @@ The keys in brackets keep the words *Shared parts* gave them, so a field says th
 - **Deleting at once, with what was inside named.** Primer, [Delete](https://primer.style/product/scenario-patterns/delete): "Show what gets deleted and whether it can be recovered"; Apple, [Alerts](https://developer.apple.com/design/human-interface-guidelines/alerts): no alert for "common, undoable actions".
 - **A warning that does not block.** Microsoft, [Data validation](https://support.microsoft.com/en-us/office/more-on-data-validation-f38dee73-9900-4ca6-9301-8a5f6e1f0c4c): Warning, "without preventing"; Carbon, [Text input](https://github.com/carbon-design-system/carbon-website/blob/main/src/pages/components/text-input/usage.mdx). A base at a stated condition, shortened accordingly: Brita, [Filter FAQ](https://www.brita.co.uk/faq/filters-cartridges).
 - **A library of its own.** GitHub, [Managing labels](https://docs.github.com/en/issues/using-labels-and-milestones-to-track-work/managing-labels): a page of their own, and "Deleting a label will remove the label from issues".
+- **Days in turn.** ERPNext, [Pricing rule](https://docs.frappe.io/erpnext/pricing-rule), "compounds successive discounts instead of adding their percentages". Why each alone is not shown: Our World in Data, [on parts that overlap](https://ourworldindata.org/why-isnt-it-possible-to-sum-up-the-deaths-from-different-risk-factors), "they cannot be added up". Why the total is in days: Chen and Rao, [on double discounts](https://www.sciencedaily.com/releases/2007/05/070515110951.htm), people add two percents that do not add. Against it: what a line takes depends on where it stands, which is why the order is one and in sight.
+- **A choice for the whole app, in settings.** Microsoft, [Guidelines for app settings](https://learn.microsoft.com/en-us/windows/apps/design/app-settings/guidelines-for-app-settings): options that "don't require frequent readjustment, like choosing between Celsius or Fahrenheit". Apple Watch lets the [metric of a stock](https://support.apple.com/guide/watch/apd9e1532a14) be chosen. Against it: Apple, "Minimize the number of settings you offer."
+- **Any way of typing, and its reading under the field.** Drupal, [Freeform Date](https://www.drupal.org/node/3631364): the reading "appears under the field as you type, announced to screen readers", and "The preview and the save use the same code". Figma's [size fields](https://help.figma.com/hc/en-us/articles/360039956914) take equations; WooCommerce's [bulk prices](https://github.com/woocommerce/woocommerce/blob/trunk/plugins/woocommerce/includes/admin/class-wc-admin-assets.php) ask for "a value (fixed or %)". The keyboard: MDN, [inputmode](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Global_attributes/inputmode).
+- **The minus and the words.** Deque, [Negative numbers](https://www.deque.com/blog/ensuring-negative-numbers-are-available-for-everyone/): the minus character "will provide the most robust support across most screen readers and formats". [ARIA 1.2](https://www.w3.org/TR/wai-aria-1.2/) forbids a name on a generic element; WCAG 2.2, [2.5.3](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html), wants what is seen in a control's name.
 - **Where the moved thing is shown.** Gmail keeps the view and recaps with [a bar](https://support.google.com/mail/answer/7046); Atlassian, [Drag and drop design](https://atlassian.design/components/pragmatic-drag-and-drop/design-guidelines): what moved stays visible.
 - **Closing a form.** Primer, [Delete](https://primer.style/product/scenario-patterns/delete): "An undo protects someone who makes a mistake without interrupting someone who doesn't." Linear keeps [a temporary draft](https://linear.app/docs/creating-issues).
 - **When a field is checked.** GOV.UK, [Validation](https://design-system.service.gov.uk/patterns/validation/): on submit, never on leaving a field. **Steppers:** Nielsen Norman Group, [Input steppers](https://www.nngroup.com/articles/input-steppers/).

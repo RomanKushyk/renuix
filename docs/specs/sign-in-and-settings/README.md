@@ -141,6 +141,7 @@ One card with two switches, "Мова" / "Language" and "Тема" / "Theme": "�
 - **They are the person's, and kept on this device.** Neither belongs to the home. Until one is pressed the app follows the browser's languages and the system's theme.
 - **A press applies at once,** with no Save and nothing said: the change is its own answer.
 - **The languages at the foot of the sign-in screen are the same setting.**
+- **Under this card** stands since then another, how coefficients are shown: [*Forms and organising*](../forms-and-organising/README.md), *What a coefficient takes away*.
 
 ### The account
 
