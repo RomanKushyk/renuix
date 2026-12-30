@@ -106,25 +106,49 @@ export const test = base.extend<{ userId: string; device: Device }, { server: vo
 /** A name is what axe files a rule under, so 2.2 AA is every level and version up to it. */
 const WCAG_22_AA = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
+/** Waits until nothing on the page is on its way somewhere, and tells later whether it moved since. */
+const settle = (page: Page) =>
+  page.evaluateHandle(async () => {
+    // One that keeps its end stays in the list when it is over, and one without an end is no wait.
+    const moving = () =>
+      document
+        .getAnimations()
+        .filter(
+          ({ effect, playState }) =>
+            playState === 'running' && effect?.getComputedTiming().endTime !== Infinity,
+        );
+    for (let now = moving(); now.length > 0; now = moving())
+      await Promise.allSettled(now.map(({ finished }) => finished));
+
+    let begun = false;
+    const watch = new AbortController();
+    for (const type of ['animationstart', 'transitionrun'])
+      document.addEventListener(type, () => (begun = true), { signal: watch.signal });
+    return {
+      hasMoved() {
+        watch.abort();
+        return begun || moving().length > 0;
+      },
+    };
+  });
+
 /** What is on the page now breaks no rule axe can check, in light and in dark (R-NFR-7). `within` is the
  *  part to check alone: axe knows a page hidden behind a dialog, and not one behind a menu, which holds
  *  the focus as well. */
 export async function expectAccessible(page: Page, within = 'html') {
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
-    // Half faded in, a text has less contrast than it will have.
-    await page.evaluate(() =>
-      Promise.allSettled(
-        document
-          .getAnimations()
-          .filter(({ effect }) => effect?.getComputedTiming().endTime !== Infinity)
-          .map(({ finished }) => finished),
-      ),
-    );
-    const { violations } = await new AxeBuilder({ page })
-      .include(within)
-      .withTags(WCAG_22_AA)
-      .analyze();
+    // Half faded, a text has less contrast than it will have, so a reading of a page that moved is
+    // taken again. A clock held still would not do: axe itself waits on timers.
+    let violations, moved;
+    do {
+      const settled = await settle(page);
+      ({ violations } = await new AxeBuilder({ page })
+        .include(within)
+        .withTags(WCAG_22_AA)
+        .analyze());
+      moved = await settled.evaluate((it) => it.hasMoved());
+    } while (moved);
     const found = violations.flatMap(({ id, nodes }) =>
       nodes.map(({ target, failureSummary }) => `${id} at ${target}: ${failureSummary}`),
     );

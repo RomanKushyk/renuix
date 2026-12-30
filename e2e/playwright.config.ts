@@ -22,7 +22,11 @@ export default defineConfig({
   },
   // The three layouts: the tabs, the sidebar, and the item docked beside the list [Foundations].
   projects: [
-    { name: '360', testMatch: FLOWS, use: { viewport: { width: 360, height: 740 } } },
+    {
+      name: '360',
+      testMatch: [...FLOWS, 'accessible.spec.ts'],
+      use: { viewport: { width: 360, height: 740 } },
+    },
     { name: '768', testMatch: FLOWS, use: { viewport: { width: 768, height: 1024 } } },
     { name: '1440', testMatch: FLOWS, use: { viewport: { width: 1440, height: 900 } } },
     { name: 'load', testMatch: 'load.spec.ts', use: { viewport: { width: 1440, height: 900 } } },
