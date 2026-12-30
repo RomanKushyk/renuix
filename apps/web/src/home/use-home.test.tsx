@@ -575,6 +575,140 @@ describe('what has no row to say it on', () => {
   });
 });
 
+describe('what a delete has no row to say it on', () => {
+  const deleteShelf: Write = (base) => ({ ...base, op: 'node.delete', nodeId: SHELF });
+  const restoreShelf: Write = (base) => ({ ...base, op: 'node.restore', nodeId: SHELF });
+  const astray = [{ about: SHELF, name: 'Shelf' }];
+
+  it('is an undo that was refused, while the place is still deleted', async () => {
+    server.writes((base) => deleteShelf(base, server.state));
+    const page = await open();
+    server.before = (request) =>
+      isChange(request) ? refusedWith(400, 'op.invalidEntity') : undefined;
+    page.change(restoreShelf);
+    await pass();
+    expect(page.home.state.nodes[SHELF]?.deleted).toBe(true);
+    expect(page.home.said(SHELF)).toMatchObject({ op: { op: 'node.restore' } });
+    expect(page.home.astray).toEqual(astray);
+  });
+
+  it('is a delete that waits for a connection, until it is sent', async () => {
+    const page = await open();
+    connection('offline');
+    page.change(deleteShelf);
+    await pass();
+    expect(page.home.said(SHELF)).toMatchObject({ waiting: true });
+    expect(page.home.astray).toEqual(astray);
+    connection('online');
+    await pass();
+    expect(server.state.nodes[SHELF]?.deleted).toBe(true);
+    expect(page.home.astray).toEqual([]);
+  });
+
+  it('is a delete that cannot be sent, since the session has ended', async () => {
+    const page = await open();
+    server.before = (request) =>
+      isChange(request) ? refusedWith(401, 'auth.sessionExpired') : undefined;
+    page.change(deleteShelf);
+    await pass();
+    expect(page.home.said(SHELF)).toMatchObject({ error: 'auth.sessionExpired' });
+    expect(page.home.astray).toEqual(astray);
+  });
+
+  it('is not a delete that is on its way, nor one that was refused: its row is back', async () => {
+    const page = await open();
+    server.before = (request) => (isChange(request) ? 'silent' : undefined);
+    page.change(deleteShelf);
+    await pass();
+    expect(page.home.state.nodes[SHELF]?.deleted).toBe(true);
+    expect(page.home.astray).toEqual([]);
+
+    const other = await open();
+    server.before = (request) =>
+      isChange(request) ? refusedWith(400, 'op.invalidEntity') : undefined;
+    other.change(deleteShelf);
+    await pass();
+    expect(other.home.state.nodes[SHELF]?.deleted).toBe(false);
+    expect(other.home.said(SHELF)).toMatchObject({ op: { op: 'node.delete' } });
+    expect(other.home.astray).toEqual([]);
+  });
+});
+
+describe('a delete made again, when another device has deleted the thing since', () => {
+  const isTakenOut = () => {
+    const shelf = server.state.nodes[SHELF]!;
+    return shelf.deleted && shelf.value.removedFromSpending;
+  };
+  const deleteShelf: Write = (base) => ({ ...base, op: 'node.delete', nodeId: SHELF });
+  const elsewhere = () =>
+    server.writes((base) => ({
+      ...base,
+      op: 'node.delete',
+      nodeId: SHELF,
+      removedFromSpending: true,
+    }));
+
+  it('leaves the prices as that device answered, once the clock is right', async () => {
+    const page = await open();
+    server.now = Date.now() - 10 * 60_000;
+    page.change(deleteShelf);
+    await pass();
+    expect(page.home.said(SHELF)).toMatchObject({ error: 'op.stampAhead' });
+    server.now = Date.now();
+    elsewhere();
+    await look();
+    await pass();
+    page.retry();
+    await pass();
+    expect(page.home.said(SHELF)).toBeNull();
+    expect(isTakenOut()).toBe(true);
+  });
+
+  it('leaves them so after a refusal too', async () => {
+    const page = await open();
+    server.before = (request) =>
+      isChange(request) ? refusedWith(400, 'op.invalidEntity') : undefined;
+    page.change(deleteShelf);
+    await pass();
+    server.before = () => undefined;
+    elsewhere();
+    await look();
+    await pass();
+    act(() => page.home.again(SHELF));
+    await pass();
+    expect(page.home.said(SHELF)).toBeNull();
+    expect(isTakenOut()).toBe(true);
+  });
+
+  it('is given up for what the person did to the thing next, and the rest is sent', async () => {
+    const page = await open();
+    server.now = Date.now() - 10 * 60_000;
+    page.change(rename(KITCHEN, 'Pantry'));
+    page.change(deleteShelf);
+    await pass();
+    server.now = Date.now();
+    act(() => page.home.retry(SHELF));
+    await pass();
+    expect(server.state.nodes[KITCHEN]?.value.name).toBe('Pantry');
+    expect(server.state.nodes[SHELF]?.deleted).toBe(false);
+    expect(page.home.said(SHELF)).toBeNull();
+  });
+
+  it('gives its own answer where it brought the thing back first', async () => {
+    elsewhere();
+    const page = await open();
+    server.now = Date.now() - 10 * 60_000;
+    page.change((base) => ({ ...base, op: 'node.restore', nodeId: SHELF }));
+    page.change(deleteShelf);
+    await pass();
+    server.now = Date.now();
+    page.retry();
+    await pass();
+    expect(server.state.nodes[SHELF]?.deleted).toBe(true);
+    expect(isTakenOut()).toBeFalsy();
+  });
+});
+
 describe('what a coefficient has no row to say it on', () => {
   const HEAT = '00000000-0000-4000-8000-000000000060';
   const heat = { id: HEAT, name: 'Hot weather', factor: 0.7, scope: 'item' } as const;

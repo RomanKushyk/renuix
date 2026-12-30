@@ -59,6 +59,8 @@ export interface SheetProps {
   /** What is pinned to the bottom, such as Replaced. */
   foot?: ReactNode;
   onClose: () => void;
+  /** What takes focus once it is open, when that is not its first field or its name. */
+  startOn?: () => HTMLElement | null;
   /** What takes focus once it is closed, when that is not what opened it. It is given what did, while
    *  that is still there. */
   returnTo?: (opener: HTMLElement | null) => HTMLElement | null;
@@ -79,6 +81,7 @@ export function Sheet({
   above,
   foot,
   onClose,
+  startOn,
   returnTo,
   children,
 }: SheetProps) {
@@ -335,7 +338,7 @@ export function Sheet({
               content.current?.querySelector<HTMLElement>(
                 ':is(input, select, textarea, [role="combobox"]):not([aria-hidden="true"])',
               );
-            (field || heading.current)?.focus({ preventScroll: true });
+            (startOn?.() ?? (field || heading.current))?.focus({ preventScroll: true });
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();

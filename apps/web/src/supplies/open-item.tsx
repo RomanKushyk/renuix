@@ -1,11 +1,17 @@
 import { type Replacement, type Supply, history, isLive } from '@renuix/core';
 import { useNavigate, useRouter } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useToday } from '../format';
 import { useChangeNotes } from '../home/change-notes';
 import { errorOf, isReadable, isRefused, useReadAgain } from '../home/not-read';
 import type { useMyHome } from '../home/use-home';
-import { ChangeReplacement, SetFirstDate, nameBehind, rowLeft } from '../item/change-replacement';
+import {
+  ChangeReplacement,
+  SetFirstDate,
+  nameBehind,
+  nameOnCard,
+  rowLeft,
+} from '../item/change-replacement';
 import { ItemCard, type Shown } from '../item/item-card';
 import { useReplaced } from '../item/use-replaced';
 import { ChangeError, useLate } from '../parts/states';
@@ -91,6 +97,13 @@ export function useOpenItem({
   const [held, setHeld] = useState<{ item?: string; list?: string; hold?: Hold }>({});
   const [leaving, setLeaving] = useState<{ hold: Hold; row: Supply }>();
   const [successor, setSuccessor] = useState<string>();
+  // A form over the card outlives it when the item is deleted, and was given what follows long before.
+  const following = useRef<string>(undefined);
+  useEffect(() => {
+    following.current = successor;
+  }, [successor]);
+  const rowOf = (id: string | undefined) =>
+    document.querySelector<HTMLElement>(`main [data-item="${id}"]`) ?? title();
   if (isReadable(reads) && (held.item !== open?.id || held.list !== list)) {
     const free = arranged();
     const { hold } = held;
@@ -107,7 +120,10 @@ export function useOpenItem({
 
   // Closed, the card is still drawn with what it held, or it has no way to leave [Shared parts].
   const isLate = useLate();
-  const shown = item === undefined ? undefined : shownOf(home, item, isLate);
+  // Deleted here, it closes, and only what another device deleted is told of. A level that leaves with
+  // it holds the home as it was: two ways off one page would end on the wrong one.
+  const isLeaving = home.deletedHere(home.state, item) !== undefined;
+  const shown = item === undefined || isLeaving ? undefined : shownOf(home, item, isLate);
   const [last, setLast] = useState<{ item: string; shown: Shown }>();
   if (item !== undefined && shown && (last?.item !== item || !isSame(last.shown, shown)))
     setLast({ item, shown });
@@ -142,6 +158,10 @@ export function useOpenItem({
     isClosing.current = true;
     router.history.back();
   }
+  const leave = useEffectEvent(close);
+  useEffect(() => {
+    if (isLeaving) leave();
+  }, [isLeaving, item]);
 
   return {
     open: open?.id,
@@ -161,16 +181,21 @@ export function useOpenItem({
             <ChangeError change={failed.change} error={failed.error} onStep={failed.again} />
           ))
         }
-        onEdit={() => openForm(<ChangeNode node={home.state.nodes[last.item]!.value} />)}
+        onEdit={() =>
+          openForm(
+            <ChangeNode
+              node={home.state.nodes[last.item]!.value}
+              returnTo={(opener) => opener ?? nameOnCard() ?? rowOf(following.current)}
+            />,
+          )
+        }
         onReplaced={(name, onUndone) => replace(last.item, name, onUndone)}
         onChange={(replacement) => change(replacement, replacedButton)}
         onSetDate={() => openForm(<SetFirstDate itemId={last.item} />)}
         onOpen={changeRow}
         onAgain={last.shown.kind === 'failed' ? againAfter(last.shown.error) : undefined}
         onClose={close}
-        returnTo={() =>
-          document.querySelector<HTMLElement>(`main [data-item="${successor}"]`) ?? title()
-        }
+        returnTo={() => rowOf(successor)}
       />
     ),
   };

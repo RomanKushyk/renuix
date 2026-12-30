@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { Icon } from './icon';
 
 /** A checkbox and its words, with a figure such as a factor at the right. The whole line is the target
@@ -8,7 +8,7 @@ export const CheckRow = ({
   label,
   after,
   ...input
-}: Omit<ComponentProps<'input'>, 'type' | 'className'> & { label: string; after?: string }) => (
+}: Omit<ComponentProps<'input'>, 'type' | 'className'> & { label: ReactNode; after?: string }) => (
   <label className="flex min-h-[44px] items-start gap-12 py-12 text-body">
     <span className="relative flex h-(--text-body--line-height) shrink-0 items-center">
       <input

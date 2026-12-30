@@ -643,7 +643,7 @@ describe('changing a room, a place, a device or a part', () => {
     ['Humidifier', 'Change the device', HUMIDIFIER, 'Bedroom › Closet › Nightstand'],
     ['Cassette', 'Change the part', CASSETTE, 'Bedroom › Closet › Nightstand › Humidifier'],
   ])(
-    'opens %s as %s with its name, and its place but for a room, Save, no Delete and no switch',
+    'opens %s as %s with its name, and its place but for a room, Save, Delete and no switch',
     async (name, heading, nodeId, where) => {
       await open(`/rooms/${nodeId}`, name);
       const form = await openEdit(heading);
@@ -653,7 +653,7 @@ describe('changing a room, a place, a device or a part', () => {
         expect(within(form).queryByRole('button', { name: /^Where/ })).toBeNull();
       else expect(whereBox(form).textContent).toBe(where);
       expect(within(form).getByRole('button', { name: 'Save' })).toBeTruthy();
-      expect(within(form).queryByRole('button', { name: 'Delete' })).toBeNull();
+      expect(within(form).getByRole('button', { name: 'Delete' })).toBeTruthy();
       expect(within(form).queryByRole('button', { name: 'Add' })).toBeNull();
       expect(within(form).queryByRole('radiogroup')).toBeNull();
     },
@@ -1449,7 +1449,7 @@ describe('in Ukrainian', () => {
         expect(within(form).queryByRole('button', { name: /^Де/ })).toBeNull();
       else expect(whereBox(form, /^Де/)).toBeTruthy();
       expect(within(form).getByRole('button', { name: 'Зберегти' })).toBeTruthy();
-      expect(within(form).queryByRole('button', { name: 'Видалити' })).toBeNull();
+      expect(within(form).getByRole('button', { name: 'Видалити' })).toBeTruthy();
     },
   );
 

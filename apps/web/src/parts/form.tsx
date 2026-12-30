@@ -40,7 +40,7 @@ export const FormPlace = createContext<{
 
 /** A change refused at once, for no field of the form. */
 export type Refused = Pick<ComponentProps<typeof ChangeError>, 'change' | 'error'>;
-/** What came of a press: false or a refusal keeps the form open. */
+/** What came of a press: false or a refusal keeps the form open. A delete that asks first is false. */
 type Taken = boolean | void | Refused;
 
 /** Checked on Save, then again as each field is corrected [Shared parts, Field]. */
@@ -117,9 +117,19 @@ export function FormSheet<In extends FieldValues, Out>({
     setRefused(typeof taken === 'object' ? { ...taken, press } : undefined);
     if (taken === undefined || taken === true) onLeave();
   };
-  const erase = () => settle(onDelete!(), erase);
+  // The question took the form's place: kept, the form is back where it was left.
+  const eraser = useRef<HTMLButtonElement>(null);
+  const hasAsked = useRef(false);
+  const erase = () => {
+    const taken = onDelete!();
+    hasAsked.current = taken === false;
+    settle(taken, erase);
+  };
 
-  const close = () => onLeave(isDirty ? { name: name.trim() || title } : undefined);
+  const close = () => {
+    hasAsked.current = false;
+    onLeave(isDirty ? { name: name.trim() || title } : undefined);
+  };
   useImperativeHandle(closeRef, () => close);
 
   return (
@@ -129,11 +139,14 @@ export function FormSheet<In extends FieldValues, Out>({
       open={open}
       title={title}
       onClose={close}
+      startOn={() => (hasAsked.current ? eraser.current : null)}
       foot={
         // Delete has no edge of its own, so there is less room under it.
         <div className={`flex flex-col gap-4 ${onDelete ? '-mb-8' : ''}`}>
           <Button type="submit" form={id} label={save} />
-          {onDelete && <Button variant="plain" icon={Trash2} label={t.delete} onClick={erase} />}
+          {onDelete && (
+            <Button ref={eraser} variant="plain" icon={Trash2} label={t.delete} onClick={erase} />
+          )}
         </div>
       }
     >

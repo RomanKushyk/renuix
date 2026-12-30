@@ -117,6 +117,12 @@ From the form of the thing, at once, as an item is (*Item card*). The form close
 - **A coefficient that applied to nothing, or to the whole home,** has no brackets: "Видалено: Спека" / "Hot weather deleted".
 - **What is counted** is the items, at every depth under it. The count stands in brackets because a room's name has no gender to agree with: "з нею" or "в ньому" would.
 - **When anything inside has prices,** the question of *Item card* comes first, for all of it: "Видалити «Кухня»?" / "Delete “Kitchen”?", "Усередині 14 речей. Їхні заміни лишаться в історії закресленими." / "There are 14 items inside. Their replacements stay in history, crossed out.", the box "Також видалити з витрат 4 230 ₴" / "Also remove ₴4,230 from spending" with the sum of everything inside, then "Видалити" / "Delete", filled, and "Не видаляти" / "Keep it". One answer covers all of it (#59).
+- **One item inside** is "Усередині 1 річ. Її заміни лишаться в історії закресленими." / "There is 1 item inside. Its replacements stay in history, crossed out." When every item with a price was deleted before, there is no count: the words are those of an item's own question.
+- **What is asked about** is only what would leave the spending. Prices that add up to nothing, or that an earlier delete took out, ask nothing. The sum has decimals only where it is not whole: "1 149,50 ₴" / "₴1,149.50".
+- **"Не видаляти" / "Keep it",** a secondary button as in *Sign-in and settings*, the close button and Escape give the form back with what was typed in it, and the focus is on Delete.
+- **The form has no Delete until the history has arrived:** without it nobody knows whether there is something to ask.
+- **The level above opens by place,** so that what an undo brings back is in sight, and Back does not lead to what is gone. The card of a deleted item closes.
+- **Not deleted at once,** the question says why, over its buttons. A delete the server refused is said on its row, which is back. One that is not sent, or an undo that failed, has no row, and is said by its name over the page.
 - **Undo** brings everything back, with its rows and its sums (#54). A deleted coefficient applies again where it did (#26).
 
 ### After Save

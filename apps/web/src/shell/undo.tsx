@@ -28,12 +28,13 @@ export function WithUndo({ children }: { children: ReactNode }) {
   }));
   // Refused, or undone elsewhere, there is nothing left to undo.
   const isSo = last?.holds?.(state) ?? true;
+  const message = isSo ? last?.message : undefined;
   return (
     <Place value={place}>
       <WithLanding show={place.show} changed={place.changed}>
         <WithForms say={place.show}>{children}</WithForms>
       </WithLanding>
-      <UndoMessage message={isSo ? last?.message : undefined} onClose={() => setLast(undefined)} />
+      <UndoMessage message={message} onClose={() => setLast(undefined)} />
     </Place>
   );
 }

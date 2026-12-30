@@ -150,10 +150,17 @@ const ticksOf = (state: HomeState, op: Op): readonly string[] | undefined => {
 };
 
 /** The ops of changes as they would be made now: what another device did since to the
- *  coefficients of an item stays. */
+ *  coefficients of an item stays, and so does what it answered about the prices of what it deleted. */
 export function madeNow(state: HomeState, changes: readonly Pick<Change, 'op' | 'had'>[]): Op[] {
   const made = new Map<string, string[]>();
+  const restored = new Set<string>();
   return changes.map(({ op, had }) => {
+    if (op.op === 'node.restore') restored.add(op.nodeId);
+    if (op.op === 'node.delete' && !restored.has(op.nodeId)) {
+      const there = state.nodes[op.nodeId];
+      if (there?.deleted)
+        return { ...op, removedFromSpending: there.value.removedFromSpending ?? undefined };
+    }
     if (!had || op.op !== 'node.update') return op;
     const now = made.get(op.nodeId) ?? ticksOf(state, op);
     if (!now) return op;
@@ -281,6 +288,8 @@ export function createOutbox(
 
   return {
     get: () => box,
+    /** Whether this page wrote it, and not another one or another device. */
+    isOwn: (stamp: Stamp | undefined) => stamp?.endsWith(clock.node) ?? false,
     subscribe: (changed: () => void) => {
       listeners.add(changed);
       return () => void listeners.delete(changed);
@@ -372,11 +381,16 @@ export function createOutbox(
       set({ changes: [], refused: [], trouble: null });
     },
 
-    /** The person has signed in again, corrected the clock, or will not wait. */
-    retry({ stored }: Views) {
+    /** The person has signed in again, corrected the clock, or will not wait. `pressed` is the thing
+     *  whose own change they are making again: a held delete of it was said to be undone, so the change
+     *  stands in its place, or one delete would be made twice. */
+    retry({ stored }: Views, pressed?: string) {
       if (box.trouble === 'op.stampAhead') {
         const now = Date.now();
-        const unsent = box.changes.filter(isUnsent);
+        const unsent = box.changes.filter(
+          (change) =>
+            isUnsent(change) && !(change.op.op === 'node.delete' && change.op.nodeId === pressed),
+        );
         const again = restamp(clock, latestStamp(stored), madeNow(stored, unsent), now, dayOf(now));
         clock = again.clock;
         set({

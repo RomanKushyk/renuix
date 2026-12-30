@@ -170,6 +170,20 @@ export const en = {
   add: 'Add',
   save: 'Save',
   delete: 'Delete',
+  /** What is asked before something with prices in it is deleted. */
+  deleting: {
+    title: (name: string) => `Delete “${name}”?`,
+    /** With no item inside it is of an item itself, or of what is left of those deleted before. */
+    text: (items: number) => {
+      if (items === 0) return 'Its replacements stay in history, crossed out.';
+      return items === 1
+        ? `There is ${enItems(items)} inside. Its replacements stay in history, crossed out.`
+        : `There are ${enItems(items)} inside. Their replacements stay in history, crossed out.`;
+    },
+    /** Round the sum. */
+    take: { before: 'Also remove', after: 'from spending' },
+    keep: 'Keep it',
+  },
   more: 'More',
   noSuchPlace: 'No such place.',
   openCalendar: 'Open the calendar',
@@ -180,6 +194,8 @@ export const en = {
     deleted: (name: string) => `${name} deleted`,
     /** After the name of a coefficient that was deleted. */
     appliedTo: (items: number) => `(applied to ${enItems(items)})`,
+    /** After the name of what was deleted with items in it. */
+    inside: (items: number) => `(${enItems(items)} inside)`,
     added: (name: string) => `${name} added`,
     moved: (name: string) => `${name} moved`,
     unsaved: (name: string) => `${name} not saved`,
@@ -672,6 +688,15 @@ export const uk: Dict = {
   add: 'Додати',
   save: 'Зберегти',
   delete: 'Видалити',
+  deleting: {
+    title: (name) => `Видалити «${name}»?`,
+    text: (items) =>
+      items === 0
+        ? 'Заміни лишаться в історії закресленими.'
+        : `Усередині ${ukItems(items)}. ${items === 1 ? 'Її' : 'Їхні'} заміни лишаться в історії закресленими.`,
+    take: { before: 'Також видалити з витрат', after: '' },
+    keep: 'Не видаляти',
+  },
   more: 'Більше',
   noSuchPlace: 'Такого місця немає.',
   openCalendar: 'Відкрити календар',
@@ -682,6 +707,7 @@ export const uk: Dict = {
     replaced: (name) => `Замінено: ${name}`,
     deleted: (name) => `Видалено: ${name}`,
     appliedTo: (items) => `(діяв на ${ukItems(items)})`,
+    inside: (items) => `(усередині ${ukItems(items)})`,
     added: (name) => `Додано: ${name}`,
     moved: (name) => `Переміщено: ${name}`,
     unsaved: (name) => `Не збережено: ${name}`,

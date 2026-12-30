@@ -29,10 +29,11 @@ export function rowLeft(rows: readonly string[], id: string, find = rowOf) {
   return find(id) ?? find(rows[at + 1]) ?? find(rows[at - 1]);
 }
 
+/** The name in the card that is open. */
+export const nameOnCard = () =>
+  document.querySelector<HTMLElement>('[data-head] + [data-scrolls] h2');
 /** What takes focus when what opened a form is gone: the name in the card under it, or the screen's. */
-export const nameBehind = () =>
-  document.querySelector<HTMLElement>('[data-head] + [data-scrolls] h2') ??
-  document.querySelector<HTMLElement>('main h1');
+export const nameBehind = () => nameOnCard() ?? document.querySelector<HTMLElement>('main h1');
 /** What opened a form, while it is there. */
 export const orName = (opener: HTMLElement | null) => opener ?? nameBehind();
 

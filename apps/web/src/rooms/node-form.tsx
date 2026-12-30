@@ -1,17 +1,19 @@
 import type { HomeState, Op, TreeNode } from '@renuix/core';
-import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { type ComponentProps, useContext, useEffect, useMemo, useState } from 'react';
 import { Controller, useWatch } from 'react-hook-form';
-import { useMyHome } from '../home/use-home';
+import { myHomeNow, useMyHome } from '../home/use-home';
 import { useT } from '../i18n/use-t';
-import { firstOn, orName, write } from '../item/change-replacement';
+import { firstOn, nameBehind, orName, write } from '../item/change-replacement';
 import { ItemFields } from '../item/item-fields';
 import { Choices } from '../parts/choices';
 import { Field } from '../parts/field';
-import { FormSheet, type Refused, useMistakes, useTypedForm } from '../parts/form';
+import { FormPlace, FormSheet, type Refused, useMistakes, useTypedForm } from '../parts/form';
 import { PlaceField, placesOf } from '../parts/place-field';
 import { usePersonId } from '../session';
 import { useLand } from '../shell/landing';
-import { useChanged } from '../shell/undo';
+import { useChanged, useShowUndo } from '../shell/undo';
+import { DeleteQuestion, insideOf, isSameSum } from './deleting';
 import {
   INSIDE,
   type ItemValues,
@@ -37,6 +39,8 @@ function NodeForm({
   isNew = false,
   hasDate = true,
   onSave,
+  onDelete,
+  returnTo = orName,
 }: {
   /** Of a thing that exists: it cannot go into itself. */
   id?: string;
@@ -47,7 +51,9 @@ function NodeForm({
   /** Whether an item can be told when it was last replaced. */
   hasDate?: boolean;
   onSave: (values: Saved) => Done;
-}) {
+  /** False when it asks first. */
+  onDelete?: () => boolean | Refused;
+} & Pick<ComponentProps<typeof FormSheet>, 'returnTo'>) {
   const t = useT();
   const { state, retry } = useMyHome();
   const isRoom = start.kind === 'room';
@@ -81,8 +87,9 @@ function NodeForm({
         setError(field, { message: done.error });
         return false;
       }}
-      onAgain={retry}
-      returnTo={orName}
+      onDelete={onDelete}
+      onAgain={() => retry(id)}
+      returnTo={returnTo}
     >
       {isNew && kind !== 'room' && (
         <Controller
@@ -180,38 +187,131 @@ export function AddNode({
   );
 }
 
-/** Changes a room, a place, a device, a part or an item. */
+/** The link of a thing on the screen: its row, or the heading of a place. */
+const rowOf = (id: string) => document.querySelector<HTMLElement>(`main [data-nodes~="${id}"] a`);
+
+/** Changes a room, a place, a device, a part or an item, or deletes it. */
 export function ChangeNode({
   node,
   typed,
+  returnTo = orName,
 }: {
   /** As it was when the form was opened. */
   node: TreeNode;
   typed?: Partial<Texts>;
-}) {
+} & Pick<ComponentProps<typeof NodeForm>, 'returnTo'>) {
   const home = useMyHome();
   const land = useLand();
   const changed = useChanged();
+  const showUndo = useShowUndo();
+  const t = useT();
   const doneBy = usePersonId()!;
   const { id, kind, name: named, parentId } = node;
   const [was] = useState(() => valuesOf(home.state, node));
-  return (
+
+  // The question stands in the form's place, and the form is held under it with what was typed.
+  const place = useContext(FormPlace);
+  const queryClient = useQueryClient();
+  const [asked, setAsked] = useState<{ turn: number; state: HomeState }>();
+  const [isAsking, setIsAsking] = useState(false);
+  if (isAsking && !place.open) setIsAsking(false);
+  // It says what the tick takes out by now, and what it said last once the thing is gone or it closes.
+  else if (isAsking && asked && asked.state !== home.state && !home.state.nodes[id]?.deleted)
+    setAsked({ ...asked, state: home.state });
+  const inside = useMemo(() => asked && insideOf(asked.state, id), [asked, id]);
+
+  /** `error` is why the undo was refused when it was pressed before. */
+  const offerUndo = (more?: string, error?: string) =>
+    showUndo(
+      {
+        kind: 'deleted',
+        name: named,
+        more,
+        error,
+        undo: () => {
+          if (error) home.retry();
+          const done = home.change((base) => ({ ...base, op: 'node.restore', nodeId: id }));
+          if (!done.ok) return offerUndo(more, done.error);
+          // The message goes, and what had the focus before it may be gone too.
+          requestAnimationFrame(() => (rowOf(id) ?? nameBehind())?.focus({ preventScroll: true }));
+        },
+      },
+      (now) => now.nodes[id]?.deleted === true,
+    );
+  /** At a press, not at the last render: "Try again" has just brought back what was held. Deleted by
+   *  another device, a thing takes no change, and that device's answer about the prices stands. */
+  const now = () => {
+    const state = myHomeNow(queryClient);
+    return { state, isDeleted: state.nodes[id]?.deleted === true };
+  };
+  const isGone: Refused = { change: 'deleted', error: 'op.targetNotFound' };
+  function erase(items: number, isTicked = false): true | Refused {
+    const done = write(home, (base) => ({
+      ...base,
+      op: 'node.delete',
+      nodeId: id,
+      ...(isTicked && { removedFromSpending: true }),
+    }));
+    if (!done.ok) return { change: 'deleted', error: done.error };
+    offerUndo(items > 0 ? t.undo.inside(items) : undefined);
+    return true;
+  }
+  function askOrErase() {
+    const { state, isDeleted } = now();
+    if (isDeleted) return isGone;
+    const { items, paid } = insideOf(state, id);
+    if (paid.length === 0) return erase(items);
+    setAsked((last) => ({ turn: (last?.turn ?? 0) + 1, state }));
+    setIsAsking(true);
+    return false;
+  }
+
+  const form = (
     <NodeForm
       id={id}
       start={{ ...textsOf(was), kind, name: named, place: kind === 'room' ? '' : parentId }}
       typed={typed}
+      returnTo={returnTo}
       hasDate={canDate(home, id)}
       onSave={(values) => {
         // Deleted elsewhere meanwhile, it would take the change and show it nowhere.
-        if (home.state.nodes[id]?.deleted) return { ok: false, error: 'op.targetNotFound' };
+        const { state, isDeleted } = now();
+        if (isDeleted) return { ok: false, error: 'op.targetNotFound' };
         const { name } = values;
         const to = kind === 'room' ? parentId : values.place;
-        const done = change({ home, doneBy, node, was, values, parentId: to });
+        const done = change({ home: { ...home, state }, doneBy, node, was, values, parentId: to });
         if (done.ok && to !== parentId) land({ kind: 'moved', id, name, parentId: to });
         else if (done.ok && done.isChanged) changed();
         return done;
       }}
+      // Without the history nobody knows whether there are prices to ask about.
+      onDelete={home.reads.replacements.known ? askOrErase : undefined}
     />
+  );
+  return (
+    <>
+      <FormPlace value={{ ...place, open: place.open && !isAsking }}>{form}</FormPlace>
+      {asked && inside && (
+        <DeleteQuestion
+          key={asked.turn}
+          open={place.open && isAsking}
+          name={named}
+          inside={inside}
+          returnTo={returnTo}
+          onDelete={(isTicked) => {
+            const { state, isDeleted } = now();
+            if (isDeleted) return isGone;
+            const { items, paid } = insideOf(state, id);
+            if (isTicked && !isSameSum(paid, inside.paid)) return false;
+            const done = erase(items, isTicked);
+            if (done === true) place.onLeave();
+            return done;
+          }}
+          onAgain={() => home.retry(id)}
+          onKeep={() => setIsAsking(false)}
+        />
+      )}
+    </>
   );
 }
 

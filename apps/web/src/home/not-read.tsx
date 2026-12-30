@@ -30,8 +30,8 @@ export function useReadAgain({ retry }: Pick<MyHome, 'retry'>) {
 export const errorOf = (reads: Partial<MyHome['reads']>) =>
   Object.values(reads).find((read) => read?.error)?.error;
 
-/** What was not added, or went into a place that is gone, on whichever screen is open: it has no row to
- *  say it on [Forms and organising, After Save]. */
+/** What was not added, or went into a place that is gone, or whose delete or undo did not go through, on
+ *  whichever screen is open: it has no row to say it on [Forms and organising, After Save]. */
 function Astray({ home }: { home: MyHome }) {
   const noteOn = useChangeNotes(home);
   return home.astray.map(({ about, name }) => (

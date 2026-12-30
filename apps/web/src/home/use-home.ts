@@ -1,6 +1,7 @@
 import {
   apply,
   isLive,
+  isWithin,
   type Coefficient,
   type Entry,
   type Home,
@@ -221,6 +222,9 @@ export function useMyHome() {
   return useHome(idIn(data));
 }
 
+/** The changes of a thing that may leave it with no row to say how they went. */
+const NO_ROW: readonly Op['op'][] = ['node.create', 'node.move', 'node.delete', 'node.restore'];
+
 /** One home as the page shows it, and the way to change it. */
 export function useHome(homeId: string) {
   const queryClient = useQueryClient();
@@ -328,13 +332,19 @@ export function useHome(homeId: string) {
         [...refusals, ...box.changes.filter(isUnsent)].filter((one) => one.about === about),
       ),
 
-    /** The things whose add or move failed, or a coefficient's undo, and that stand nowhere, so no row
-     *  can say it. */
+    /** The things whose add or move failed, or an undo, or whose delete is not sent, and that stand
+     *  nowhere, so no row can say it. */
     get astray(): { about: string; name: string }[] {
+      const isStuck = offline || box.trouble !== null;
       const failed = [
-        ...refusals,
+        // Refused, a delete is taken back, and its row says so.
+        ...refusals.filter(({ op }) => op.op !== 'node.delete'),
         // Held for a fast clock, an add is taken back from view too.
-        ...(box.trouble === 'op.stampAhead' ? box.changes.filter(isUnsent) : []),
+        ...box.changes.filter(
+          (change) =>
+            isUnsent(change) &&
+            (box.trouble === 'op.stampAhead' || (isStuck && change.op.op === 'node.delete')),
+        ),
       ];
       const found = failed.flatMap(({ op, about }) => {
         if (op.op === 'coefficient.create' || op.op === 'coefficient.restore') {
@@ -343,7 +353,7 @@ export function useHome(homeId: string) {
           return name === undefined || kept?.deleted === false ? [] : [{ about, name }];
         }
         if (isLive(shown, about)) return [];
-        if (op.op !== 'node.create' && op.op !== 'node.move') return [];
+        if (!NO_ROW.includes(op.op)) return [];
         const typed = op.op === 'node.create' ? op.node.name : undefined;
         const name = shown.nodes[about]?.value.name ?? typed;
         return name === undefined ? [] : [{ about, name }];
@@ -351,12 +361,23 @@ export function useHome(homeId: string) {
       return found.filter(({ about }, i) => found.findIndex((one) => one.about === about) === i);
     },
 
+    /** What was deleted on this page and took `id` with it. What another device deletes is told, and does
+     *  not give way by itself [Forms and organising, Deleting]. */
+    deletedHere: (state: HomeState, id: string | undefined) =>
+      id === undefined || isLive(state, id)
+        ? undefined
+        : Object.values(state.nodes).find(
+            ({ value, deleted, stamps }) =>
+              deleted && outbox.isOwn(stamps.deleted) && isWithin(state, id, value.id),
+          )?.value,
+
     /** A refusal's step has been taken, so its words go. */
     dismiss: outbox.dismiss,
 
-    /** "Try again", and after signing in again: the changes are sent and everything is read. */
-    retry() {
-      outbox.retry(viewsNow(queryClient, homeId));
+    /** "Try again", and after signing in again: the changes are sent and everything is read. In the form
+     *  of a thing, `pressed` is that thing. */
+    retry(pressed?: string) {
+      outbox.retry(viewsNow(queryClient, homeId), pressed);
       void queryClient.invalidateQueries({ queryKey: HOMES });
     },
   };

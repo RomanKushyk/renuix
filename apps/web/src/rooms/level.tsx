@@ -1,7 +1,7 @@
-import { type HomeState, type Supply, children, drillDown, supplies } from '@renuix/core';
+import { type HomeState, type Supply, children, drillDown, isLive, supplies } from '@renuix/core';
 import { useLinkProps, useNavigate } from '@tanstack/react-router';
 import { Pencil, Plus } from 'lucide-react';
-import { useMemo } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { useToday } from '../format';
 import { useChangeNotes } from '../home/change-notes';
 import { WhenRead, isReadable, isRefused } from '../home/not-read';
@@ -19,7 +19,7 @@ import { Screen } from '../shell/screen';
 import { levelsAt } from '../shell/way';
 import { type Group, HERE, type LevelBy, arrangeLevel } from '../supplies/arrange';
 import { GroupOfRows, Groups, type ListProps, StatusHeading, countOf } from '../supplies/groups';
-import { type ListAddress, toItem, useOpenItem } from '../supplies/open-item';
+import { type ListAddress, title, toItem, useOpenItem } from '../supplies/open-item';
 import { AddNode, ChangeNode } from './node-form';
 import { InOrder, Ordered, useGrip } from './order';
 import { PathTo, WayUp } from './path-to';
@@ -35,10 +35,58 @@ const LINES = { top: '-top-[11px]', bottom: 'bottom-[9px]' };
 
 const BYS: readonly LevelBy[] = ['status', 'place', 'none'];
 
+/** The home a level is drawn from. Deleted here, the level gives way to the one above, and until that
+ *  one is open it stands as it was; come back to, it has nothing to stand as. */
+function useHomeOf(nodeId: string) {
+  const home = useMyHome();
+  const { state } = home;
+  const navigate = useNavigate();
+  const deleted = home.deletedHere(state, nodeId);
+  const [drawn, setDrawn] = useState({ nodeId, state });
+  const isLeaving = deleted !== undefined;
+  if (!isLeaving && (drawn.nodeId !== nodeId || drawn.state !== state)) setDrawn({ nodeId, state });
+
+  const goUp = useEffectEvent(() => {
+    const { parentId } = deleted!;
+    // By place, so that what an undo brings back is in sight. Back does not lead to what is gone.
+    void navigate(
+      parentId === state.homeId
+        ? { to: '/rooms', replace: true }
+        : {
+            to: '/rooms/$nodeId',
+            params: { nodeId: parentId },
+            search: { by: 'place' },
+            replace: true,
+          },
+    ).then(() => {
+      // Back came from that very page, so to the router the path is the same and the focus is kept.
+      if (document.activeElement === document.body) title()?.focus({ preventScroll: true });
+    });
+  });
+  useEffect(() => {
+    if (isLeaving) goUp();
+  }, [isLeaving, nodeId]);
+  if (!isLeaving) return home;
+  const wasOpen = drawn.nodeId === nodeId && isLive(drawn.state, nodeId);
+  return wasOpen ? { ...home, state: drawn.state } : undefined;
+}
+
 /** A room, or a place, a device or a part in it, with everything inside [Supplies and rooms]. */
 export function Level({ nodeId, search }: { nodeId: string; search: LevelSearch }) {
+  const home = useHomeOf(nodeId);
+  return home ? <Open nodeId={nodeId} search={search} home={home} /> : <ToRooms />;
+}
+
+function Open({
+  nodeId,
+  search,
+  home,
+}: {
+  nodeId: string;
+  search: LevelSearch;
+  home: ReturnType<typeof useMyHome>;
+}) {
   const t = useT();
-  const home = useMyHome();
   const { state, reads, offline } = home;
   const levels = isRefused(reads) ? null : levelsAt(state, `/rooms/${nodeId}`);
   const isThere = levels !== null;
