@@ -14,6 +14,7 @@ export function GroupHeading({
   overdue,
   count,
   children,
+  grip,
   'data-show': show,
 }: {
   name: string;
@@ -25,6 +26,8 @@ export function GroupHeading({
   count?: number;
   /** In place of the count, such as what was paid. */
   children?: ReactNode;
+  /** Puts it in another place among the others. */
+  grip?: ReactNode;
   'data-show'?: 'hover' | 'active' | 'focus-visible';
 }) {
   const t = useT();
@@ -77,6 +80,8 @@ export function GroupHeading({
           (count === 0
             ? t.noItems
             : count !== undefined && <span className="font-data">{digits.format(count)}</span>)}
+        {/* Taller than the line too, and its dots stand over the edge of what is in the card. */}
+        {grip && <span className="-my-12 -mr-12">{grip}</span>}
       </div>
     </div>
   );

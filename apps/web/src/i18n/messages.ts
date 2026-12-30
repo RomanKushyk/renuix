@@ -340,6 +340,16 @@ export const en = {
     here: 'Right here',
     empty: 'Nothing here yet',
   },
+  /** The order of the rooms, or of the places on a level [Forms and organising, Reordering]. */
+  order: {
+    grip: (name: string) => `Move: ${name}`,
+    top: 'Move to the top',
+    up: 'Move up',
+    down: 'Move down',
+    bottom: 'Move to the bottom',
+    /** Said to a screen reader once it has moved. */
+    now: (name: string, position: number, of: number) => `${name}: ${position} of ${of}`,
+  },
   chooseItem: 'Choose an item in the list to see its wear, spares and history here.',
   filters: {
     name: 'Filters',
@@ -439,6 +449,7 @@ export const en = {
     filters: 'Filters and tags',
     filtersHistory: 'As in History',
     groupHeading: 'Group heading',
+    grip: 'Grip',
     navRow: 'Row that leads to a screen',
     gone: 'No longer here',
     coefficients: { water: 'Hard water', people: 'Four people' },
@@ -824,6 +835,14 @@ export const uk: Dict = {
     here: 'Просто тут',
     empty: 'Тут ще нічого немає',
   },
+  order: {
+    grip: (name) => `Перемістити: ${name}`,
+    top: 'На початок',
+    up: 'Вище',
+    down: 'Нижче',
+    bottom: 'У кінець',
+    now: (name, position, of) => `${name}: ${position} з ${of}`,
+  },
   chooseItem: 'Оберіть річ зі списку, і тут буде її знос, запас та історія.',
   filters: {
     name: 'Фільтри',
@@ -922,6 +941,7 @@ export const uk: Dict = {
     filters: 'Фільтри й позначки',
     filtersHistory: 'Як в історії',
     groupHeading: 'Заголовок групи',
+    grip: 'Ручка для перетягування',
     navRow: 'Рядок, що веде на екран',
     gone: 'Уже немає',
     coefficients: { water: 'Жорстка вода', people: 'Четверо людей' },

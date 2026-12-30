@@ -21,6 +21,7 @@ import { type Group, HERE, type LevelBy, arrangeLevel } from '../supplies/arrang
 import { GroupOfRows, Groups, type ListProps, StatusHeading, countOf } from '../supplies/groups';
 import { type ListAddress, toItem, useOpenItem } from '../supplies/open-item';
 import { AddNode, ChangeNode } from './node-form';
+import { InOrder, Ordered, useGrip } from './order';
 import { PathTo, WayUp } from './path-to';
 
 /** What the address says; what is not written is the default [Web stack]. */
@@ -28,6 +29,9 @@ export interface LevelSearch {
   readonly by?: Exclude<LevelBy, 'status'>;
   readonly item?: string;
 }
+
+/** In the middle of the 20 between two groups, which are under each. */
+const LINES = { top: '-top-[11px]', bottom: 'bottom-[9px]' };
 
 const BYS: readonly LevelBy[] = ['status', 'place', 'none'];
 
@@ -170,19 +174,30 @@ function Inside({
             </div>
           )}
           {groups.length > 0 ? (
-            <Groups>
-              {groups.map((group) => (
-                <GroupOfRows
-                  key={group.key}
-                  group={group}
-                  heading={headingOf(group)}
-                  named={by === 'place' && group.key !== HERE ? wayTo(state, group.key).named : []}
-                  isKept={by === 'place' && group.key !== HERE}
-                  leaving={leaving}
-                  {...list}
-                />
-              ))}
-            </Groups>
+            <InOrder home={home} ids={places.map(({ id }) => id)}>
+              <Groups>
+                {groups.map((group) => {
+                  const isPlace = by === 'place' && group.key !== HERE;
+                  const rows = (
+                    <GroupOfRows
+                      key={group.key}
+                      group={group}
+                      heading={headingOf(group)}
+                      named={isPlace ? wayTo(state, group.key).named : []}
+                      isKept={isPlace}
+                      leaving={leaving}
+                      {...list}
+                    />
+                  );
+                  if (!isPlace) return rows;
+                  return (
+                    <Ordered key={group.key} id={group.key} lines={LINES}>
+                      {rows}
+                    </Ordered>
+                  );
+                })}
+              </Groups>
+            </InOrder>
           ) : (
             <Empty title={t.level.empty} text={t.empty.nothingYet.text}>
               <Button {...add} />
@@ -214,20 +229,28 @@ function PlaceHeading({ group, home, address, isCardOpen }: { group: Group } & L
   );
   // The row of the open item is what is current, not the heading over it.
   const mark = useMark(named);
+  // Of the levels it names, the first is the one that stands among the others.
+  const { lead, grip, note } = useGrip(group.key);
   const quiet = { ...link, ...mark.link, 'aria-current': undefined };
   return (
     <>
       {/* The veil is a little taller than the line. */}
-      <div {...mark.row} className="relative -my-4 rounded-[11px] py-4">
+      <div ref={lead} {...mark.row} className="relative -my-4 rounded-[11px] py-4">
         {mark.veil}
         <GroupHeading
           name={names.at(-1)!}
           way={names.slice(0, -1)}
           link={quiet}
           overdue={group.overdue}
+          grip={grip}
           {...countOf(group)}
         />
       </div>
+      {note && (
+        <div className="pt-8">
+          <MessageCard>{note}</MessageCard>
+        </div>
+      )}
       <PlaceNotes home={home} placeId={group.key} />
     </>
   );

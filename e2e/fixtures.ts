@@ -106,8 +106,10 @@ export const test = base.extend<{ userId: string; device: Device }, { server: vo
 /** A name is what axe files a rule under, so 2.2 AA is every level and version up to it. */
 const WCAG_22_AA = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
-/** What is on the page now breaks no rule axe can check, in light and in dark (R-NFR-7). */
-export async function expectAccessible(page: Page) {
+/** What is on the page now breaks no rule axe can check, in light and in dark (R-NFR-7). `within` is the
+ *  part to check alone: axe knows a page hidden behind a dialog, and not one behind a menu, which holds
+ *  the focus as well. */
+export async function expectAccessible(page: Page, within = 'html') {
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     // Half faded in, a text has less contrast than it will have.
@@ -119,7 +121,10 @@ export async function expectAccessible(page: Page) {
           .map(({ finished }) => finished),
       ),
     );
-    const { violations } = await new AxeBuilder({ page }).withTags(WCAG_22_AA).analyze();
+    const { violations } = await new AxeBuilder({ page })
+      .include(within)
+      .withTags(WCAG_22_AA)
+      .analyze();
     const found = violations.flatMap(({ id, nodes }) =>
       nodes.map(({ target, failureSummary }) => `${id} at ${target}: ${failureSummary}`),
     );

@@ -11,6 +11,9 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@atlaskit/pragmatic-drag-and-drop": "4.0.2",
+    "@atlaskit/pragmatic-drag-and-drop-auto-scroll": "3.2.3",
+    "@atlaskit/pragmatic-drag-and-drop-hitbox": "3.0.1",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@fontsource-variable/manrope": "^5.3.2",
     "@fontsource/google-sans": "5.3.5",

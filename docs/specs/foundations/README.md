@@ -103,7 +103,7 @@ Every value but the scrim is one the palette already has: error is overdue's, ed
 | What | In | Out | Movement |
 | --- | --- | --- | --- |
 | a press of a button | 120 | 120 | scale to 0.97, opacity to 0.88 |
-| a part: the undo bar, a menu, a word that changes | 220 | 120 | the undo bar rises 16 and fades in, and goes back the same way; the others fade |
+| a part: the undo bar, a menu, a word that changes, a thing that changes its place in an order | 220 | 120 | the undo bar rises 16 and fades in, and goes back the same way; a thing slides from where it stood to where it stands; the others fade |
 | a screen | 220 | 90 | slides 32 and fades in, from the right going forward and from the left going back; the old one only fades |
 | a sheet, a panel over the page | 260 | 220 | its own height or width and its distance from the edge, so none of it is left on screen; the scrim fades with it |
 | a wear bar | 400 | | to its new value |

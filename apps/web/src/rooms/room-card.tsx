@@ -11,61 +11,75 @@ import { Icon } from '../parts/icon';
 import { OverdueCount } from '../parts/overdue-count';
 import { ROW, ROW_CONTROL } from '../parts/rows';
 import { useMark } from '../shell/landing';
+import { Ordered, useGrip } from './order';
 
 /** As tall as the two lines beside it, so it grows with the text. */
 const SQUARE =
   'size-[calc(var(--text-row--line-height)+var(--text-small--line-height)+4px)] shrink-0 rounded-[8px]';
 const CARD = 'rounded-card border border-hairline bg-card';
+/** In the middle of the gap, which is 8 in one column and 12 in more; from inside the border. */
+const LINES = { top: '-top-[6px]', bottom: '-bottom-[6px]', left: '-left-8', right: '-right-8' };
+
+interface RoomProps {
+  readonly room: TreeNode;
+  readonly home: ReturnType<typeof useMyHome>;
+}
 
 /** A room on Rooms: how much is in it and what of that needs replacing (R-TREE-2). */
-export function RoomCard({ room, home }: { room: TreeNode; home: ReturnType<typeof useMyHome> }) {
+export const RoomCard = (props: RoomProps) => (
+  <Ordered as="li" id={props.room.id} lines={LINES} className={CARD}>
+    <Inside {...props} />
+  </Ordered>
+);
+
+function Inside({ room, home }: RoomProps) {
   const t = useT();
   const digits = new Intl.NumberFormat(useLanguage());
   const link = useLinkProps({ to: '/rooms/$nodeId', params: { nodeId: room.id } });
-  const note = useChangeNotes(home)(room.id);
+  const { lead, grip, note: undone } = useGrip(room.id);
+  const note = useChangeNotes(home)(room.id) ?? undone;
   const mark = useMark([room.id]);
   const { items, ...worn } = roomBadge(home.state, room.id, useToday());
   // Without the history no wear is known, but what is in the room is.
   const { overdue, dueSoon } = isReadable(home.reads) ? worn : { overdue: 0, dueSoon: 0 };
   return (
-    <li className={CARD}>
-      {/* The veil lies on the card's colour, not in its place. */}
-      <div {...mark.row} className={`${ROW} h-full rounded-[15px]`}>
-        {mark.veil}
-        <div className="flex gap-12">
-          <FloorPlan />
-          <div className="min-w-0 grow">
-            <div className="flex justify-between gap-x-12">
-              <a
-                {...link}
-                {...mark.link}
-                aria-label={overdue ? t.nav.overdue(room.name, overdue) : undefined}
-                className={ROW_CONTROL}
-              >
-                {room.name}
-              </a>
-              {/* On the first line of a long name. */}
-              <span className="flex h-(--text-row--line-height) items-center">
-                <OverdueCount count={overdue} />
-              </span>
-            </div>
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-x-12 text-small text-muted">
-              <span>{items === 0 ? t.noItems : t.items(items)}</span>
-              {dueSoon > 0 && (
-                <span className="inline-flex items-center gap-8 font-strong text-due-soon">
-                  <Icon of={Clock} size={14} />
-                  <span>
-                    {t.wear.status.dueSoon}{' '}
-                    <span className="font-data">{digits.format(dueSoon)}</span>
-                  </span>
+    // The veil lies on the card's colour, not in its place.
+    <div ref={lead} {...mark.row} className={`${ROW} h-full rounded-[15px]`}>
+      {mark.veil}
+      <div className="flex gap-12">
+        <FloorPlan />
+        <div className="min-w-0 grow">
+          <div className="flex justify-between gap-x-12">
+            <a
+              {...link}
+              {...mark.link}
+              aria-label={overdue ? t.nav.overdue(room.name, overdue) : undefined}
+              className={ROW_CONTROL}
+            >
+              {room.name}
+            </a>
+            {/* On the first line of a long name. */}
+            <span className="flex h-(--text-row--line-height) items-center">
+              <OverdueCount count={overdue} />
+            </span>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-x-12 text-small text-muted">
+            <span>{items === 0 ? t.noItems : t.items(items)}</span>
+            {dueSoon > 0 && (
+              <span className="inline-flex items-center gap-8 font-strong text-due-soon">
+                <Icon of={Clock} size={14} />
+                <span>
+                  {t.wear.status.dueSoon}{' '}
+                  <span className="font-data">{digits.format(dueSoon)}</span>
                 </span>
-              )}
-            </div>
+              </span>
+            )}
           </div>
         </div>
-        {note && <div className="mt-12">{note}</div>}
+        {grip && <div className="-mr-12 self-center">{grip}</div>}
       </div>
-    </li>
+      {note && <div className="mt-12">{note}</div>}
+    </div>
   );
 }
 

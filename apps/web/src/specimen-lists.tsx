@@ -6,6 +6,7 @@ import { ListButton } from './parts/button';
 import { type Choice, Choices } from './parts/choices';
 import { Filters, Tag } from './parts/filters';
 import { GroupHeading } from './parts/group-heading';
+import { Grip } from './parts/grip';
 import { Grouping } from './parts/grouping';
 import { Icon } from './parts/icon';
 import { NavRow } from './parts/nav-row';
@@ -240,6 +241,28 @@ export function SpecimenLists() {
           <GroupHeading name={YEARS[0]!}>
             <span className="font-data">{price(language, CARTRIDGE.price!)}</span>
           </GroupHeading>
+        </Wide>
+      </Section>
+
+      <Section title={s.grip}>
+        <Wide>
+          {HELD.map(([state, held]) => (
+            <Shown key={state} as={s.states[state]}>
+              <Grip
+                name={KITCHEN!}
+                moves={['top', 'up', 'down', 'bottom']}
+                onMove={() => {}}
+                data-show={held}
+              />
+            </Shown>
+          ))}
+          <GroupHeading
+            name={KITCHEN!}
+            link={{ href: '#kitchen' }}
+            overdue={1}
+            count={14}
+            grip={<Grip name={KITCHEN!} moves={['down', 'bottom']} onMove={() => {}} />}
+          />
         </Wide>
       </Section>
 
