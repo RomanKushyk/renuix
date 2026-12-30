@@ -454,13 +454,14 @@ Resources:
           - Items: [{ Header: X-Robots-Tag, Value: noindex, Override: true }]
           - !Ref AWS::NoValue
         SecurityHeadersConfig:
-          # Styles alone may be inline: Radix's dialog writes one that holds the page still, and its
-          # text changes with the scrollbar's width, so no hash can name it [Backend shape].
+          # Two exceptions [Backend shape]. Styles may be inline: Radix's dialog writes one that holds the
+          # page still, and its text changes with the scrollbar's width, so no hash can name it. And
+          # WebAssembly may be compiled, which the barcode reader is; `eval` stays forbidden.
           ContentSecurityPolicy:
             Override: true
             ContentSecurityPolicy: >-
               default-src 'none';
-              script-src 'self';
+              script-src 'self' 'wasm-unsafe-eval';
               style-src 'self' 'unsafe-inline';
               img-src 'self';
               font-src 'self';

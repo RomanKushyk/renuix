@@ -173,6 +173,10 @@ body:has(> [data-scrim]) > #root {
   }
 }
 
+/* A window too low for the picture of a camera and its words one under the other. In px: large text
+   alone does not turn an upright phone to it [Forms and organising]. */
+@custom-variant side (@media (height < 416px));
+
 /* A target of 44 at least around something smaller, which keeps its own size and outline. */
 @utility target {
   position: relative;
@@ -320,6 +324,28 @@ body:has(> [data-scrim]) > #root {
   }
 }
 
+/* The same in the fill of a field, for what has just come into it. */
+@utility mark-field {
+  & input {
+    animation: mark 1s var(--ease-fade) calc(var(--transition-duration-sheet-out) + 400ms) backwards;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation-timing-function: step-end;
+    }
+  }
+}
+
+/* The corners over what the camera sees, alike in both themes, since the picture has none
+   [Forms and organising]. */
+@utility corner-line {
+  stroke: #f8f5ef;
+  stroke-width: 2.5px;
+}
+@utility corner-edge {
+  stroke: rgb(0 0 0 / 55%);
+  stroke-width: 5px;
+}
+
 /* The scrim fades with the sheet on it. */
 @utility scrim-part {
   animation: fade-in var(--transition-duration-sheet-in) var(--ease-fade);
@@ -359,6 +385,11 @@ body:has(> [data-scrim]) > #root {
 @keyframes fade-out {
   to {
     opacity: 0;
+  }
+}
+@keyframes mark {
+  from {
+    background-color: color-mix(in srgb, var(--color-ink) 12%, var(--color-page));
   }
 }
 @keyframes travel-in {

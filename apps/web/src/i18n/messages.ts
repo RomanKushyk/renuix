@@ -168,6 +168,33 @@ export const en = {
         `An unusually long interval: ${days} of ${enDays(base)}. Check the coefficients.`,
     },
   },
+  /** [Forms and organising, Reading a barcode with the camera]. */
+  scan: {
+    title: 'Scan the barcode',
+    picture: 'What the camera sees',
+    type: 'Type the digits',
+    says: {
+      asking: 'Allow access to the camera.',
+      starting: 'The camera is starting…',
+      on: 'Hold the barcode inside the frame.',
+      loading: 'The scanner is loading…',
+      nothing: 'Not read yet. Bring the barcode closer or add some light.',
+      notProduct: "That is not a product's barcode. Look for bars with 8, 12 or 13 digits.",
+    },
+    fails: {
+      refused: {
+        lead: 'No access to the camera.',
+        rest: "Allow it in the browser's or the device's settings.",
+      },
+      none: { lead: 'No camera found.', rest: 'Type the digits instead.' },
+      busy: { lead: "The camera won't start.", rest: 'Another app may be using it.' },
+      notLoaded: { lead: "The scanner didn't load.", rest: 'Check the internet connection.' },
+    },
+    was: (code: string) => `It was ${code}.`,
+    /** Said alone, digit by digit. */
+    read: (digits: string) => `Barcode read: ${digits}.`,
+    back: (digits: string) => `The barcode is ${digits} again.`,
+  },
   /** The forms of a room, an item, a place, a device and a part [Forms and organising]. */
   thing: {
     addRoom: 'Add a room',
@@ -717,6 +744,31 @@ export const uk: Dict = {
       long: (days, base) =>
         `Незвично довгий строк: ${days} з ${ukOfDays(base)}. Перевірте коефіцієнти.`,
     },
+  },
+  scan: {
+    title: 'Сканувати штрихкод',
+    picture: 'Те, що бачить камера',
+    type: 'Ввести цифри',
+    says: {
+      asking: 'Дозвольте доступ до камери.',
+      starting: 'Камера вмикається…',
+      on: 'Тримайте штрихкод у рамці.',
+      loading: 'Сканер завантажується…',
+      nothing: 'Поки не читається. Піднесіть штрихкод ближче або додайте світла.',
+      notProduct: 'Це не штрихкод товару. Шукайте смужки з 8, 12 або 13 цифрами.',
+    },
+    fails: {
+      refused: {
+        lead: 'Немає доступу до камери.',
+        rest: 'Дозвольте його в налаштуваннях браузера або пристрою.',
+      },
+      none: { lead: 'Камеру не знайдено.', rest: 'Введіть цифри вручну.' },
+      busy: { lead: 'Камера не вмикається.', rest: 'Можливо, вона зайнята іншою програмою.' },
+      notLoaded: { lead: 'Сканер не завантажився.', rest: 'Перевірте з’єднання з інтернетом.' },
+    },
+    was: (code) => `Було ${code}.`,
+    read: (digits) => `Штрихкод прочитано: ${digits}.`,
+    back: (digits) => `Повернуто штрихкод ${digits}.`,
   },
   thing: {
     addRoom: 'Додати кімнату',

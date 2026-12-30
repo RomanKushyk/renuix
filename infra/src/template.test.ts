@@ -358,7 +358,8 @@ describe('the dev stack template', () => {
     }
   });
 
-  // R-NFR-5. The one exception is for styles: Radix's dialog writes one to hold the page still.
+  // R-NFR-5. Two exceptions: one for styles, since Radix's dialog writes one to hold the page still,
+  // and one for the barcode reader, a WebAssembly file that a page may not compile without it.
   it('sends the page with a policy that allows its own origin, and builds nothing that needs more', () => {
     const headers = only('AWS::CloudFront::ResponseHeadersPolicy');
     expect(web().DefaultCacheBehavior.ResponseHeadersPolicyId).toBe(headers.id);
@@ -368,7 +369,7 @@ describe('the dev stack template', () => {
     const policy = config.SecurityHeadersConfig.ContentSecurityPolicy.ContentSecurityPolicy;
     expect(policy.trim().split(/;\s*/)).toEqual([
       "default-src 'none'",
-      "script-src 'self'",
+      "script-src 'self' 'wasm-unsafe-eval'",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self'",
       "font-src 'self'",

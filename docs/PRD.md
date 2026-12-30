@@ -229,12 +229,12 @@ A product is known by the barcode on its pack, and a place by an NFC tag stuck o
 | R-QR-1 | Print a sheet of QR labels for any set of nodes as PDF, sized for common label sheets | Won't |
 | R-QR-2 | A tag holds a universal link; the phone opens the node in the app, or on the web without the app | Could (after v1, #58) |
 | R-QR-3 | The app reads a tag and opens its node; an unused tag is given to a room, place, device or part | Could (after v1, #58) |
-| R-QR-4 | On the phone, scanning a product's barcode in the form of an item, or of a replacement, fills the brand, the exact product name, the part number and the barcode: from the home's own items and history first, deleted items' too and offline, then from a public source when the home has nothing, or no more than a name. What was typed is never replaced, while text from an earlier scan is; an empty item name takes the product's. The form says where the text came from and saves nothing until the person does. With nothing found, or no connection, the barcode stays and the rest is typed once | Must |
+| R-QR-4 | On the phone, scanning a product's barcode in the form of an item, or of a replacement, fills the brand, the exact product name, the part number and the barcode: from the home's own items and history first, deleted items' too and offline, then from a public source when the home has nothing, or no more than a name. What was typed is never replaced, while text from an earlier scan is; an empty item name takes the product's. The form says where the text came from and saves nothing until the person does. With nothing found, or no connection, the barcode stays and the rest is typed once. On the web the camera fills the barcode alone, in the form of an item | Must |
 | R-QR-5 | Print a batch of blank labels to assign later | Won't |
 | R-QR-6 | NFC tags mark rooms, places, devices and parts | Could (after v1, #58) |
 | R-QR-7 | On the phone, when a barcode has several names, in the home or in the public sources, a list to choose from: nothing chosen beforehand, and a way to type the name instead. Answers with the same brand and part number are one name | Must |
 | R-QR-8 | The phone's scanner opens the item that has the barcode, now or in its history, after a list when there are several; Replaced from there logs the product that was scanned. A barcode that no item has opens the form of a new item, filled as R-QR-4 says, and offers there to log it on an item the home has, so a pack of another brand does not make a second item | Must |
-| R-QR-9 | A barcode is kept in one form, so one product never has two. A replacement keeps the barcode of what was fitted, with no step or question added to Replaced. Ships with the web alpha, where a barcode is typed | Must |
+| R-QR-9 | A barcode is kept in one form, so one product never has two. A replacement keeps the barcode of what was fitted, with no step or question added to Replaced. Ships with the web alpha, where a barcode is typed or read with the camera | Must |
 | R-QR-10 | A picture from the same public source, fetched through our server and credited to it, until the person puts their own. It is free on every plan, as the lookup is | Should |
 
 ### Setup and onboarding (SETUP)
@@ -378,7 +378,7 @@ Every screen is built from two sections that come first: *Foundations* (#41), wi
 | Asking for the notification permission | R-REM-2, R-REM-3 | Phone | #20 | |
 | Weekly digest | R-REM-3 | Notification | #20 | |
 | Overdue alert, with Replaced and Snooze | R-REM-2, R-REM-3 | Notification | #20 | **Snooze** |
-| The plan's limit, the trial offer near it, the paywall with regional prices, and the current plan in settings with restoring a purchase | R-PLAT-5 | Phone, web | #20 | **Free tier contents**, **Free limit**, **Photos on Free**, **Web checkout**, **Lifetime unlock** |
+| The plan's limit, the trial offer near it, the paywall with regional prices, and the current plan in settings with restoring a purchase | R-PLAT-5 | Phone, web | #20 | **Free tier contents**, **Free limit**, **Photos on Free**, **Scanning in a paid plan**, **Web checkout**, **Lifetime unlock** |
 | Store listings: the texts, the screenshots and the Google Play feature graphic | R-PLAT-3 | Stores | #20 | **Legal** |
 
 The Shoulds follow, as time allows:
@@ -409,7 +409,7 @@ v1 ships in five phases, web first and Android before iOS, each closed by a gate
 
 1. **Foundations.** New `renuix` repo as a pnpm workspace; `packages/core` with the tree, wear and reminder logic and its tests; the ops API, auth relay and DSQL schema.
    - Gate: core wear tests green; a consumable round-trips through the API.
-2. **Web dashboard alpha (dogfood).** Tree, consumables, coefficients, history that keeps barcodes (R-QR-9), uk/en, light and dark, deployed to a dev environment.
+2. **Web dashboard alpha (dogfood).** Tree, consumables, coefficients, history that keeps barcodes (R-QR-9), reading a barcode with the camera in the form of an item (R-QR-4), uk/en, light and dark, deployed to a dev environment.
    - Gate: Roman's own home runs on Renuix for 30 days with no spreadsheet on the side.
 3. **Demand check, in parallel with phase 4.** One-page site at renuix.com in Ukrainian and English with a waitlist, posted in homeowner and DIY communities.
    - Gate: waitlist size worth a store launch (threshold is an open question).
@@ -539,6 +539,7 @@ Each needs Roman's decision before the phase named; the recommendation is the de
 
 - [ ] **Free tier contents** (before paywall build): move sync and the web dashboard into Free, as proposed under Monetization? *Recommend yes.*
 - [ ] **Free limit** (before paywall build): 25 consumables, or 30 to cover a typical flat? *Recommend 25, revisit with data.*
+- [ ] **Scanning in a paid plan** (before paywall build): does reading a barcode with the camera stay free? The lookup does either way. *Recommend keeping it free: entering 30 items is the main reason to quit.*
 - [ ] **Web checkout** (before web launch to the public): store billing only, or also a merchant of record such as Paddle for web-only users? *Recommend store-only in v1.*
 - [ ] **Lifetime unlock** at about $39: offer it at launch? *Recommend after 3 months of data.*
 - [ ] **Default coefficient and interval values** (phase 1): which sources back the library (manufacturer guidance per type)?

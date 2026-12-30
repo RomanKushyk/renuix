@@ -16,6 +16,7 @@ import { type Place, PlaceField, type Places } from './parts/place-field';
 import { Stepper } from './parts/stepper';
 import { type Message, UndoMessage, follows } from './parts/undo-message';
 import { INSIDE } from './rooms/node-values';
+import { ScanView } from './scan/scan-step';
 import { WithForms, useOpenForm } from './shell/forms';
 import { Card, HELD, Section, Shown, Wide } from './specimen-parts';
 import { optional, typedCount, typedDate, typedFactor, typedName, typedPrice } from './typed';
@@ -55,6 +56,11 @@ const EMPTY: z.input<typeof schema> = {
   factor: '',
   spares: '',
 };
+
+/** What the camera's step says with no picture, and with one. */
+const SCANS = ['asking', 'starting', 'refused', 'none', 'busy', 'notLoaded'] as const;
+const PICTURES = ['on', 'loading', 'nothing', 'notProduct'] as const;
+const READ = { code: '4006381333931', box: { left: 25, top: 30, width: 50, height: 40 } };
 
 /** A form with every part there is. A real one has its own fields. */
 function LiveForm({ start, say }: { start?: Partial<typeof EMPTY>; say: (said: Message) => void }) {
@@ -379,6 +385,28 @@ export function SpecimenForms() {
             </div>
           </Wide>
         </Card>
+      </Section>
+
+      <Section title={t.scan.title}>
+        <Wide>
+          {SCANS.map((at) => (
+            <Card key={at}>
+              <ScanView at={at} onAgain={() => {}} />
+            </Card>
+          ))}
+          {PICTURES.map((at) => (
+            <Card key={at}>
+              <ScanView at={at} onAgain={() => {}}>
+                <div className="absolute inset-0 bg-ink/18" />
+              </ScanView>
+            </Card>
+          ))}
+          <Card>
+            <ScanView at="on" read={READ} onAgain={() => {}}>
+              <div className="absolute inset-0 bg-ink/18" />
+            </ScanView>
+          </Card>
+        </Wide>
       </Section>
     </WithForms>
   );

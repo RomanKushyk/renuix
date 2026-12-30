@@ -10,6 +10,7 @@ import { Choices } from '../parts/choices';
 import { Field } from '../parts/field';
 import { FormPlace, FormSheet, type Refused, useMistakes, useTypedForm } from '../parts/form';
 import { PlaceField, placesOf } from '../parts/place-field';
+import { WithScan } from '../scan/barcode-field';
 import { usePersonId } from '../session';
 import { useLand } from '../shell/landing';
 import { useChanged, useShowUndo } from '../shell/undo';
@@ -73,60 +74,62 @@ function NodeForm({
   const { kinds, ...words } = t.thing;
   const about: { title: string; change: string; hint?: string } = kinds[kind];
   return (
-    <FormSheet
-      form={form}
-      title={about[isNew ? 'title' : 'change']}
-      name={name}
-      save={isNew ? t.add : t.save}
-      onSave={(values) => {
-        const done = onSave(values);
-        if (done.ok) return true;
-        const field = (Object.keys(start) as (keyof Texts)[]).find((one) => one === done.field);
-        if (field === undefined)
-          return { change: done.change ?? (isNew ? 'created' : 'edited'), error: done.error };
-        setError(field, { message: done.error });
-        return false;
-      }}
-      onDelete={onDelete}
-      onAgain={() => retry(id)}
-      returnTo={returnTo}
-    >
-      {isNew && kind !== 'room' && (
-        <Controller
-          control={control}
-          name="kind"
-          render={({ field }) => (
-            <Choices
-              form
-              name={words.whatToAdd}
-              value={kind}
-              onChange={field.onChange}
-              options={INSIDE.map((value) => ({ value, label: kinds[value].name }))}
-              hint={about.hint}
-            />
-          )}
-        />
-      )}
-      <Field label={words.name} {...register('name')} error={mistake('name')} />
-      {!isRoom && (
-        <Controller
-          control={control}
-          name="place"
-          render={({ field }) => (
-            <PlaceField
-              label={words.where}
-              value={field.value}
-              onChange={field.onChange}
-              places={places}
-              error={mistake('place')}
-            />
-          )}
-        />
-      )}
-      {kind === 'consumable' && (
-        <ItemFields form={form} isNew={isNew} hasDate={hasDate} ticked={start.coefficientIds} />
-      )}
-    </FormSheet>
+    <WithScan form={form} returnTo={returnTo}>
+      <FormSheet
+        form={form}
+        title={about[isNew ? 'title' : 'change']}
+        name={name}
+        save={isNew ? t.add : t.save}
+        onSave={(values) => {
+          const done = onSave(values);
+          if (done.ok) return true;
+          const field = (Object.keys(start) as (keyof Texts)[]).find((one) => one === done.field);
+          if (field === undefined)
+            return { change: done.change ?? (isNew ? 'created' : 'edited'), error: done.error };
+          setError(field, { message: done.error });
+          return false;
+        }}
+        onDelete={onDelete}
+        onAgain={() => retry(id)}
+        returnTo={returnTo}
+      >
+        {isNew && kind !== 'room' && (
+          <Controller
+            control={control}
+            name="kind"
+            render={({ field }) => (
+              <Choices
+                form
+                name={words.whatToAdd}
+                value={kind}
+                onChange={field.onChange}
+                options={INSIDE.map((value) => ({ value, label: kinds[value].name }))}
+                hint={about.hint}
+              />
+            )}
+          />
+        )}
+        <Field label={words.name} {...register('name')} error={mistake('name')} />
+        {!isRoom && (
+          <Controller
+            control={control}
+            name="place"
+            render={({ field }) => (
+              <PlaceField
+                label={words.where}
+                value={field.value}
+                onChange={field.onChange}
+                places={places}
+                error={mistake('place')}
+              />
+            )}
+          />
+        )}
+        {kind === 'consumable' && (
+          <ItemFields form={form} isNew={isNew} hasDate={hasDate} ticked={start.coefficientIds} />
+        )}
+      </FormSheet>
+    </WithScan>
   );
 }
 

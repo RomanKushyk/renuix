@@ -36,6 +36,8 @@ export const FormPlace = createContext<{
   onLeave: (typed?: { name: string }) => void;
   /** Given a way to close it from outside, as its close button does. */
   close?: Ref<() => void>;
+  /** What takes the focus of a form that is back after a step in its place. */
+  startOn?: () => HTMLElement | null;
 }>({ open: false, onLeave: () => {} });
 
 /** A change refused at once, for no field of the form. */
@@ -96,7 +98,7 @@ export function FormSheet<In extends FieldValues, Out>({
 } & Pick<ComponentProps<typeof Sheet>, 'above' | 'returnTo'>) {
   const t = useT();
   const id = useId();
-  const { open, onLeave, close: closeRef } = useContext(FormPlace);
+  const { open, onLeave, close: closeRef, startOn } = useContext(FormPlace);
   const { isDirty, submitCount } = useFormState({ control: form.control });
   const more = useState(false);
   const fields = useRef<HTMLFormElement>(null);
@@ -139,7 +141,7 @@ export function FormSheet<In extends FieldValues, Out>({
       open={open}
       title={title}
       onClose={close}
-      startOn={() => (hasAsked.current ? eraser.current : null)}
+      startOn={() => startOn?.() ?? (hasAsked.current ? eraser.current : null)}
       foot={
         // Delete has no edge of its own, so there is less room under it.
         <div className={`flex flex-col gap-4 ${onDelete ? '-mb-8' : ''}`}>

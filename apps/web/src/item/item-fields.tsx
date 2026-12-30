@@ -15,6 +15,7 @@ import { More } from '../parts/more';
 import { Loading, NotLoaded } from '../parts/states';
 import { Stepper } from '../parts/stepper';
 import type { Saved, Texts } from '../rooms/node-values';
+import { BarcodeField } from '../scan/barcode-field';
 import { typedDays } from '../typed';
 
 type Form = UseFormReturn<Texts, unknown, Saved>;
@@ -62,13 +63,7 @@ export function ItemFields({
         {...register('partNumber')}
         error={mistake('partNumber')}
       />
-      <Field
-        label={words.barcode}
-        inputMode="numeric"
-        autoComplete="off"
-        {...register('ean')}
-        error={mistake('ean')}
-      />
+      <BarcodeField form={form} />
       <Field
         label={words.shop}
         inputMode="url"

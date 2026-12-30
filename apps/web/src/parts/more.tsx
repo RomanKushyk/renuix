@@ -36,7 +36,9 @@ export function More({
       <Collapsible.Content
         className="unfold"
         // A mistake has its focus before there is any height to scroll to.
-        onAnimationEnd={({ currentTarget }) => {
+        onAnimationEnd={({ target, currentTarget }) => {
+          // What is in it has animations of its own.
+          if (target !== currentTarget) return;
           const { activeElement } = document;
           if (currentTarget.contains(activeElement))
             activeElement!.scrollIntoView({ block: 'center' });
