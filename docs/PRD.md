@@ -401,11 +401,11 @@ The Shoulds follow, as time allows:
 - R-QR-9: how a barcode is kept; Replaced looks and works as it does without one.
 - R-QR-2, R-QR-3 and R-QR-6 come after v1, and #58 plans their designs.
 
-**Validate on the web alpha:** a tree test with five people on tasks such as "find the cartridge for the kitchen water filter", counting taps and failures.
+**Validate on the web alpha:** a tree test with five people on tasks such as finding the cartridge for the kitchen water filter, in words that are not the app's own. It notes the taps and which tasks failed and why; five people carry no rate.
 
 ## Release plan and scope
 
-v1 ships in five phases, web first and Android before iOS, each closed by a gate; Family, push and the long tail wait until paying users prove demand.
+v1 ships in five phases, web first and Android before iOS, each closed by a gate; the gate of phase 2 is a month of living with the app, so it runs beside the work of the next phases, which does not wait for it. Family, push and the long tail wait until paying users prove demand.
 
 1. **Foundations.** New `renuix` repo as a pnpm workspace; `packages/core` with the tree, wear and reminder logic and its tests; the ops API, auth relay and DSQL schema.
    - Gate: core wear tests green; a consumable round-trips through the API.

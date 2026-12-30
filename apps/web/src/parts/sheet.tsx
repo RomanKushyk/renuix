@@ -119,6 +119,7 @@ export function Sheet({
     };
   }, []);
   const scrim = useRef<HTMLDivElement>(null);
+  const isTabbing = useRef(false);
 
   // The top one alone has a scrim and holds the undo message, which focus could not reach outside it.
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -357,6 +358,15 @@ export function Sheet({
           onEscapeKeyDown={(event) => {
             // Radix hears the key before the list that is searched does, and it closes the list alone.
             if (document.activeElement?.closest('[data-search]')) event.preventDefault();
+          }}
+          onKeyDown={({ key, ctrlKey, altKey, metaKey }) => {
+            isTabbing.current = key === 'Tab' && !ctrlKey && !altKey && !metaKey;
+          }}
+          onFocus={({ target }) => {
+            // Radix goes round from the last control to the first with no scroll, so it may be out of
+            // sight. After a press nothing may move from under the pointer.
+            if (isTabbing.current) target.scrollIntoView({ block: 'nearest' });
+            isTabbing.current = false;
           }}
           onOpenAutoFocus={(event) => {
             event.preventDefault();

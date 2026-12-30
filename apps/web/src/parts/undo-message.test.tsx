@@ -57,6 +57,12 @@ afterEach(() => {
 });
 
 describe('the undo message after Replaced', () => {
+  // R-NFR-7: a screen reader says the message whole, its button included.
+  it('has its words end before its button begins, for who hears it', () => {
+    render(<Host first={replaced} />);
+    expect(words()).toMatch(/^Cartridge replaced\.\sUndo$/);
+  });
+
   it('stays 5 seconds', () => {
     render(<Host first={replaced} />);
     expect(words()).toContain('Cartridge replaced');

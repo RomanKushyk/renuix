@@ -186,6 +186,8 @@ function Bar({
             {more && ` ${more}`}
           </span>
         )}
+        {/* Said in one breath, the last word and the button's would be one. */}
+        {!error && <span className="sr-only">.{'\u00a0'}</span>}
       </span>
       <span className="ml-auto flex min-h-[44px] items-center gap-12">
         {!error && (

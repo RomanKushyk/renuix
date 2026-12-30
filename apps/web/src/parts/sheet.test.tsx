@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { type ReactNode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Choices } from './choices';
@@ -674,5 +675,59 @@ describe('a sheet under the keyboard of a phone', () => {
     const off = vi.spyOn(seen, 'removeEventListener');
     unmount();
     expect(off.mock.calls.map(([type]) => type).sort()).toEqual(['resize', 'scroll']);
+  });
+});
+
+describe('a form taller than its sheet, gone round by Tab', () => {
+  const scrolled: { to: Element; how: unknown }[] = [];
+
+  beforeEach(() => {
+    scrolled.length = 0;
+    Element.prototype.scrollIntoView = function (how) {
+      scrolled.push({ to: this, how });
+    };
+  });
+  afterEach(() => {
+    // jsdom has none of its own.
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
+  // R-NFR-7.
+  it('scrolls Close into sight when Tab lands on it, and scrolls nothing for a press', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    render(
+      <Sheet holds="form" open title="Change" foot={<button>Save</button>} onClose={() => {}}>
+        <input aria-label="Name" />
+      </Sheet>,
+    );
+    await tick();
+    const save = screen.getByRole('button', { name: 'Save' });
+    await user.click(screen.getByLabelText('Name'));
+    await user.click(save);
+    await tick();
+    expect(scrolled).toEqual([]);
+
+    // Radix's focus scope goes round without scrolling, so what it lands on may be out of sight.
+    expect(document.activeElement).toBe(save);
+    await user.tab();
+    const close = screen.getByRole('button', { name: 'Close' });
+    expect(document.activeElement).toBe(close);
+    await waitFor(() => expect(scrolled.map(({ how }) => how)).toEqual([{ block: 'nearest' }]));
+    expect(scrolled[0]!.to).toBe(close);
+  });
+
+  it('scrolls nothing when the window is come back to, though the key that did it is let go here', async () => {
+    render(
+      <Sheet holds="form" open title="Change" onClose={() => {}}>
+        <input aria-label="Name" />
+      </Sheet>,
+    );
+    await tick();
+    const name = screen.getByLabelText('Name');
+    fireEvent.keyDown(name, { key: 'Tab', ctrlKey: true });
+    act(() => name.blur());
+    act(() => name.focus());
+    fireEvent.keyUp(name, { key: 'Tab' });
+    expect(scrolled).toEqual([]);
   });
 });

@@ -3,6 +3,8 @@ import { ORIGIN } from './server';
 
 const FLOWS = [
   'flow.spec.ts',
+  'keyboard.spec.ts',
+  'large-text.spec.ts',
   'offline.spec.ts',
   'order.spec.ts',
   'scan.spec.ts',
