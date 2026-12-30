@@ -269,7 +269,7 @@ A product is known by the barcode on its pack, and a place by an NFC tag stuck o
 
 - [ ] From a due notification, tapping Replaced logs the replacement without opening the app, and the next notification is rescheduled.
 - [ ] From the scanned barcode of a product the home has, the item card shows wear, the exact product and spares; Replaced is one tap in thumb reach.
-- [ ] A barcode scanned in the form of a new item fills only what is empty, and closing the form saves nothing; with the phone offline, a product the home had before is still filled.
+- [ ] On the phone, a barcode scanned in the form of a new item fills only what is empty, and closing the form saves nothing; with the phone offline, a product the home had before is still filled.
 - [ ] Undo within 5 seconds restores the previous state exactly, including spare count and scheduled notification.
 - [ ] A consumable at 101 days of a 180-day interval with k = 0.7 and k = 0.8 shows Overdue on its card, its room badge, the Supplies tab and the widget.
 - [ ] A typed search for a part number with one wrong character finds the item and shows its full path.

@@ -1,6 +1,6 @@
 # Forms and organising: adding, changing, moving, ordering and deleting
 
-How the home is built and kept in order: the item form, the form for a room, a place, a device or a part, choosing where a thing stands, which is also how it moves, the order of rooms and places, deleting with undo, the last-replaced date, the spare count and the coefficient library. Colours are in [*Brand*](../brand/README.md); type, spacing, radius, icons and motion in [*Foundations*](../foundations/README.md); the field, the button, the sheet, the undo message and the words of every refusal in [*Shared parts*](../shared-parts/README.md); Home's card in [*Navigation and Home*](../navigation-and-home/README.md); the item card, the form of a replacement and the question about prices in [*Item card*](../item-card/README.md); Supplies, the rooms, the levels and Add in [*Supplies and rooms*](../supplies-and-rooms/README.md).
+How the home is built and kept in order: the item form, the form for a room, a place, a device or a part, choosing where a thing stands, which is also how it moves, the order of rooms and places, deleting with undo, the last-replaced date, the spare count, the coefficient library and reading a barcode with the camera. Colours are in [*Brand*](../brand/README.md); type, spacing, radius, icons and motion in [*Foundations*](../foundations/README.md); the field, the button, the sheet, the undo message and the words of every refusal in [*Shared parts*](../shared-parts/README.md); Home's card in [*Navigation and Home*](../navigation-and-home/README.md); the item card, the form of a replacement and the question about prices in [*Item card*](../item-card/README.md); Supplies, the rooms, the levels and Add in [*Supplies and rooms*](../supplies-and-rooms/README.md).
 
 ## Renders
 
@@ -19,6 +19,18 @@ How the home is built and kept in order: the item form, the form for a room, a p
 ![1440, dark](renders/1440-dark.png)
 ![In English](renders/english.png)
 ![Text at 200%, 360 wide](renders/text-200.png)
+
+Reading a barcode with the camera, on the web:
+
+![The button, the open camera, the code read and the form after it at 360, light and dark](renders/scan-360.png)
+![The same at 768](renders/scan-768.png)
+![The same at 1440](renders/scan-1440.png)
+![Every state at 360](renders/scan-states.png)
+![Every state at 360, dark](renders/scan-states-dark.png)
+![Every state at 768](renders/scan-states-768.png)
+![Every state in English](renders/scan-english.png)
+![Text at 200%, 360 wide](renders/scan-text-200.png)
+![A phone on its side](renders/scan-low.png)
 
 ## Signed
 
@@ -63,7 +75,7 @@ From the top: the switch, then three fields, the coefficients, and "Більше
 | brand | Марка | Brand | |
 | product | Точна назва товару | Exact product name | |
 | part number | Артикул | Part number | |
-| barcode | Штрихкод | Barcode | `inputmode="numeric"` |
+| barcode | Штрихкод | Barcode | `inputmode="numeric"`; `scan-line` inside, *Reading a barcode with the camera* |
 | buy link | Де купити | Where to buy | `inputmode="url"` |
 | last replaced | Остання заміна | Last replacement | below |
 | spares | Запас, шт. | Spares | below |
@@ -74,6 +86,58 @@ From the top: the switch, then three fields, the coefficients, and "Більше
 - **In "Змінити річ"** spares shows what is left now, as the card counts it, and a changed number is a new count from today. The last replacement stands only while the item has no replacement; after that its history is changed on the card (*Item card*).
 - **Spares** is a field with `minus` and `plus` inside its right edge, each a target of 44: "Одну менше" / "One fewer", "Одну більше" / "One more". Empty means spares are not counted.
 - **What to fit.** The brand, the product, the part number and the barcode are what to fit from now on: the card shows them at once, and the next Replaced logs them, until something else is fitted after that (*Item card*). The form opens with what to fit now, and a change to one of its fields saves them all as they stand in the form, the barcode too, so two products are never mixed.
+
+### Reading a barcode with the camera
+
+On the web, in the form of a new item and of one that exists (#116). The camera fills the barcode alone and saves nothing. A phone's own scanner is #20.
+
+**The button** is `scan-line` of 18 in a target of 44, inside the barcode field at the right, where the date has its calendar: "Сканувати штрихкод" / "Scan the barcode". It is there whether the field is empty or filled, and is made to go into the search box as it is.
+
+**The camera is a step in the form's place,** as the question about prices is: the form gives way to a sheet, from 768 a dialog of 480, and comes back where it was left, with everything typed.
+
+- **On it,** from the top: the title "Сканувати штрихкод" / "Scan the barcode" with the close button; the picture; a line of words in body, 12 under it; "Ввести цифри" / "Type the digits", a secondary button pinned to the bottom, which stays in every state.
+- **The picture** is 4 by 3 with radius 12, as wide as the sheet, and it fills that box. In a low window it gets smaller, so that the words and the button stay in sight, but never under 192 wide. In a window under 416 tall, such as a phone on its side, it is 192 wide and the words stand at its right, 16 from it. That height is in px: large text alone does not turn an upright phone to it. Lower still, the picture scrolls under the button, the words beside it in sight, and then the button scrolls with the rest, as in every sheet (*Shared parts*).
+- **Four corners** stand over its middle, 84% wide and 62% tall: a line of 2.5 in `#f8f5ef` over one of 5 in black at 55%, 28 long with radius 10, the same in both themes, since the picture has none. The two keep 3:1 to each other on any picture. The whole picture is read, not only what is between them. The words say "Тримайте штрихкод у рамці." / "Hold the barcode inside the frame."
+- **The camera** is asked for by the press itself, with no screen of ours before it, and never on focus. The one that faces away is preferred and not required. The picture of one that faces the person is mirrored.
+- **No light and no choice of a camera.**
+
+**A read**
+
+- **What is read:** EAN-13, EAN-8, UPC-A and UPC-E, a shop's own codes too (*Barcode lookup*). The same code in two pictures running is a read, since a wrong one can pass its check digit. A product's code wins over any other in the picture. What is shown, filled and compared is the one form of *Barcode lookup*, so a UPC becomes its 13 digits.
+- **It is shown, then the form comes back.** The picture stops, the corners close in on the code with its digits, in the time of a part, the digits stand in the place of the words in row type and the data font, and 0.6 s after the read the form comes back by itself. Nothing is pressed. The code is in the form from the read on, so closed in that time, by whatever way, the form has it.
+- **The form** has the digits in the field, the field in sight, and its fill marked once: a veil of ink at 12% that fades over 1 s, beginning 400 ms after the sheet has gone.
+- **A field that had another barcode** takes the new one, and under it, small and in the field's own type, stands "Було 4006381333931." / "It was 4006381333931." in muted with "Повернути" / "Undo". It stays until Undo, the next scan, a change made in the field by hand, or Save. Whatever stood in the field counts, a half-typed code too; its error goes with it and comes back with Undo. The same code read again changes nothing and says nothing of it.
+- **The brand, the name and the part number stay as they are,** and are saved with the new code as they stand in the form. The person sees all four there and changes what is another product's; the web looks up no names. The phone's rule that what was typed is never replaced (R-QR-4) is for what a lookup fills, not for this field on the web.
+
+**What is said when something is in the way**
+
+With no picture the words stand in its place, in a box of the same height, so the sheet does not move; the box grows with large text, and is empty until there is something to say. Asking and starting are in body on panel, in the middle. A failure is *Foundations*' failed action, as *Shared parts* draws it, on card with a hairline, since error never stands on panel in light. While the picture is on, the words are under it with `info` of 16, in ink, and the reading goes on; two lines of them make the sheet a line taller. "Not read yet" stays until a code is seen. After a code that is not a product's is out of sight, the usual words are back and the five seconds begin again.
+
+| State | When | Ukrainian | English | |
+| --- | --- | --- | --- | --- |
+| asking | the browser will ask | Дозвольте доступ до камери. | Allow access to the camera. | in its place, at once |
+| starting | allowed before, and not on after a second | Камера вмикається… | The camera is starting… | in its place |
+| refused | `NotAllowedError` | **Немає доступу до камери.** Дозвольте його в налаштуваннях браузера або пристрою. | **No access to the camera.** Allow it in the browser's or the device's settings. | in its place, "Спробувати ще раз" / "Try again" |
+| no camera | `NotFoundError`, or a page the browser gives no camera to, as one without https | **Камеру не знайдено.** Введіть цифри вручну. | **No camera found.** Type the digits instead. | in its place, with no step |
+| does not start | any other answer, such as `NotReadableError`, or a picture that ends by itself | **Камера не вмикається.** Можливо, вона зайнята іншою програмою. | **The camera won't start.** Another app may be using it. | in its place, "Спробувати ще раз" / "Try again" |
+| the reader is loading | the picture is on, and the reader not here after a second | Сканер завантажується… | The scanner is loading… | under the picture, without the icon |
+| the reader did not load | its request failed; one that is slow goes on loading | **Сканер не завантажився.** Перевірте з’єднання з інтернетом. | **The scanner didn't load.** Check the internet connection. | in its place, the camera off, "Спробувати ще раз" / "Try again" |
+| nothing read | 5 s after the reading began | Поки не читається. Піднесіть штрихкод ближче або додайте світла. | Not read yet. Bring the barcode closer or add some light. | under the picture |
+| not a product's | a QR code, or a parcel's label | Це не штрихкод товару. Шукайте смужки з 8, 12 або 13 цифрами. | That is not a product's barcode. Look for bars with 8, 12 or 13 digits. | under the picture, until 2 s after it is out of sight; it fills nothing |
+
+- **Refused** covers a question that was dismissed and a camera the system blocks, which a page cannot tell apart. "No camera" is said only when the browser says so, or has none to offer.
+- **While the page is out of sight** nothing is read, and the five seconds begin again when it is back.
+- **The camera never closes by a timer.** It is off once a code is read, the reader did not load, the step is closed or the form is left.
+
+**Leaving, the keyboard and a screen reader**
+
+- **Opened,** the focus is on the title; Tab goes round the close button, "Try again" when it is there, and "Type the digits". After "Try again", which goes with its words, the focus is on the title.
+- **The close button, Escape and the scrim** give the form back as it was. The focus is on the scan button, as after a read, so a phone's keyboard does not rise over the result, and as after Undo, which goes with its line.
+- **"Type the digits"** gives the form back with the cursor in the field.
+- **Back** leaves the form, as anywhere in it, and what was typed is offered back.
+- **What is announced:** the words of each state politely, each time they come, and a failure as an alert. A read is announced once, when the form is back and its focus has moved: "Штрихкод прочитано: 4 8 2 0…" / "Barcode read: 4 8 2 0…", then "Було 4 0 0 6…" / "It was 4 0 0 6…" when there was another; Undo says "Повернуто штрихкод 4 0 0 6…" / "The barcode is 4 0 0 6… again." The digits are said one by one, not as a number.
+- **The picture** is named "Те, що бачить камера" / "What the camera sees". Aiming takes sight, so typing is the way without it.
+- **Reduced motion:** the steps fade in place, the corners are round the code at once, and the field's mark goes without a fade.
 
 ### The coefficients in the form
 
@@ -207,6 +271,17 @@ The keys in brackets keep the words *Shared parts* gave them, so a field says th
 - *Everything in sight, marked optional:* twelve fields in a 480 dialog to add a filter.
 - *The product changed in the form waits for the next Replaced:* the card goes on saying the old one.
 
+**Reading a barcode with the camera**
+- *The picture unfolding in the form:* the fields under it move away and back, Save is in reach while the camera is on, and on a phone it has to be scrolled to.
+- *The whole window, or a dialog of 720:* a surface and a width the app has nowhere else.
+- *A button with words under the field:* an optional field becomes the heaviest thing in the form after Save, and it does not fit a search box. *A word on the label's line:* no other field has an action there.
+- *Nothing over the picture:* nothing says how near the pack has to be. *The surround dimmed:* the pack is hard to find in the dark, and a code outside the hole looks as if it is not read.
+- *A square picture on a phone:* two shapes, and a taller sheet.
+- *Closing at once:* the camera is gone before it is seen to have worked. *Waiting for a press:* one more on every scan, though the form is still to be saved.
+- *A filled field replaced without a word:* it may not be noticed. *Asked about first:* a question in the usual case, another pack.
+- *The states under an empty box:* the emptiness is seen first, and the sheet grows. *Back in the form:* a sheet that comes and goes in a moment when the camera is blocked.
+- *The hint after ten seconds:* long to hold a pack with no answer.
+
 **The place field**
 - *One level at a time:* a press per level, and the way back is a second control.
 - *A tree:* the tallest of the three, with two targets on every row.
@@ -240,6 +315,12 @@ The keys in brackets keep the words *Shared parts* gave them, so a field says th
 - **Few fields first, the rest folded.** Sortly, [Add items](https://help.sortly.com/how-to-add-items): "Only two are required"; Snipe-IT folds "Optional Information" in its [asset form](https://github.com/grokability/snipe-it/blob/master/resources/views/hardware/edit.blade.php); Nielsen Norman Group, [Progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/).
 - **The kind chosen in the form.** Homebox sets it in its [create dialog](https://github.com/sysadminsmedia/homebox/blob/main/frontend/components/Entity/CreateModal.vue); Google Drive asks first, under [New](https://support.google.com/drive/answer/2375091).
 - **A searchable list of places with their way, the impossible ones hidden.** Homebox, [location selector](https://github.com/sysadminsmedia/homebox/blob/main/frontend/components/Location/Selector.vue); Atlassian's [tree move dialog](https://github.com/atlassian/pragmatic-drag-and-drop/blob/main/packages/documentation/examples/pieces/tree/move-dialog.tsx). The keyboard: W3C, [Combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/).
+- **The camera asked for by the press.** web.dev, [Permissions best practices](https://web.dev/articles/permissions-best-practices): "Ask for permission after a user interaction". W3C, [Media Capture and Streams](https://www.w3.org/TR/mediacapture-streams/), for the names of the refusals.
+- **The camera in the form's place.** Home Assistant puts its [scanner](https://github.com/home-assistant/frontend/blob/dev/src/components/ha-qr-scanner.ts) in the dialog's own content. **The icon in the field:** Grocy, [camera scanner](https://github.com/grocy/grocy/blob/master/public/viewjs/components/camerabarcodescanner.js). Against it: Microblink, [UI and UX best practices](https://docs.microblink.com/blinkid/ui-ux-best-practices.md), "Don't use only icons for buttons"; the field's other controls are icons too, and the search box has no room for a word.
+- **How near.** Google, [ML Kit, Barcode scanning](https://developers.google.com/ml-kit/vision/barcode-scanning/android): an EAN-13 "should be at least 190 pixels wide". Open Food Facts draws four corners too.
+- **A pause before the camera goes.** Scandit, [Scanning at scale](https://www.scandit.com/blog/scanning-at-scale-ux-insights/), puts one between the sign of a read and closing. The 0.6 s is this session's own. **The hint at 5 s:** Microblink's [default](https://docs.microblink.com/blinkcard/customize-ui.md) for its help; no standard sets a time.
+- **Words in place of the picture.** IBM Carbon, [Empty states](https://carbondesignsystem.com/patterns/empty-states-pattern/): "replace the element that would ordinarily show". **Nothing in the first second:** Nielsen Norman Group, [Skeleton screens](https://www.nngroup.com/articles/skeleton-screens/).
+- **Announced, and no timer.** WCAG 2.2, [4.1.3](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html), [2.2.1](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html). **The focus after closing:** W3C, [Dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/).
 - **Reordering without a drag.** WCAG 2.2, [2.5.7](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html); Atlassian, [Drag and drop accessibility](https://atlassian.design/components/pragmatic-drag-and-drop/accessibility-guidelines): "add inline menu items for each available outcome".
 - **The look of a drag.** Atlassian, [Drag and drop design](https://atlassian.design/components/pragmatic-drag-and-drop/design-guidelines): "Use a maximum preview size of 280px x 280px to prevent super low drag preview opacity on Windows", the original "should stay in place and dim to 40% opacity". Chrome, [Rearrange items with drag and drop](https://developer.chrome.com/docs/modern-web-guidance/guides/ui-behaviors/drag-and-drop): a marker and not a shuffle while the pointer moves, and then "Items should visibly travel instead of jumping".
 - **Deleting at once, with what was inside named.** Primer, [Delete](https://primer.style/product/scenario-patterns/delete): "Show what gets deleted and whether it can be recovered"; Apple, [Alerts](https://developer.apple.com/design/human-interface-guidelines/alerts): no alert for "common, undoable actions".
@@ -251,4 +332,4 @@ The keys in brackets keep the words *Shared parts* gave them, so a field says th
 
 ## Not decided here
 
-The library's place in settings (it has none, it stays on Home: [*Sign-in and settings*](../sign-in-and-settings/README.md), *Settings: the pages*). Import, photos, the scanner and suggested intervals; the native variants (#20).
+The library's place in settings (it has none, it stays on Home: [*Sign-in and settings*](../sign-in-and-settings/README.md), *Settings: the pages*). Import, photos and suggested intervals; the scanner of the phone app and of the search box, and the other native variants (#20).
