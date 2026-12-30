@@ -1,6 +1,7 @@
 // The browser's side of a passkey: it reads the relay's JSON itself, and is answered here [Web stack].
 import type { QueryClient } from '@tanstack/react-query';
-import { ApiError } from '../home/api';
+import { ApiError, addPasskey, deletePasskey, readPasskeys, startNewPasskey } from '../home/api';
+import { asPerson, checkPerson } from '../home/person';
 import { passkeyOffered } from '../preferences';
 
 /** Whether this browser can keep a passkey, or use one kept on a phone nearby. */
@@ -70,13 +71,13 @@ export async function askForPasskey(options: object, signal: AbortSignal) {
   }
 }
 
-/** Makes a key; null when this device has one already, which is no failure. */
-export async function makePasskey(options: object) {
+/** Makes a key; null when this device has one already. */
+async function makePasskey(options: object, signal?: AbortSignal) {
   try {
     const publicKey = PublicKeyCredential.parseCreationOptionsFromJSON(
       options as PublicKeyCredentialCreationOptionsJSON,
     );
-    const key = (await navigator.credentials.create({ publicKey })) as PublicKeyCredential;
+    const key = (await navigator.credentials.create({ publicKey, signal })) as PublicKeyCredential;
     const response = key.response as AuthenticatorAttestationResponse;
     return jsonOf(key, {
       attestationObject: base64url(response.attestationObject),
@@ -86,5 +87,44 @@ export async function makePasskey(options: object) {
   } catch (error) {
     if (error instanceof DOMException && error.name === 'InvalidStateError') return null;
     throw refused();
+  }
+}
+
+/** Adds a key to the person's account; false when this device has one already, which is no failure.
+ *  Given up, no key is made, and one that is made already is added. */
+export const addNewPasskey = (queryClient: QueryClient, signal?: AbortSignal) =>
+  asPerson(queryClient, async (userId) => {
+    await checkPerson(userId);
+    const credential = await makePasskey(await startNewPasskey(), signal);
+    if (!credential) return false;
+    // The browser's window may have stood open for minutes.
+    await checkPerson(userId);
+    await addPasskey(credential);
+    return true;
+  });
+
+/** The person's keys. They are checked after the read, so that a sign-in between the two is seen. */
+export const readOwnPasskeys = (queryClient: QueryClient) =>
+  asPerson(queryClient, async (userId) => {
+    const keys = await readPasskeys();
+    await checkPerson(userId);
+    return keys;
+  });
+
+/** Deletes a key of the person's. In another's name the relay would call it gone already. */
+export const deleteOwnPasskey = (queryClient: QueryClient, id: string) =>
+  asPerson(queryClient, async (userId) => {
+    await checkPerson(userId);
+    await deletePasskey(id);
+  });
+
+/** Tells the browser that this one key is gone, so that it stops offering it. The list of those that
+ *  are left would hide a good key the relay has not listed [Sign-in and settings]. */
+export async function forgetPasskey(credentialId: string) {
+  const browser = window.PublicKeyCredential as Partial<typeof PublicKeyCredential> | undefined;
+  try {
+    await browser?.signalUnknownCredential?.({ rpId: window.location.hostname, credentialId });
+  } catch {
+    // It goes on offering the key, and the relay refuses it.
   }
 }

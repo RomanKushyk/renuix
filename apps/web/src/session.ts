@@ -8,8 +8,15 @@ import {
 } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { ApiError, SILENT_RETRIES, readSession, startGoogle, type Person } from './home/api';
-import { SESSION, personOf, setPerson } from './home/person';
+import {
+  ApiError,
+  SILENT_RETRIES,
+  endSession,
+  readSession,
+  startGoogle,
+  type Person,
+} from './home/api';
+import { SESSION, asPerson, checkPerson, personOf, setPerson } from './home/person';
 import {
   forgetHomes,
   homesErrorNow,
@@ -35,6 +42,8 @@ interface Kept {
   readonly offer?: true;
   /** The app asked them to sign in while their session is alive, as adding a passkey may [Auth]. */
   readonly again?: true;
+  /** They signed out here, and nobody has signed in since. */
+  readonly isOut?: true;
 }
 const KEY = 'renuix.session';
 /** What the browser would not keep: it lasts as long as the page. */
@@ -242,12 +251,14 @@ export function useArea(pathname: string): {
   return { area, error, again: () => void asked.refetch() };
 }
 
+/** Who is signed in. Heard and not asked for: the root of the page does that. */
+export const usePerson = () =>
+  useQuery({ ...sessionQuery(useQueryClient()), enabled: false }).data ?? undefined;
+
 /** Whose the page is, also while they sign in again: what is typed is nobody else's. */
 export function usePersonId() {
-  const queryClient = useQueryClient();
-  // Heard and not asked for: the root of the page does that.
-  useQuery({ ...sessionQuery(queryClient), enabled: false });
-  return personOf(queryClient);
+  usePerson();
+  return personOf(useQueryClient());
 }
 
 /** The step "Sign in" on a screen whose session has ended. */
@@ -270,14 +281,57 @@ export function useSignInAnew() {
 
 /** To the way in with a session still alive, because Cognito wants a sign-in of the last hour. It
  *  leads back to where they are [Auth]. */
-export async function toFreshSignIn(
-  queryClient: QueryClient,
-  router: ReturnType<typeof useRouter>,
-) {
+export async function toFreshSignIn(queryClient: QueryClient, router: Router) {
   const { pathname, href } = router.state.location;
   const { email } = queryClient.getQueryData<Person | null>(SESSION) ?? {};
   keep({ ...kept(), again: true, left: areaOf(pathname) === 'app' ? href : kept().left });
   await router.navigate({ to: '/sign-in', state: { email } });
+}
+
+type Router = ReturnType<typeof useRouter>;
+
+/** Off the home's screens, and then the home itself: one still drawn would read it again. */
+async function leaveHome(queryClient: QueryClient, router: Router) {
+  queryClient.setQueryData<Person | null>(SESSION, null);
+  await router.navigate({ to: '/sign-in', replace: true });
+  forgetHomes(queryClient);
+}
+
+/** Here only once the server has done it, so when it could not nothing is lost. The tab still knows who
+ *  it was: an address Back leads to is not for the next person. */
+export async function signOut(queryClient: QueryClient, router: Router) {
+  await asPerson(queryClient, async (userId) => {
+    try {
+      await checkPerson(userId);
+    } catch (error) {
+      // One that has ended is theirs to leave.
+      if (!isExpired(error)) throw error;
+    }
+    await endSession();
+  });
+  keep({ userId: kept().userId, isOut: true });
+  await leaveHome(queryClient, router);
+}
+
+/** For the root of the page alone: Back may bring a page whole, its home in it, after its person has
+ *  signed out on a later one (web.dev, *Back/forward cache*). */
+export function useLeftWhenBack() {
+  const queryClient = useQueryClient();
+  const router = useRouter();
+  useEffect(() => {
+    const check = ({ persisted }: PageTransitionEvent) => {
+      const shown = personOf(queryClient);
+      const { userId, isOut } = kept();
+      if (!persisted || !shown || (userId === shown && !isOut)) return;
+      // At the way in already, the page keeps its step.
+      if (queryClient.getQueryData(SESSION)) void leaveHome(queryClient, router);
+      else forgetHomes(queryClient);
+      // Someone else may be signed in by now.
+      void queryClient.invalidateQueries({ queryKey: SESSION });
+    };
+    window.addEventListener('pageshow', check);
+    return () => window.removeEventListener('pageshow', check);
+  }, [queryClient, router]);
 }
 
 /** Off to Google. The page goes, and what it had not sent is kept for the way back. */

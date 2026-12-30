@@ -29,8 +29,10 @@ export function shopName(link: string): string {
   return (isSame ? typed : hostname).replace(/^www\./, '');
 }
 
-/** The day it is where the person is, as an ISO date, which is how Swedish writes one. */
-export const today = () => new Date().toLocaleDateString('sv');
+/** The day of a moment where the person is, as an ISO date, which is how Swedish writes one. */
+export const dayOf = (moment: Date) => moment.toLocaleDateString('sv');
+/** The day it is there now. */
+export const today = () => dayOf(new Date());
 function watchDay(changed: () => void) {
   const timer = setInterval(changed, 60_000);
   document.addEventListener('visibilitychange', changed);

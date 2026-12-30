@@ -60,3 +60,32 @@ test('the look outlives a reload, the home is changed, and the whole of it is sa
   expect(file.nodes).toHaveLength(4);
   expect(file.nodes).toContainEqual(expect.objectContaining({ id: filter, name: 'Water filter' }));
 });
+
+// R-AUTH-2. Playwright turns off the memory a browser keeps whole pages in, so a page that comes back
+// whole is tested in apps/web alone.
+test('signing out ends the session, and Back shows nothing of the home', async ({
+  page,
+  device,
+  userId,
+}) => {
+  await furnish(device);
+  const main = page.getByRole('main');
+  await page.goto('/rooms');
+  await expect(main.getByText('Kitchen')).toBeVisible();
+  await page.goto('/home/settings/appearance');
+  await openPage(page, 'Account');
+  await expect(main.getByText(`${userId}@example.com`)).toBeVisible();
+  await expect(main.getByText('No passkeys yet.', { exact: false })).toBeVisible();
+  await expectAccessible(page);
+
+  await main.getByRole('button', { name: 'Sign out' }).click();
+  const wayIn = main.getByRole('heading', { level: 1, name: 'Sign in to Renuix' });
+  await expect(wayIn).toBeVisible();
+  // Through settings, which a phone has one page more of, and into the page before, which held Rooms.
+  for (let back = isWide(page) ? 2 : 3; back > 0; back--) {
+    await page.goBack();
+    await expect(wayIn).toBeVisible();
+    await expect(page.getByText('Kitchen')).toHaveCount(0);
+  }
+  expect((await page.request.get('/auth/session')).status()).toBe(401);
+});

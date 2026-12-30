@@ -104,10 +104,20 @@ function personIn({ userId, email }: Record<string, unknown>): Person {
   return { userId, email };
 }
 
-/** Who is signed in; the answer also moves the session's end [Auth]. */
-export const readSession = async () => personIn(await ask('/auth/session'));
+/** What the relay has to say. Its own word for a server that did not manage it is no answer, too. */
+async function askRelay(path: string) {
+  try {
+    return await ask(`/auth/${path}`);
+  } catch (error) {
+    const isDown = error instanceof ApiError && error.key === 'auth.unavailable';
+    throw isDown ? new ApiError('api.unavailable') : error;
+  }
+}
 
-/** One step of signing in, or of adding a passkey. The gateway's own throttle has no key: it answers before the relay does. */
+/** Who is signed in; the answer also moves the session's end [Auth]. */
+export const readSession = async () => personIn(await askRelay('session'));
+
+/** One step of signing in or out, or of a change of the passkeys. The gateway's own throttle has no key: it answers before the relay does. */
 async function signInStep(path: string, body: object) {
   try {
     return await request(`/auth/${path}`, posted(body));
@@ -145,6 +155,22 @@ export const startNewPasskey = async () =>
   optionsIn((await signInStep('passkey/register/start', {})).options);
 export const addPasskey = async (credential: object) =>
   void (await signInStep('passkey/register/verify', { credential }));
+/** One as the relay lists it; one it knows no more of has no name [Auth]. */
+export interface Passkey {
+  readonly id: string;
+  readonly name: string | null;
+  readonly addedAt: string;
+}
+/** The person's own, the oldest first. */
+export async function readPasskeys(): Promise<readonly Passkey[]> {
+  const { passkeys } = await askRelay('passkeys');
+  if (!Array.isArray(passkeys)) throw new ApiError('api.unavailable');
+  return passkeys;
+}
+export const deletePasskey = async (id: string) =>
+  void (await signInStep('passkey/delete', { id }));
+/** Ends the session. A read of it that began before would sign the person in again, so none is open. */
+export const endSession = async () => void (await alone(() => signInStep('sign-out', {})));
 /** Where Google is waiting. */
 export const startGoogle = () => textIn(signInStep('google/start', {}), 'url');
 /** What Google's return address carried: a code, or why there is none. */

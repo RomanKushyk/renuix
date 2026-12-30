@@ -124,7 +124,7 @@ function List() {
 }
 
 /** A session that ended, said where the home was read. */
-export function Ended() {
+function Ended() {
   const { homes } = useMyHome().reads;
   const signInAgain = useSignInAgain();
   return (

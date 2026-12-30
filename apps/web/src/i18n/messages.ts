@@ -69,6 +69,29 @@ export const en = {
     download: 'Download your data',
     notMade: 'The file was not made.',
   },
+  account: {
+    passkeys: 'Passkeys',
+    /** One whose place is not known. */
+    passkey: 'Passkey',
+    /** Before the day. */
+    added: 'Added',
+    none: 'No passkeys yet. With one, a fingerprint, a face or a PIN is enough.',
+    already: 'This device already has a passkey.',
+    full: { lead: 'You have 20 passkeys, the most there can be.', rest: 'Delete one first.' },
+    delete: (name: string) => `Delete: ${name}`,
+    deleting: {
+      title: (name: string) => `Delete the passkey “${name}”?`,
+      text: "It will no longer sign you in to Renuix. It can't be brought back, only added anew.",
+      last: "This is the last one: you'll sign in with a code or with Google.",
+    },
+    signOut: 'Sign out',
+    signingOut: {
+      title: 'Sign out now?',
+      unsent: (changes: number) =>
+        `Changes not sent yet: ${changes}. If you sign out now, they will be lost.`,
+      stay: 'Stay signed in',
+    },
+  },
   unknown: {
     title: 'Page not found',
     text: 'Check the address, or start from Supplies.',
@@ -604,6 +627,26 @@ export const uk: Dict = {
     holds: 'Кімнати, речі та історія замін одним файлом JSON.',
     download: 'Завантажити дані',
     notMade: 'Файл не створено.',
+  },
+  account: {
+    passkeys: 'Ключі доступу',
+    passkey: 'Ключ доступу',
+    added: 'Додано',
+    none: 'Ключів ще немає. З ключем доступу вистачить відбитка, обличчя чи PIN.',
+    already: 'На цьому пристрої вже є ключ доступу.',
+    full: { lead: 'Ключів уже 20, більше не можна.', rest: 'Спершу видаліть зайвий.' },
+    delete: (name) => `Видалити: ${name}`,
+    deleting: {
+      title: (name) => `Видалити ключ «${name}»?`,
+      text: 'Увійти з ним у Renuix більше не вийде. Повернути його не можна, лише додати новий.',
+      last: 'Це останній ключ: далі входитимете з кодом або через Google.',
+    },
+    signOut: 'Вийти',
+    signingOut: {
+      title: 'Вийти зараз?',
+      unsent: (changes) => `Не надіслано змін: ${changes}. Якщо вийти зараз, їх буде втрачено.`,
+      stay: 'Не виходити',
+    },
   },
   unknown: {
     title: 'Сторінку не знайдено',

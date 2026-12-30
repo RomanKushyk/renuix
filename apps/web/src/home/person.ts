@@ -1,7 +1,7 @@
 // Whose home the page holds, and the requests made in their name [Auth]. The session is a cookie of
 // every tab, so another person may have signed in since.
 import type { QueryClient } from '@tanstack/react-query';
-import { ApiError } from './api';
+import { ApiError, readSession } from './api';
 
 export const SESSION = ['session'];
 
@@ -24,4 +24,9 @@ export async function asPerson<T>(
     void queryClient.invalidateQueries({ queryKey: SESSION }, { cancelRefetch: false });
     throw new ApiError('api.unavailable');
   }
+}
+
+/** For what the relay does to whoever the cookie names: refused, as above, when that is not they. */
+export async function checkPerson(userId: string) {
+  if ((await readSession()).userId !== userId) throw new ApiError('auth.otherPerson');
 }

@@ -211,6 +211,22 @@ export const unsentIn = (queryClient: QueryClient): UnsentChanges =>
       .filter(([, { changes }]) => changes.length > 0),
   );
 
+/** How many changes that is. */
+export const unsentCount = (queryClient: QueryClient) =>
+  Object.values(unsentIn(queryClient)).flatMap(({ changes }) => changes).length;
+/** The same, followed while they are sent. */
+export function useUnsentCount() {
+  const queryClient = useQueryClient();
+  return useSyncExternalStore(
+    (changed) => {
+      const own = [...(outboxes.get(queryClient)?.values() ?? [])];
+      const stops = own.map((outbox) => outbox.subscribe(changed));
+      return () => stops.forEach((stop) => stop());
+    },
+    () => unsentCount(queryClient),
+  );
+}
+
 /** The home that was made on this page and is not stored yet, as it was last sent. */
 export function homeInTheMaking(queryClient: QueryClient): Home | undefined {
   for (const { changes } of Object.values(unsentIn(queryClient))) {

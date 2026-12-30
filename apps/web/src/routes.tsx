@@ -21,11 +21,20 @@ import { Empty, NotLoaded } from './parts/states';
 import { theme, useChosen } from './preferences';
 import { Level } from './rooms/level';
 import { Rooms } from './rooms/rooms';
-import { arrived, leftWayIn, placeFor, useArea, usePersonId, useSignInAnew } from './session';
+import {
+  arrived,
+  leftWayIn,
+  placeFor,
+  useArea,
+  useLeftWhenBack,
+  usePersonId,
+  useSignInAnew,
+} from './session';
+import { Account } from './settings/account';
 import { Appearance } from './settings/appearance';
 import { DataPage } from './settings/data';
 import { HomePage } from './settings/home-page';
-import { Ended, Settings, SettingsStart } from './settings/settings';
+import { Settings, SettingsStart } from './settings/settings';
 import { Screen } from './shell/screen';
 import { Shell } from './shell/shell';
 import { areaOf } from './shell/way';
@@ -74,6 +83,7 @@ function Gate() {
   const here = areaOf(pathname);
   const { area, error, again } = useArea(pathname);
   const signInAnew = useSignInAnew();
+  useLeftWhenBack();
   // Held once a screen is drawn: it stands until the next one takes its place.
   const [isDrawn, setDrawn] = useState(false);
   const isIn = area === 'app' && here === 'app';
@@ -268,8 +278,7 @@ const settingsPages = [
   createRoute({ getParentRoute: () => settingsRoute, path: '/', component: SettingsStart }),
   createRoute({ getParentRoute: () => settingsRoute, path: '/home', component: HomePage }),
   createRoute({ getParentRoute: () => settingsRoute, path: '/appearance', component: Appearance }),
-  // Its title alone until its own issue fills it in (#96).
-  createRoute({ getParentRoute: () => settingsRoute, path: '/account', component: Ended }),
+  createRoute({ getParentRoute: () => settingsRoute, path: '/account', component: Account }),
   createRoute({ getParentRoute: () => settingsRoute, path: '/data', component: DataPage }),
 ] as const;
 

@@ -85,6 +85,9 @@ export function fakeServer() {
     /** The sign-in is more than an hour old, so Cognito wants another before it adds or deletes a
      *  passkey. Every sign-in clears it. */
     overAnHour: false,
+    /** What the relay lists as the passkeys of whoever is signed in: one is added by a registration,
+     *  and taken out by a delete (infra/src/auth.ts). */
+    passkeys: [] as { id: string; name: string | null; addedAt: string }[],
     /** Whose the home is: whoever made the first one, or the one this is set to. */
     get owner() {
       return owner;
@@ -172,7 +175,28 @@ export function fakeServer() {
         if (server.overAnHour) return json(403, { error: 'auth.signInAgain' });
         if (path.endsWith('/start')) return json(200, { options: ADD_OPTIONS });
         if (!('credential' in body)) return json(400, { error: 'auth.requestInvalid' });
-        // The key is added, and there is nothing to say about it.
+        // The key is added, listed under the name of where it is kept, and there is nothing to say.
+        server.passkeys.push({
+          id: (body.credential as unknown as { id: string }).id,
+          name: 'Google Password Manager',
+          addedAt: new Date(server.now).toISOString(),
+        });
+        return new Response(null, { status: 204 });
+      case '/auth/passkeys':
+        return server.who
+          ? json(200, { passkeys: server.passkeys })
+          : json(401, { error: 'auth.sessionExpired' });
+      case '/auth/passkey/delete': {
+        if (!server.who) return json(401, { error: 'auth.sessionExpired' });
+        if (server.overAnHour) return json(403, { error: 'auth.signInAgain' });
+        const key = server.passkeys.findIndex(({ id }) => id === body.id);
+        if (key < 0) return json(404, { error: 'auth.passkeyUnknown' });
+        server.passkeys.splice(key, 1);
+        return new Response(null, { status: 204 });
+      }
+      case '/auth/sign-out':
+        // Also for a session that has ended: there is nothing left to end.
+        server.who = null;
         return new Response(null, { status: 204 });
       case '/auth/google/start':
         return json(200, { url: server.googleUrl });

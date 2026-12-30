@@ -1,6 +1,8 @@
+import type { ComponentProps } from 'react';
 import type { Dict } from '../i18n/messages';
 import { useT } from '../i18n/use-t';
 import { ErrorLine } from '../parts/states';
+import { useSignInAgain } from '../session';
 
 type Words = keyof Dict['signIn']['refused'];
 
@@ -18,8 +20,8 @@ const WORDS: Readonly<Record<string, Words>> = {
 /** A key with no words of its own is a fault of the app's, or of a version it does not know. */
 export const wordsOf = (key: string): Words => WORDS[key] ?? 'app';
 
-/** What stopped a step of signing in, over what the person can do about it. */
-export function Refused({
+/** What stopped a step of signing in, or of what the account does. */
+export function RefusedLine({
   error,
   lead,
   more,
@@ -34,19 +36,34 @@ export function Refused({
   onAgain?: () => void;
 }) {
   const { signIn, refusal } = useT();
+  const signInAgain = useSignInAgain();
+  if (error === 'auth.sessionExpired' && lead)
+    return (
+      <ErrorLine
+        lead={lead}
+        rest={refusal.why.sessionEnded}
+        step={refusal.step.signIn}
+        onStep={signInAgain}
+      />
+    );
   const words = wordsOf(error);
   const [what, next] = signIn.refused[words] as [string, string];
   const isSilent = words === 'unavailable';
   // A key that was not added is refused as a sign-in with one is, and has other words.
   const isNotAdded = words === 'passkey' && lead;
   return (
-    <div className="fade-part mb-24">
-      <ErrorLine
-        lead={(isSilent || isNotAdded) && lead ? lead : what}
-        rest={isNotAdded ? signIn.tryAgain : isSilent && more ? `${next} ${more}` : next}
-        step={onAgain && refusal.step.tryAgain}
-        onStep={onAgain}
-      />
-    </div>
+    <ErrorLine
+      lead={(isSilent || isNotAdded) && lead ? lead : what}
+      rest={isNotAdded ? signIn.tryAgain : isSilent && more ? `${next} ${more}` : next}
+      step={onAgain && refusal.step.tryAgain}
+      onStep={onAgain}
+    />
   );
 }
+
+/** The same over what the person can do about it. */
+export const Refused = (props: ComponentProps<typeof RefusedLine>) => (
+  <div className="fade-part mb-24">
+    <RefusedLine {...props} />
+  </div>
+);
