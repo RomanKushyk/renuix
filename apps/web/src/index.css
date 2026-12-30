@@ -166,6 +166,12 @@ body:has(> [data-scrim]) > #root {
 }
 @custom-variant active (&:is(:active, [data-show='active']));
 @custom-variant focus-visible (&:is(:focus-visible, [data-show='focus-visible']));
+/* In a sheet with too little seen over a keyboard for a pinned button and a field [Shared parts]. */
+@custom-variant low {
+  @container (height < 18rem) {
+    @slot;
+  }
+}
 
 /* A target of 44 at least around something smaller, which keeps its own size and outline. */
 @utility target {

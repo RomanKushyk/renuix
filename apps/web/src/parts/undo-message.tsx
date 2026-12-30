@@ -174,7 +174,7 @@ function Bar({
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
       }}
-      className={`undo-part pointer-events-auto fixed inset-x-16 bottom-[calc(16px+var(--foot))] z-30 flex min-h-48 flex-wrap items-center gap-x-12 rounded-[12px] border border-hairline bg-floating px-16 text-body text-ink shadow-floating outline-offset-2 outline-accent focus-visible:outline-2 wide:right-auto wide:bottom-16 ${beside ? 'wide:w-[22.5rem]' : 'wide:w-[25rem]'} ${entered && open ? '' : 'rise [--in:var(--transition-duration-part-in)] [--out:var(--transition-duration-part-out)]'}`}
+      className={`undo-part pointer-events-auto fixed inset-x-16 bottom-[calc(16px+var(--foot))] z-30 flex min-h-48 flex-wrap items-center gap-x-12 rounded-[12px] border border-hairline bg-floating px-16 text-body text-ink shadow-floating outline-offset-2 outline-accent focus-visible:outline-2 wide:right-auto wide:bottom-16 low:bottom-16 ${beside ? 'wide:w-[22.5rem]' : 'wide:w-[25rem]'} ${entered && open ? '' : 'rise [--in:var(--transition-duration-part-in)] [--out:var(--transition-duration-part-out)]'}`}
     >
       <span className="flex flex-[1_1_10rem] items-center gap-12 py-12">
         {kind === 'replaced' && <Icon of={Check} size={18} className="text-success" />}

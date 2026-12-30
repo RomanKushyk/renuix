@@ -38,7 +38,7 @@ const TITLE =
 /** Where each stands from 768; below, both are a sheet at the bottom. */
 const SHAPES = {
   item: 'wide:inset-y-16 wide:right-16 wide:left-auto wide:max-h-none wide:w-[22.5rem] wide:rounded-card wide:[--away:calc(100%+16px)_0]',
-  form: 'wide:inset-0 wide:m-auto wide:h-fit wide:max-h-[calc(100dvh-32px)] wide:w-[30rem] wide:rounded-sheet wide:rise',
+  form: 'wide:inset-0 wide:m-auto wide:h-fit wide:max-h-[calc(100%-32px)] wide:low:max-h-full wide:w-[30rem] wide:rounded-sheet wide:rise',
 };
 
 /** A line that is pinned is parted from the content only while something is behind it. */
@@ -89,6 +89,35 @@ export function Sheet({
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const content = useRef<HTMLDivElement>(null);
+  // The keyboard of a phone lies over the window and does not make it smaller, only what is seen of it.
+  const followSeen = useCallback((node: HTMLDivElement) => {
+    content.current = node;
+    const seen = window.visualViewport;
+    let height = 0;
+    const fit = () => {
+      // Zoomed in by hand, how much is seen does not tell of a keyboard.
+      if (!seen || seen.scale > 1) return;
+      node.style.top = `${seen.offsetTop}px`;
+      height = seen.height;
+      node.style.height = `${height}px`;
+    };
+    const refit = () => {
+      const before = height;
+      fit();
+      // Only as the keyboard comes, or what the person has scrolled to would be lost.
+      const field = document.activeElement;
+      if (height < before && field?.matches('input, textarea') && node.contains(field))
+        (field.closest('[data-search]') ?? field).scrollIntoView({ block: 'nearest' });
+    };
+    fit();
+    seen?.addEventListener('scroll', fit);
+    seen?.addEventListener('resize', refit);
+    return () => {
+      seen?.removeEventListener('scroll', fit);
+      seen?.removeEventListener('resize', refit);
+      content.current = null;
+    };
+  }, []);
   const scrim = useRef<HTMLDivElement>(null);
 
   // The top one alone has a scrim and holds the undo message, which focus could not reach outside it.
@@ -250,7 +279,7 @@ export function Sheet({
         <div
           ref={pins || foot ? watchScroll : undefined}
           data-scrolls
-          className={`min-h-0 overflow-y-auto [scrollbar-color:var(--color-muted)_transparent] [scrollbar-width:thin] max-wide:scroll-pb-(--undo-room) ${docks ? '' : 'grow overscroll-contain'} ${pins && !behind.head ? '-mt-4 pt-4' : ''}`}
+          className={`min-h-0 overflow-y-auto low:shrink-0 low:overflow-visible [scrollbar-color:var(--color-muted)_transparent] [scrollbar-width:thin] scroll-py-[5px] max-wide:scroll-pb-[max(5px,var(--undo-room,0px))] ${docks ? '' : 'grow overscroll-contain'} ${pins && !behind.head ? '-mt-4 pt-4' : ''}`}
         >
           <div
             className={`relative px-20 ${pins ? '' : 'pt-8'} ${foot ? 'pb-12' : 'pb-[max(20px,env(safe-area-inset-bottom))]'}`}
@@ -313,13 +342,13 @@ export function Sheet({
           data-covered={covered || undefined}
           className="scrim-part fixed inset-0 z-20 bg-scrim transition-opacity duration-sheet-in ease-fade data-covered:opacity-0"
         />
-        {/* The dialog is the whole window and draws nothing. The surface in it moves, the undo message
+        {/* The dialog is all that is seen of the window and draws nothing. The surface in it moves, the undo message
             beside it stays put, and a press between them goes through to the scrim. */}
         <Dialog.Content
-          ref={content}
+          ref={followSeen}
           aria-modal
           aria-describedby={undefined}
-          className="fixed inset-0 z-20 outline-none data-[state=closed]:stay"
+          className="fixed inset-0 z-20 contain-layout outline-none [container-type:size] data-[state=closed]:stay"
           style={{ pointerEvents: 'none', '--foot': `${footHeight}px` } as CSSProperties}
           onPointerDownOutside={(event) => {
             // The scrim of a form that is leaving is not this one's.
@@ -351,7 +380,7 @@ export function Sheet({
             {...holding}
             inert={!open}
             data-state={open ? 'open' : 'closed'}
-            className={`pointer-events-auto absolute inset-x-0 bottom-0 flex max-h-[calc(100dvh-48px)] flex-col overflow-hidden rounded-t-sheet border border-hairline bg-floating text-ink shadow-floating travel [--away:0_100%] [--in:var(--transition-duration-sheet-in)] [--out:var(--transition-duration-sheet-out)] ${SHAPES[holds]}`}
+            className={`pointer-events-auto absolute inset-x-0 bottom-0 flex max-h-[calc(100%-48px)] flex-col overflow-hidden low:max-h-full low:scroll-pt-[5px] low:scroll-pb-[max(5px,var(--undo-room,0px))] low:overflow-y-auto rounded-t-sheet border border-hairline bg-floating text-ink shadow-floating travel [--away:0_100%] [--in:var(--transition-duration-sheet-in)] [--out:var(--transition-duration-sheet-out)] ${SHAPES[holds]}`}
           >
             {inside(
               <Dialog.Title ref={heading} tabIndex={-1} className={TITLE}>

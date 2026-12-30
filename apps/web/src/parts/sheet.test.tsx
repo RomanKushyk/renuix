@@ -568,3 +568,111 @@ describe('the lines of an item that stay in sight', () => {
     expect(document.activeElement).toBe(heading('Item'));
   });
 });
+
+describe('a sheet under the keyboard of a phone', () => {
+  /** What is seen of the window: jsdom has none. */
+  const seen = Object.assign(new EventTarget(), { offsetTop: 0, height: 800, scale: 1 });
+  const see = (next: Partial<typeof seen>, type: 'resize' | 'scroll' = 'resize') => {
+    Object.assign(seen, next);
+    act(() => void seen.dispatchEvent(new Event(type)));
+  };
+  const box = () => {
+    const { top, height } = screen.getByRole('dialog').style;
+    return { top, height };
+  };
+  const scrolled: { to: Element; how: unknown }[] = [];
+
+  beforeEach(() => {
+    Object.assign(seen, { offsetTop: 0, height: 800, scale: 1 });
+    vi.stubGlobal('visualViewport', seen);
+    scrolled.length = 0;
+    Element.prototype.scrollIntoView = function (how) {
+      scrolled.push({ to: this, how });
+    };
+  });
+  const open = () =>
+    render(
+      <Sheet holds="form" open title="Change" onClose={() => {}}>
+        <input aria-label="Name" />
+        <div data-search>
+          <input aria-label="Find" />
+        </div>
+      </Sheet>,
+    );
+
+  it('takes the part of the window that is seen, and follows it', () => {
+    open();
+    see({ height: 475, offsetTop: 244 });
+    expect(box()).toEqual({ top: '244px', height: '475px' });
+    see({ offsetTop: 100 }, 'scroll');
+    expect(box()).toEqual({ top: '100px', height: '475px' });
+    see({ height: 800, offsetTop: 0 });
+    expect(box()).toEqual({ top: '0px', height: '800px' });
+  });
+
+  it('takes it when the keyboard was there before it', () => {
+    see({ height: 475 });
+    open();
+    expect(box()).toEqual({ top: '0px', height: '475px' });
+  });
+
+  it('brings what has the focus into sight, and a search with its list', () => {
+    open();
+    const name = screen.getByLabelText('Name');
+    act(() => name.focus());
+    see({ height: 475 });
+    expect(scrolled).toEqual([{ to: name, how: { block: 'nearest' } }]);
+
+    const find = screen.getByLabelText('Find');
+    act(() => find.focus());
+    see({ height: 470 });
+    expect(scrolled[1]).toEqual({ to: find.parentElement, how: { block: 'nearest' } });
+  });
+
+  it('scrolls nothing when it is only moved, or when the focus is not in it', () => {
+    open();
+    see({ offsetTop: 40 }, 'scroll');
+    act(() => (document.activeElement as HTMLElement).blur());
+    see({ height: 475 });
+    expect(scrolled).toEqual([]);
+  });
+
+  it('leaves what was scrolled alone when the keyboard goes, with the field still in focus', () => {
+    open();
+    see({ height: 475 });
+    scrolled.length = 0;
+    see({ height: 800 });
+    expect(document.activeElement).toBe(screen.getByLabelText('Name'));
+    expect(scrolled).toEqual([]);
+  });
+
+  it('does not go back to the name of an item when the window gets lower', () => {
+    render(
+      <Sheet holds="item" open title="Cartridge" above={() => 'Kitchen'} onClose={() => {}}>
+        text
+      </Sheet>,
+    );
+    expect(document.activeElement).toBe(heading('Cartridge'));
+    see({ height: 475 });
+    expect(box()).toEqual({ top: '0px', height: '475px' });
+    expect(scrolled).toEqual([]);
+  });
+
+  it('stays as it is while the page is zoomed in by hand', () => {
+    open();
+    const before = box();
+    see({ scale: 2, height: 400, offsetTop: 200 });
+    see({ offsetTop: 300 }, 'scroll');
+    expect(box()).toEqual(before);
+    expect(scrolled).toEqual([]);
+    see({ scale: 1, height: 475, offsetTop: 0 });
+    expect(box()).toEqual({ top: '0px', height: '475px' });
+  });
+
+  it('listens no more once it is gone', () => {
+    const { unmount } = open();
+    const off = vi.spyOn(seen, 'removeEventListener');
+    unmount();
+    expect(off.mock.calls.map(([type]) => type).sort()).toEqual(['resize', 'scroll']);
+  });
+});

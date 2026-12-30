@@ -115,6 +115,7 @@ The figure over its caption, on a card. It is a link to the list it counts, name
 | 1200 and wider | the docked panel | the same dialog |
 
 - **The dialog** is a floating surface with radius 24 and padding 20, on the scrim. It rises 16 and fades in, at a sheet's times. When it opens over an item's panel there is one scrim, above the panel, never two.
+- **Over the keyboard of a phone** each of them but the docked panel stands in what is seen of the window. Its pinned button is on the keyboard, the rest scrolls, and what has the focus is brought into sight, a search with its list. Where too little is seen for the button and a field, as on a phone on its side, the button scrolls with the rest.
 - **The close button** is `x` of 18 in a target of 44, at the right of the first line, on every sheet, panel and dialog: "Закрити" / "Close". Escape closes them too, and so does a press on the scrim.
 - All but the docked panel are modal: `role="dialog"`, `aria-modal`, named by their heading, with focus kept inside. Focus goes to the first field of a form, or to the name of an item, and back to what opened it on closing. The docked panel is a region named by the item. When the window grows or shrinks past 1200 with a form open over an item, the item changes its shape once the form is closed.
 
